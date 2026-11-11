@@ -49,7 +49,7 @@ class EVChargeScheduler(BaseModel):
         alias="entity set level",
         description="HA entity to set target charge level",
         json_schema_extra={
-            "x-help": "Home Assistant entity to set the target battery level for scheduled charging. System will optimize when to charge to reach this level.",
+            "x-help": "Used to set the target battery level for scheduled charging. System will optimize when to charge to reach this level.",
             "x-unit": "%",
             "x-ui-section": "General",
             "x-ui-widget-filter": "input_number,number",
@@ -117,6 +117,7 @@ class EVConfig(BaseModel):
             "x-help": "Virtual cost in euro per extra switch to 'on'."
             "Every extra 'stop/start' will cause one switch_penalty to be accounted",
             "x-unit": "euro/switch to 'on'",
+            "x-ui-step": 0.01,
             "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 0.01- 0.10 euro/switch",
         },
@@ -129,6 +130,7 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Virtual cost in euro per kWh per hour when soc is lower then wish_level",
             "x-unit": "euro/kWh.hour",
+            "x-ui-step": 0.001,
             "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 0.001 - 0.01 euro/kWh.hour",
         },
@@ -156,6 +158,7 @@ class EVConfig(BaseModel):
         min_length=1,
         description="Charging amperage/efficiency curve",
         json_schema_extra={
+            "x-ui-widget": "charge-stage-table",
             "x-help": "Charging curve defined by amperage stages and their efficiencies. At least one stage required. Multiple stages enable optimization of charging speed.",
             "x-ui-section": "General",
             "x-validation-hint": "At least 1 stage required",
@@ -185,7 +188,7 @@ class EVConfig(BaseModel):
         alias="entity instant start",
         description="HA entity for instant start charging",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to trigger immediate charging. Use with entity_instant_level for instant charging mode. Alternative to charge_scheduler.",
+            "x-help": "Used to trigger immediate charging. Use with entity_instant_level for instant charging mode. Alternative to charge_scheduler.",
             "x-ui-section": "General",
             "x-ui-widget-filter": "switch,input_boolean",
         },
@@ -195,7 +198,7 @@ class EVConfig(BaseModel):
         alias="entity instant level",
         description="HA entity for instant charge level target",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity for instant charge target level. When instant_start triggers, system charges to this level immediately. Alternative to charge_scheduler.",
+            "x-help": "Specifies instant charge target level. When instant_start triggers, system charges to this level immediately. Alternative to charge_scheduler.",
             "x-unit": "%",
             "x-ui-section": "General",
             "x-ui-widget-filter": "input_number,number,sensor",
@@ -206,7 +209,8 @@ class EVConfig(BaseModel):
         alias="charge scheduler",
         description="Charge scheduling configuration",
         json_schema_extra={
-            "x-help": "Optional: Advanced scheduler for time-based charging. Optimizes when to charge to meet deadline at lowest cost. Alternative to instant charging.",
+            "x-ui-widget": "object-table",
+            "x-help": "Advanced scheduler for time-based charging. Optimizes when to charge to meet deadline at lowest cost. Alternative to instant charging.",
             "x-ui-section": "General",
         },
     )
@@ -216,14 +220,14 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Home Assistant switch entity to start/stop charging. System will control this to execute optimized charging schedule.",
             "x-ui-section": "General",
-            "x-ui-widget-filter": "switch",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
     entity_set_charging_ampere: EntityId = Field(
         alias="entity set charging ampere",
         description="HA entity to set charging amperage",
         json_schema_extra={
-            "x-help": "Home Assistant entity to control charging current in amperes. System will adjust this to optimize charging speed and cost.",
+            "x-help": "Used to control charging current in amperes. System will adjust this to optimize charging speed and cost.",
             "x-unit": "A",
             "x-ui-section": "General",
             "x-ui-widget-filter": "number,input_number",
@@ -244,7 +248,7 @@ class EVConfig(BaseModel):
         alias="entity charging schedule",
         description="HA text entity for the calculated charging schedule",
         json_schema_extra={
-            "x-help": "Optional Home Assistant text entity where DAO writes all planned EV charging periods, including their amperage and partial-interval end times, after each optimization.",
+            "x-help": "Home Assistant text entity where DAO writes all planned EV charging periods, including their amperage and partial-interval end times, after each optimization.",
             "x-ui-section": "General",
             "x-ui-widget-filter": "input_text,text"
         }

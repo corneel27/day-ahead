@@ -3,28 +3,53 @@ import fnmatch
 import json
 import os
 import re
+import tempfile
 import threading
 import time
+from io import StringIO
 from pathlib import Path
 from subprocess import DEVNULL, Popen
 
+import requests
+import yaml
 from flask import (
     Blueprint,
     abort,
     has_request_context,
+    jsonify,
     redirect,
     render_template,
     request,
     url_for,
 )
 from hassapi.exceptions import ClientError, Unauthorised
+from pydantic import ValidationError
 from requests.exceptions import Timeout
 from sqlalchemy import Table
 from werkzeug.security import safe_join
 
-from dao.prog.config.loader import ConfigurationLoader
+from dao.prog.config.loader import (
+    ConfigurationLoader,
+    ConfigValidationError,
+    configuration_lock,
+    configuration_path,
+    migration_comments,
+    read_configuration,
+    read_v3_configuration,
+    secrets_file_path,
+    write_configuration,
+    write_secrets_file,
+)
+from dao.prog.config.migrations.v2_to_v3 import normalize_v3_config
+from dao.prog.config.models.homeassistant import (
+    HomeAssistantAccessTokenError,
+    HomeAssistantConfigV3,
+)
+from dao.prog.config.versions.v3 import ConfigurationV3
 from dao.prog.da_report import Report
 from dao.prog.version import __version__
+
+from .config_form import apply_form_values, build_form_sections
 
 v2 = Blueprint("v2", __name__)
 
@@ -49,7 +74,7 @@ def home_assistant_client_error(_error):
 
 def create_report():
     try:
-        return Report(app_datapath + "/options.json")
+        return Report(app_datapath + "/options.yaml")
     except Timeout as error:
         raise ClientError("Home Assistant API connection timed out") from error
 
@@ -331,7 +356,7 @@ def navigation(kind):
 
 
 def get_solar_items_with_ml():
-    loader = ConfigurationLoader(Path(app_datapath + "options.json"))
+    loader = ConfigurationLoader(Path(app_datapath + "options.yaml"))
     config = loader.load_and_validate()
     if config is None:
         return {}
@@ -605,7 +630,7 @@ def reports_gen(subject: str, view: str, period: str, solar_item=None, date: dat
 
 
 def co2_sensor_config():
-    config = ConfigurationLoader(Path(app_datapath) / "options.json").load_and_validate()
+    config = ConfigurationLoader(Path(app_datapath) / "options.yaml").load_and_validate()
     return config.report.co2_intensity_sensor if config and config.report else None
 
 
@@ -724,37 +749,22 @@ def reportsv2():
 
 @v2.route("/config", methods=["GET", "POST"])
 def config():
-    path = app_datapath + "options.json"
+    path = configuration_path(Path(app_datapath) / "options.yaml")
     error = None
     success = None
 
-    tmp_file = Path('/tmp/options_tmp.json')
-
-    if request.method == "POST" and request.form.to_dict()["config"] is not None:
-        content = request.form.to_dict()["config"]
-        try:
-            # try loading json
-            json.loads(content)
-
-            with open(tmp_file, "w") as tmp_f:
-                tmp_f.write(content)
-
-            loader = ConfigurationLoader(tmp_file)
-            loader.load_and_validate()
-
-            with open(path, "w") as f:
-                f.write(content)
+    content = ""
+    try:
+        content = request.form["config"] if request.method == "POST" else path.read_text(encoding="utf-8")
+        options = read_v3_configuration(StringIO(content), path)
+        ConfigurationV3.model_validate(options)
+        if request.method == "POST":
+            path.write_text(content, encoding="utf-8")
             success = "Config updated successfully"
-            Path.unlink(tmp_file)
-        except Exception as err:
-            error = f"Error: {err}"
-
-            if Path.exists(tmp_file):
-                Path.unlink(tmp_file)
-
-    else:
-        with open(path) as file:
-            content = file.read()
+    except ValidationError as exc:
+        error = str(ConfigValidationError(exc))
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        error = str(exc)
 
     return render_template(
         "v2/config.html",
@@ -764,32 +774,157 @@ def config():
     )
 
 
+def _home_assistant_states_request() -> tuple[str, str]:
+    """Build the HA states URL and resolve its token from config and secrets."""
+    config_path = configuration_path(Path(app_datapath) / "options.yaml")
+    with config_path.open(encoding="utf-8") as file:
+        options = read_configuration(file, config_path)
+    ha = normalize_v3_config(options).get("homeassistant") or {}
+    if not isinstance(ha, dict):
+        raise ValueError("Home Assistant settings must be an object.")
+
+    connection = HomeAssistantConfigV3.model_validate(ha)
+    secrets = {}
+    if connection.hasstoken and connection.hasstoken.is_secret_reference():
+        secrets = ConfigurationLoader(config_path).secrets
+    base_url, token = connection.resolve_connection(secrets)
+    return base_url + "api/states", token
+
+
+@v2.route("/config-ui/entities", methods=["GET"])
+def config_ui_entities():
+    """Return Home Assistant entity suggestions without exposing its access token."""
+    try:
+        states_url, token = _home_assistant_states_request()
+    except HomeAssistantAccessTokenError:
+        return jsonify(error=("Check the Home Assistant access token and any referenced secret. "
+                              "A custom Home Assistant address requires an explicit access token.")), 400
+    except (OSError, ValueError, yaml.YAMLError):
+        return jsonify(error="Could not load Home Assistant settings. Check the configuration and secrets files."), 400
+
+    try:
+        response = requests.get(
+            states_url,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=10,
+            allow_redirects=False,
+        )
+        if response.status_code == 401:
+            return jsonify(error="Home Assistant rejected the configured access token."), 401
+        response.raise_for_status()
+        states = response.json()
+    except requests.exceptions.Timeout:
+        return jsonify(error="Home Assistant did not respond within 10 seconds."), 504
+    except ValueError:
+        return jsonify(error="Home Assistant returned an invalid states response."), 502
+    except requests.exceptions.RequestException:
+        return jsonify(error="Could not connect to Home Assistant. Check its host, port, and protocol."), 502
+
+    if not isinstance(states, list):
+        return jsonify(error="Home Assistant returned an invalid states response."), 502
+
+    entities = []
+    for state in states:
+        if not isinstance(state, dict):
+            continue
+        entity_id = state.get("entity_id")
+        if not isinstance(entity_id, str) or "." not in entity_id:
+            continue
+        attributes = state.get("attributes")
+        attributes = attributes if isinstance(attributes, dict) else {}
+        entities.append({
+            "entity_id": entity_id,
+            "friendly_name": attributes.get("friendly_name") or entity_id,
+            "state": state.get("state", ""),
+            "unit": attributes.get("unit_of_measurement", ""),
+        })
+
+    entities.sort(key=lambda entity: (entity["entity_id"].split(".", 1)[0], entity["entity_id"]))
+    return jsonify(entities=entities)
+
+
+@v2.route("/config-ui", methods=["GET", "POST"])
+def config_ui():
+    path = configuration_path(Path(app_datapath) / "options.yaml")
+    error = None
+    success = None
+    values = None
+
+    try:
+        with path.open(encoding="utf-8") as file:
+            values = normalize_v3_config(read_v3_configuration(file, path))
+
+        if request.method == "POST":
+            sections = build_form_sections(ConfigurationV3, values)
+            updated = apply_form_values(values, sections, request.form)
+            values = updated
+            validated = ConfigurationV3.model_validate(updated)
+            if "homeassistant" in updated and "address" in updated["homeassistant"]:
+                updated["homeassistant"]["address"] = validated.homeassistant.address
+            # Replace only after the complete validated document is written.
+            temporary_path = None
+            try:
+                comments = migration_comments(path)
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+                    temporary_path = Path(file.name)
+                    os.chmod(temporary_path, path.stat().st_mode & 0o777)
+                    write_configuration(updated, file, path)
+                    file.write(comments)
+                    file.write("\n")
+                os.replace(temporary_path, path)
+            finally:
+                if temporary_path is not None:
+                    temporary_path.unlink(missing_ok=True)
+            success = "Config updated successfully"
+        else:
+            ConfigurationV3.model_validate(values)
+    except ValidationError as exc:
+        error = str(ConfigValidationError(exc))
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        error = f"Could not load or save configuration: {exc}"
+
+    sections = build_form_sections(ConfigurationV3, values) if values is not None else []
+
+    return render_template(
+        "v2/config-ui.html",
+        sections=sections,
+        success=success,
+        error=error,
+    )
+
+
 @v2.route("/secrets", methods=["GET", "POST"])
 def secrets():
-    path = app_datapath + "secrets.json"
+    data_dir = Path(app_datapath)
     error = None
     success = None
 
-    if request.method == "POST" and request.form.to_dict()["secrets"] is not None:
-        content = request.form.to_dict()["secrets"]
+    if request.method == "POST":
+        content = request.form.get("secrets", "")
         try:
-            # try loading json
-            json.loads(content)
-            with open(path, "w") as f:
-                f.write(content)
+            with configuration_lock(data_dir / "options.yaml"):
+                path = secrets_file_path(data_dir / "secrets.yaml")
+                read_configuration(StringIO(content), path)
+                write_secrets_file(path.resolve(), content)
             success = "Secrets updated successfully"
-        except Exception as err:
-            error = f"Error: {err}"
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            error = f"Error: {exc}"
     else:
-        with open(path) as file:
-            content = file.read()
+        try:
+            path = secrets_file_path(data_dir / "secrets.yaml")
+            content = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            content = "{}\n"
+        except OSError as exc:
+            content = ""
+            error = str(exc)
 
     return render_template(
         "v2/secrets.html",
         content=content,
         success=success,
         error=error,
-    )
+    ), 200, {"Cache-Control": "no-store"}
 
 @v2.route("/view-file", methods=["GET", "POST"])
 def view_file():
@@ -839,7 +974,7 @@ def _alter_hex(hex_color, factor):
     return f"#{r:02x}{g:02x}{b:02x}"
 
 def _datasets_config():
-    report = Report(app_datapath + "/options.json")
+    report = Report(app_datapath + "/options.yaml")
     metadata = report.db_da.metadata
     engine = report.db_da.engine
 

@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 
-WATCH_FILES=(
-    "/root/dao/data/options.json"
-    "/root/dao/data/secrets.json"
-)
+WATCH_DIRECTORY="${DAO_DATA_DIR:-/root/dao/data}"
 
 SCHEDULER_PID=""
 GUNICORN_PID=""
@@ -36,7 +33,11 @@ start_gunicorn() {
 }
 
 start_inotify() {
-    inotifywait -q -e modify "${WATCH_FILES[@]}" &
+    # Watch the directory so atomic replacements and newly migrated YAML files
+    # trigger reloads as well as edits to existing JSON configurations.
+    inotifywait -q -e close_write,moved_to \
+        --include '(^|/)(options|secrets)\.(json|yaml|yml)$' \
+        "$WATCH_DIRECTORY" &
     INOTIFY_PID=$!
 }
 
@@ -77,6 +78,7 @@ cleanup() {
     exit 0
 }
 
+main() {
 trap cleanup SIGTERM SIGINT
 
 
@@ -183,3 +185,8 @@ while true; do
     fi
 
 done
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main
+fi

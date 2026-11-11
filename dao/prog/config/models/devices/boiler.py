@@ -60,7 +60,7 @@ class BoilerEnabled(BaseModel):
         alias="entity setpoint",
         description="HA entity for temperature setpoint",
         json_schema_extra={
-            "x-help": "Home Assistant entity for target water temperature. System will heat water to this temperature. Typical: 55-65°C for domestic hot water.",
+            "x-help": "Specifies target water temperature. System will heat water to this temperature. Typical: 55-65°C for domestic hot water.",
             "x-unit": "°C",
             "x-ui-section": "Configuration",
             "x-ui-widget-filter": "input_number,number,sensor",
@@ -70,7 +70,7 @@ class BoilerEnabled(BaseModel):
         alias="entity hysterese",
         description="HA entity for temperature hysteresis",
         json_schema_extra={
-            "x-help": "Home Assistant entity for temperature hysteresis in °C. Prevents excessive cycling. If setpoint=60°C and hysteresis=5°C, heating starts at 55°C.",
+            "x-help": "Specifies temperature hysteresis in °C. The lower temperature limit is setpoint minus hysteresis. For example, a 60°C setpoint and 5°C hysteresis give a 55°C lower limit; heating may be scheduled earlier when allowed.",
             "x-unit": "°C",
             "x-ui-section": "Configuration",
             "x-ui-widget-filter": "input_number,number,sensor",
@@ -81,7 +81,7 @@ class BoilerEnabled(BaseModel):
         alias="entity boiler enabled",
         description="HA entity for boiler enabled status",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant binary sensor indicating if boiler is enabled. System will only optimize when boiler is enabled.",
+            "x-help": "Home Assistant binary sensor indicating if boiler is enabled. System will only optimize when boiler is enabled.",
             "x-ui-section": "Sensors",
             "x-ui-widget-filter": "binary_sensor",
         },
@@ -91,7 +91,7 @@ class BoilerEnabled(BaseModel):
         alias="entity instant start",
         description="HA entity for instant start",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to trigger immediate boiler heating. Overrides optimized schedule for on-demand hot water.",
+            "x-help": "Used to trigger immediate boiler heating. Overrides optimized schedule for on-demand hot water.",
             "x-ui-section": "Controls",
             "x-ui-widget-filter": "switch,input_boolean,button",
         },
@@ -147,10 +147,10 @@ class BoilerEnabled(BaseModel):
         alias="heating allowed below",
         description="Temperature below which heating is allowed",
         json_schema_extra={
-            "x-help": "Maximum temperature for starting heating cycle. Heating only occurs when water is below this temperature. Typically same as or slightly above setpoint.",
+            "x-help": "Temperature below which heating may be scheduled. Set it above the lower limit (setpoint minus hysteresis) and at or below the setpoint. The optimizer caps it at the setpoint; if it is at or below the lower limit, it uses the lower limit plus 1°C instead.",
             "x-unit": "°C",
             "x-ui-section": "Configuration",
-            "x-validation-hint": "Should be >= setpoint",
+            "x-validation-hint": "Above setpoint minus hysteresis and at or below setpoint",
         },
     )
     elec_power: float = Field(
@@ -179,9 +179,9 @@ class BoilerEnabled(BaseModel):
         alias="activate entity",
         description="HA entity to activate boiler",
         json_schema_extra={
-            "x-help": "Home Assistant entity used to activate boiler heating. System will trigger this entity using activate_service when heating is needed.",
+            "x-help": "Triggered using activate_service when heating is needed.",
             "x-ui-section": "Controls",
-            "x-ui-widget-filter": "button,switch",
+            "x-ui-widget-filter": "button,switch,input_boolean",
         },
     )
     boiler_heated_by_heatpump: bool = Field(
@@ -198,9 +198,9 @@ class BoilerEnabled(BaseModel):
         alias="switch entity",
         description="HA entity to switch boiler on/off",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant switch entity to directly control boiler power. Alternative to activate_entity for simple on/off control.",
+            "x-help": "Home Assistant switch entity to directly control boiler power. Alternative to activate_entity for simple on/off control.",
             "x-ui-section": "Controls",
-            "x-ui-widget-filter": "switch",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
 

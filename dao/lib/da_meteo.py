@@ -32,19 +32,20 @@ class Meteo:
     ):
         self.config = config
         self.db_da = db_da
-        self.meteo_forecast_source = config.meteo_forecast_source
+        meteo_cfg = config.meteo
+        self.meteo_forecast_source = meteo_cfg.source
+        self.meteo_source = meteo_cfg.source
         if self.meteo_forecast_source == "meteoserver":
-            _secrets = secrets or {}
-            mk = config.meteoserver_key
-            self.meteoserver_key = mk.resolve(_secrets) if mk is not None else None
-            self.meteoserver_model = config.meteoserver_model
-            self.meteoserver_attempts = config.meteoserver_attempts
+            key = meteo_cfg.api_key
+            self.meteoserver_key = key.resolve(secrets or {}) if key is not None else None
+            self.meteoserver_model = meteo_cfg.model
+            self.meteoserver_attempts = meteo_cfg.attempts
         self.latitude = latitude
         self.longitude = longitude
         self.timezone = pytz.timezone(config.time_zone)
         self.solar = config.solar
         self.bat = config.battery
-        self.graphics_style = config.graphics.style
+        self.graphics_style = config.dao.graphics.style
 
     @staticmethod
     def makerefmoment(moment):
@@ -844,7 +845,7 @@ def test_afstand_km(meteo):
 
 def main():
     from dao.prog.da_base import DaBase
-    dbase = DaBase("../data/options.json")
+    dbase = DaBase("../data/options.yaml")
     meteo = dbase.meteo
     station = meteo.which_station()
     print(station)

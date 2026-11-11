@@ -41,7 +41,7 @@ exists.
 | `solar` | all zero | total house PV in kW, one value per hour (equal to kWh per hour slot). Split across the configured PV arrays by installed-capacity share |
 | `baseload` | flat 0.25 kW | hourly kW. Real households have an evening bump. Set it explicitly if the battery or grid needs demand to discharge into (§6) |
 | `temp` | flat 6.0 °C | hourly outside temperature. Feeds the heat pump's degree-days demand calculation (§7) and `prog_data.temp` |
-| `heatpump_hours` | `0` | heat-pump run-hours history. With the config in `options_example.json` no scenario can reach it: `entity_heat_produced` is not configured, so day_ahead.py short-circuits before it calls `get_heatpump_run_hours` |
+| `heatpump_hours` | `0` | heat-pump run-hours history. With the config in `options_example.yaml` no scenario can reach it: `entity_heat_produced` is not configured, so day_ahead.py short-circuits before it calls `get_heatpump_run_hours` |
 | `states` | `{}` | entity id → value, layered on top of the 28 entities in `scenarios/base_states.json` |
 | `config_patch` | `{}` | dotted path → value, applied to the sanitised base config (§5) |
 | `options` | `"options_example"` | or `"options_2ev"` for the two-EV cases |
@@ -183,7 +183,7 @@ occurrence of a clock time, for example a predicted day in an extended horizon.
 
 The `machine` value is matched case-insensitively against
 `config["machines"][*].name` (`"wasmachine"` and `"vaatwasser"` in
-`options_example.json`). A numeric index also works. A name that does not
+`options_example.yaml`). A numeric index also works. A name that does not
 resolve fails with a message that lists the configured machines. It is never
 a silent no-op.
 
@@ -207,7 +207,7 @@ what should happen, then assert loosely that it did.
 
 `config_patch` maps a dotted path to a value. It applies to the **sanitised**
 base config, not to the raw JSON file on disk. This is the same dict that
-`base_config()` builds by loading `options_example.json` through the real
+`base_config()` builds by loading `options_example.yaml` through the real
 `ConfigurationLoader`. Two things cause most mistakes:
 
 - **Keys are the Pydantic field names (snake_case), not the keys of the raw
@@ -247,7 +247,7 @@ is meant to test.
 
 ## 7. Heat pump scenarios
 
-`options_example.json` has `heating.heater_present: true`, but day_ahead.py
+`options_example.yaml` has `heating.heater_present: true`, but day_ahead.py
 considers the heat pump only when `binary_sensor.heatpump_heating` reads
 `"on"`. `base_states.json` defaults it to `"off"`, which matches every
 scenario written before S4. To exercise the heat pump, set:
@@ -273,11 +273,11 @@ uses a flat `18.0`.
 **A second requirement: the heating-curve offset entity.** With the heat pump
 enabled and running, the write-back after the solve in day_ahead.py reads
 `input_number.stooklijn_verschuiving_day_ahead`, the heating-curve calibration
-offset that `options_example.json` configures. This entity was missing from
+offset that `options_example.yaml` configures. This entity was missing from
 `base_states.json` until a scenario first reached this point. It is there now,
 which makes 28 entities, up from 27.
 
-If you add a heating or machine config field to `options_example.json` and a
+If you add a heating or machine config field to `options_example.yaml` and a
 heat pump scenario then raises `SnapshotMiss: entity 'X' is not present`, the
 cause is the same. Add the entity to `base_states.json` with a neutral value,
 as the other 28 were added.

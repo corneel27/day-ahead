@@ -184,7 +184,7 @@
   },
   {
     "id": "5.1",
-    "description": "Instant charge on, Tesla 30%, generous deadline (baseline). Targets the Tesla, not the Golf — entity_instant_start/level are unconfigured for the Golf in options_example.json.",
+    "description": "Instant charge on, Tesla 30%, generous deadline (baseline). Targets the Tesla, not the Golf — entity_instant_start/level are unconfigured for the Golf in options_example.yaml.",
     "start": "2026-01-14 07:00",
     "options": "options_2ev",
     "prices": { "cons": [0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30,

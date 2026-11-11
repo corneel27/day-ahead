@@ -13,7 +13,7 @@ checked, and [`docs/writing-scenarios.md`](../../../../docs/writing-scenarios.md
 - On a regression the runner prints the old value, the new value and the
   delta; a human decides whether to re-bless.
 - Regenerate when the Python-MIP or HiGHS version changes or when
-  `options_example.json` changes shape.
+  `options_example.yaml` changes shape.
 
 Not every scenario has one: only those whose `expect` sets
 `objective_within_baseline`.

@@ -1,0 +1,548 @@
+"""
+Tests for Config UI, schema-based forms, and routes.
+"""
+
+import importlib
+import json
+import logging
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import pytest
+from pydantic import BaseModel, Field
+
+from dao.prog.config.loader import ConfigurationLoader, read_configuration
+
+with patch("dao.prog.config.loader.load_v3_configuration", return_value=None), \
+        patch("logging.handlers.TimedRotatingFileHandler", return_value=logging.NullHandler()):
+    from dao.webserver.app import app
+
+v2_routes = importlib.import_module("dao.webserver.app.v2.routes")
+from dao.prog.config.versions.v3 import ConfigurationV3  # noqa: E402
+from dao.webserver.app.v2.config_form import apply_form_values, build_form_sections  # noqa: E402
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "data/options_example.yaml"
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("VITE_DEV", "1")
+    return app.test_client()
+
+
+@pytest.fixture
+def sample_config():
+    with EXAMPLE.open(encoding="utf-8") as f:
+        return read_configuration(f, EXAMPLE)
+
+
+class TestConfigForm:
+    def test_setup_order_groups_related_controls(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        groups = {section['name']: section for section in sections}
+        boiler = [f['name'] for f in groups['Boiler']['fields']]
+        assert boiler.index('boiler_heated_by_heatpump') + 1 == boiler.index('cop')
+        assert boiler.index('entity_hysterese') < boiler.index('heating_allowed_below')
+        ev = next(f for f in groups['EV']['fields'] if f['name'] == 'electric_vehicle')
+        properties = list(json.loads(ev['item_schema_json'])['properties'])
+        assert properties.index('entity_instant_start') + 1 == properties.index('entity_instant_level')
+        assert properties.index('entity_instant_level') + 1 == properties.index('charge_scheduler')
+        assert properties.index('capacity') < properties.index('switch_cost')
+        assert list(groups).index('Home Assistant') < list(groups).index('Grid') < list(groups).index('EV')
+
+    def test_simple_heating_lists_use_tables(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f['python_path']: f for section in sections for f in section['fields']}
+        for name in ('stages', 'cop_temperature_curve'):
+            assert fields[f'["heating","{name}"]']['table_model_list'] is True
+        assert fields['["prices","tariffs"]']['table_model_list'] is False
+
+    def test_boiler_present_is_checkbox_for_both_states(self, sample_config):
+        for enabled in (True, False):
+            config = {**sample_config, "boiler": {"boiler_present": enabled}}
+            sections = build_form_sections(ConfigurationV3, config)
+            fields = {f["python_path"]: f for s in sections for f in s["fields"]}
+            present = fields['["boiler","boiler_present"]']
+            assert present["kind"] == "boolean"
+            assert present["value"] is enabled
+            assert '["boiler","entity_actual_temp"]' in fields
+            updated = apply_form_values(config, sections, {present["path_key"]: str(not enabled).lower()})
+            assert updated["boiler"][present["path"][-1]] is not enabled
+
+    def test_meteo_fields_save_with_distinct_paths(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["python_path"]: f for s in sections for f in s["fields"]}
+        source = fields['["meteo","source"]']
+        attempts = fields['["meteo","attempts"]']
+        assert source["path_key"] != attempts["path_key"]
+        updated = apply_form_values(sample_config, sections, {
+            source["path_key"]: "meteoserver",
+            attempts["path_key"]: "2",
+        })
+        assert updated["meteo"]["source"] == "meteoserver"
+        assert updated["meteo"][attempts["path"][-1]] == 2
+
+    def test_required_is_distinct_from_nullable(self):
+        class Root(BaseModel):
+            required_nullable: str | None
+            defaulted: str = "value"
+            optional_nullable: str | None = None
+
+        fields = {f["name"]: f for s in build_form_sections(Root, {}) for f in s["fields"]}
+        assert fields["required_nullable"]["required"] is True
+        assert fields["defaulted"]["required"] is False
+        assert fields["optional_nullable"]["required"] is False
+
+    def test_numeric_constraints_are_exposed_to_form(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for section in sections for f in section["fields"]}
+        assert fields[("optimize", "max_gap")]["constraints"]["gt"] == 0
+        assert fields[("dao", "dashboard_port")]["constraints"] == {"ge": 1024, "le": 65535}
+
+    def test_fields_keep_model_order_including_nested_and_list_models(self):
+        class Item(BaseModel):
+            zebra: str = ""
+            alpha: str = ""
+
+        class Root(BaseModel):
+            zebra: str = Field(default="", json_schema_extra={"x-ui-section": "Z"})
+            nested: Item = Field(default_factory=Item)
+            alpha: str = Field(default="", json_schema_extra={"x-order": 1})
+            items: list[Item] = []
+
+        fields = build_form_sections(Root, {})[0]["fields"]
+        assert [field["path"] for field in fields] == [
+            ("zebra",), ("nested", "zebra"), ("nested", "alpha"), ("alpha",), ("items",)
+        ]
+        assert list(json.loads(fields[-1]["item_schema_json"])["properties"]) == ["zebra", "alpha"]
+
+    def test_fixed_baseload_hourly_values(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        field = next(f for s in sections for f in s["fields"] if f["path"] == ("baseload", "fixed"))
+        assert field["kind"] == "hourly_baseload"
+        key = field["path_key"]
+        form = {key + "::present": "1", **{f"{key}::hour:{hour}": str(hour / 10) for hour in range(24)}}
+        assert apply_form_values(sample_config, sections, form)["baseload"]["fixed"] == [hour / 10 for hour in range(24)]
+        form[f"{key}::hour:12"] = ""
+        with pytest.raises(ValueError, match="24 hours"):
+            apply_form_values(sample_config, sections, form)
+        assert apply_form_values(sample_config, sections, {})["baseload"]["fixed"] == sample_config["baseload"]["fixed"]
+
+    def test_v3_sections_follow_nested_configuration(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for s in sections for f in s["fields"]}
+        for path, group in {
+            ("homeassistant", "db", "engine"): "Home Assistant",
+            ("dao", "db", "engine"): "DAO",
+            ("dao", "graphics", "style"): "DAO",
+            ("baseload", "fixed"): "Baseload",
+            ("meteo", "api_key"): "Meteo",
+            ("meteo", "history_source"): "Meteo",
+            ("optimize", "interval"): "Optimization",
+        }.items():
+            assert fields[path]["group"] == group
+        assert fields[("dao", "db", "engine")]["subsection"] == "Database"
+        assert fields[("dao", "db", "engine")]["label"] == "Engine"
+
+    def test_report_entity_fields_roundtrip(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["python_path"]: f for s in sections for f in s["fields"]}
+        co2 = fields['["report","co2_intensity_sensor"]']
+        grid = fields['["report","entities_grid_consumption"]']
+        assert co2["kind"] == "text"
+        assert grid["kind"] == "entity_list"
+        updated = apply_form_values(sample_config, sections, {
+            co2["path_key"]: "sensor.co2", grid["path_key"]: '["sensor.grid"]'
+        })
+        assert updated["report"][co2["path"][-1]] == "sensor.co2"
+        assert updated["report"][grid["path"][-1]] == ["sensor.grid"]
+
+    def test_multiple_legacy_co2_sensors_require_a_selection(self, sample_config):
+        config = {**sample_config, "report": {"co2_intensity_sensor": ["sensor.one", "sensor.two"]}}
+        field = next(f for s in build_form_sections(ConfigurationV3, config) for f in s["fields"]
+                     if f["python_path"] == '["report","co2_intensity_sensor"]')
+        assert field["co2_multiple"] is True
+        assert field["value"] is None
+
+    def test_removing_final_date_row_clears_the_mapping(self):
+        from dao.prog.config.versions.v0 import ConfigurationV0
+
+        config = {"prices": {"energy taxes consumption": {"2024-01-01": 0.05}}}
+        sections = build_form_sections(ConfigurationV0, config)
+        field = next(f for s in sections for f in s["fields"] if f["kind"] == "date_dict")
+        updated = apply_form_values(config, sections, {field["path_key"] + "::present": "1"})
+        target = updated
+        for part in field["path"]:
+            target = target[part]
+        assert target == {}
+
+    def test_build_form_sections_structure(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        group_names = [s["name"] for s in sections]
+
+        assert "DAO" in group_names
+        assert "Home Assistant" in group_names
+        assert "Grid" in group_names
+        assert "Scheduler" in group_names
+        assert {"Boiler", "Heating", "EV", "Machines"} <= set(group_names)
+        assert "Devices" not in group_names
+
+        groups = {f["path"]: s["name"] for s in sections for f in s["fields"]}
+        assert groups[("battery",)] == "Batteries"
+        assert groups[("solar",)] == "Solar Panels"
+        assert groups[("boiler", "boiler_present")] == "Boiler"
+        assert groups[("heating", "stages")] == "Heating"
+        assert groups[("electric_vehicle",)] == "EV"
+        assert groups[("machines",)] == "Machines"
+
+        all_paths = [f["path"] for s in sections for f in s["fields"]]
+        assert ("homeassistant", "address") in all_paths
+        assert ("homeassistant", "db", "engine") in all_paths
+        assert ("dao", "db", "engine") in all_paths
+        assert ("dao", "log_level") in all_paths
+        assert ("dao", "keep_history_days") in all_paths
+        assert ("dao", "dashboard_port") in all_paths
+        assert ("dao", "graphics", "style") in all_paths
+        assert ("dao", "xgboost", "tune_hyperparameters") in all_paths
+        assert ("baseload", "fixed") in all_paths
+        assert ("baseload", "calc") in all_paths
+        assert ("baseload", "calc_period_days") in all_paths
+        assert ("boiler", "boiler_present") in all_paths
+
+    def test_modal_subforms_for_nested_objects(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        all_fields = [f for s in sections for f in s["fields"]]
+        model_list_fields = [f for f in all_fields if f["kind"] in {"model_list", "schedule_list"}]
+
+        assert len(model_list_fields) > 0
+        field_paths = [f["path"] for f in model_list_fields]
+        assert ("heating", "stages") in field_paths
+
+    def test_apply_form_values_coercion_and_updates(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for s in sections for f in s["fields"]}
+
+        host_key = fields[("homeassistant", "address")]["path_key"]
+        boiler_present_key = fields[("boiler", "boiler_present")]["path_key"]
+        elec_power_key = fields[("boiler", "elec_power")]["path_key"]
+        boiler_temp_key = fields[("boiler", "entity_actual_temp")]["path_key"]
+
+        form_data = {
+            host_key: "https://192.168.1.100:8123",
+            boiler_present_key: "true",
+            elec_power_key: "2500.5",
+            boiler_temp_key: "sensor.my_boiler_temp",
+        }
+
+        updated = apply_form_values(sample_config, sections, form_data)
+
+        assert updated["homeassistant"]["address"] == "https://192.168.1.100:8123"
+        assert updated["boiler"]["boiler_present"] is True
+        assert updated["boiler"]["elec_power"] == 2500.5
+        assert updated["boiler"]["entity_actual_temp"] == "sensor.my_boiler_temp"
+
+
+class TestConfigUIRoutes:
+    def test_config_ui_get_renders_form(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        response = client.get("/v2/config-ui")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+
+        assert "Configuration" in html or "Config" in html
+        assert "accordion" in html
+        assert "config-grid" in html
+        assert "config-row" in html
+        assert "data-help-trigger" in html
+        assert "data-help-content" in html
+        assert "bi-question-circle-fill" in html
+        assert "data-config-modal" not in html
+        assert "data-schedule-modal" not in html
+        assert "data-model-item-modal" not in html
+        assert "<textarea" in html
+        assert "data-ha-entity-picker" in html
+        assert html.count('::hour:') == 24
+        assert "homeassistant" in html
+        # Verify conditional rule attributes are properly HTML-escaped and valid JSON
+        import html as html_lib
+        import re
+        rule_matches = re.findall(r'data-ui-rule="([^"]+)"', html)
+        assert len(rule_matches) > 0
+        for raw_rule in rule_matches:
+            parsed = json.loads(html_lib.unescape(raw_rule))
+            assert "effect" in parsed
+            assert "scope" in parsed
+
+    def test_menu_contains_config_ui_and_config(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        response = client.get("/v2/config-ui")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+
+        assert 'href="/v2/config-ui"' in html
+        assert 'href="/v2/config"' in html
+
+    def test_old_config_editor_remains_intact(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        response = client.get("/v2/config")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "<textarea" in html
+
+    def test_config_ui_post_valid_writes_whole_json_at_once(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for s in sections for f in s["fields"]}
+
+        host_key = fields[("homeassistant", "address")]["path_key"]
+        token_key = fields[("homeassistant", "hasstoken")]["path_key"]
+        db_engine_key = fields[("homeassistant", "db", "engine")]["path_key"]
+        db_name_key = fields[("homeassistant", "db", "database")]["path_key"]
+        src_day_ahead_key = fields[("prices", "source_day_ahead")]["path_key"]
+        boiler_present_key = fields[("boiler", "boiler_present")]["path_key"]
+        boiler_temp_key = fields[("boiler", "entity_actual_temp")]["path_key"]
+        elec_power_key = fields[("boiler", "elec_power")]["path_key"]
+
+        form_data = {
+            host_key: "http://homeassistant.local:8123",
+            token_key: "test_token",
+            db_engine_key: "sqlite",
+            db_name_key: "test_ha.db",
+            src_day_ahead_key: "nordpool",
+            boiler_present_key: "true",
+            boiler_temp_key: "sensor.boiler_temp",
+            elec_power_key: "2200",
+        }
+
+        response = client.post("/v2/config-ui", data=form_data)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "Config updated successfully" in html
+
+        saved = json.loads(options_file.read_text())
+        assert saved["config_version"] == 3
+        assert saved["homeassistant"]["address"] == "http://homeassistant.local:8123"
+        assert "host" not in saved["homeassistant"]
+        assert ConfigurationV3.model_validate(saved).homeassistant.address == "http://homeassistant.local:8123"
+        assert saved["boiler"]["elec_power"] == 2200.0
+        assert saved["homeassistant"]["db"]["database"] == "test_ha.db"
+        assert "database_ha" not in saved
+        assert "database ha" not in saved
+
+    def test_config_ui_post_validation_error_does_not_save(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for s in sections for f in s["fields"]}
+
+        host_key = fields[("homeassistant", "address")]["path_key"]
+
+        # Invalid port: out of range
+        form_data = {
+            host_key: "http://homeassistant.local:999999",
+        }
+
+        response = client.post("/v2/config-ui", data=form_data)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "Configuration validation failed" in html
+
+        # File content should remain original uncorrupted
+        saved = json.loads(options_file.read_text(encoding="utf-8"))
+        assert saved["config_version"] == 3
+
+    def test_config_ui_entities_endpoint(self, client, monkeypatch, tmp_path, sample_config):
+        sample_config["homeassistant"]["token"] = "valid_token"
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        mock_response = Mock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = [
+            {
+                "entity_id": "sensor.boiler_temp",
+                "state": "55.4",
+                "attributes": {"friendly_name": "Boiler Temperature", "unit_of_measurement": "°C"},
+            },
+            {
+                "entity_id": "switch.boiler",
+                "state": "on",
+                "attributes": {"friendly_name": "Boiler Switch"},
+            },
+        ]
+
+        with patch("requests.get", return_value=mock_response):
+            response = client.get("/v2/config-ui/entities")
+            assert response.status_code == 200
+            data = response.get_json()
+            assert "entities" in data
+            assert len(data["entities"]) == 2
+            assert data["entities"][0]["entity_id"] == "sensor.boiler_temp"
+            assert data["entities"][0]["friendly_name"] == "Boiler Temperature"
+
+    @pytest.mark.parametrize("address", ["http://ha.local:8123", "https://supervisor", "http://supervisor:8123"])
+    def test_custom_origin_requires_token_before_entity_lookup(self, client, monkeypatch, tmp_path, address):
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "addon-token")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+        (tmp_path / "options.json").write_text(json.dumps({"homeassistant": {"address": address}}))
+        with patch("requests.get") as get:
+            response = client.get("/v2/config-ui/entities")
+        assert response.status_code == 400
+        assert "explicit access token" in response.get_json()["error"]
+        get.assert_not_called()
+
+    def test_invalid_home_assistant_settings_hide_input_values(self, client, monkeypatch, tmp_path):
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+        (tmp_path / "options.yaml").write_text("homeassistant: {address: private-setting}\n", encoding="utf-8")
+        with patch("requests.get") as get:
+            response = client.get("/v2/config-ui/entities")
+        assert response.status_code == 400
+        assert response.get_json() == {
+            "error": "Could not load Home Assistant settings. Check the configuration and secrets files.",
+        }
+        get.assert_not_called()
+
+    @pytest.mark.parametrize(("ha", "expected_url", "expected_token"), [
+        ({"address": "http://Supervisor:80/"}, "http://supervisor/core/api/states", "addon-token"),
+        ({"address": "http://ha.local:8123", "token": "!secret ha_token"}, "http://ha.local:8123/api/states", "custom-token"),
+    ])
+    def test_entity_lookup_uses_credentials_for_selected_origin(self, client, monkeypatch, tmp_path, ha, expected_url, expected_token):
+        monkeypatch.setenv("SUPERVISOR_TOKEN", "addon-token")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+        (tmp_path / "options.json").write_text(json.dumps({"homeassistant": ha}))
+        (tmp_path / "secrets.yaml").write_text("ha_token: custom-token\n")
+        with patch("requests.get") as get:
+            get.return_value.json.return_value = []
+            response = client.get("/v2/config-ui/entities")
+        assert response.status_code == 200
+        assert get.call_args.args == (expected_url,)
+        assert get.call_args.kwargs["headers"]["Authorization"] == f"Bearer {expected_token}"
+
+    def test_report_entity_list_and_co2_save(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.json"
+        options_file.write_text(json.dumps(sample_config), encoding="utf-8")
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        fields = {f["path"]: f for s in sections for f in s["fields"]}
+
+        co2_key = fields[("report", "co2_intensity_sensor")]["path_key"]
+        grid_key = fields[("report", "entities_grid_consumption")]["path_key"]
+        form_data = {
+            co2_key: "sensor.co2_grid",
+            grid_key: '["sensor.grid", "sensor.backup"]',
+        }
+        response = client.post("/v2/config-ui", data=form_data)
+        assert response.status_code == 200
+        saved = json.loads(options_file.read_text())
+        assert saved["report"]["co2_intensity_sensor"] == "sensor.co2_grid"
+        assert saved["report"]["entities_grid_consumption"] == ["sensor.grid", "sensor.backup"]
+
+
+def test_failed_atomic_save_keeps_original_file(client, monkeypatch, tmp_path, sample_config):
+    options = tmp_path / "options.json"
+    original = json.dumps(sample_config)
+    options.write_text(original)
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    with patch.object(v2_routes.os, "replace", side_effect=OSError("write failed")):
+        response = client.post("/v2/config-ui", data={})
+    assert "Could not load or save configuration" in response.get_data(as_text=True)
+    assert options.read_text() == original
+    assert set(tmp_path.iterdir()) == {options}
+
+
+@pytest.mark.parametrize("version", [None, 2, 4, "3"])
+@pytest.mark.parametrize("editor", ["config", "config-ui"])
+def test_editors_show_version_error_without_migration(client, monkeypatch, tmp_path, editor, version):
+    options = tmp_path / "options.json"
+    original = json.dumps({} if version is None else {"config_version": version})
+    options.write_text(original)
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    for response in (client.get(f"/v2/{editor}"), client.post(f"/v2/{editor}", data={"config": original})):
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert "requires configuration version 3" in html
+        assert 'id="config-form"' not in html
+    assert options.read_text() == original
+    assert set(tmp_path.iterdir()) == {options}
+
+
+@pytest.mark.parametrize("pricing", [None, {}, {"tariffs": []}])
+def test_raw_editor_rejects_missing_tariff_group(client, monkeypatch, tmp_path, sample_config, pricing):
+    options = tmp_path / "options.yaml"
+    original = json.dumps(sample_config)
+    options.write_text(original)
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    sample_config["prices"] = pricing
+    response = client.post("/v2/config", data={"config": json.dumps(sample_config)})
+    assert response.status_code == 200
+    assert "Configuration validation failed" in response.get_data(as_text=True)
+    assert options.read_text() == original
+
+
+def test_editor_requires_a_tariff_and_can_repair_an_empty_list(client, monkeypatch, tmp_path, sample_config):
+    options = tmp_path / "options.json"
+    original = json.dumps(sample_config)
+    options.write_text(original)
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    key = json.dumps(["prices", "tariffs"])
+    response = client.post("/v2/config-ui", data={key: "[]"})
+    assert "prices → tariffs" in response.get_data(as_text=True)
+    assert options.read_text() == original
+
+    sample_config["prices"]["tariffs"] = []
+    options.write_text(json.dumps(sample_config))
+    assert "prices → tariffs" in client.get("/v2/config-ui").get_data(as_text=True)
+    tariff = {"from": "2025-01-01"}
+    response = client.post("/v2/config-ui", data={key: json.dumps([tariff])})
+    assert "Config updated successfully" in response.get_data(as_text=True)
+    assert json.loads(options.read_text())["prices"]["tariffs"] == [tariff]
+
+
+@pytest.mark.parametrize("existing", [None, "secrets.yml", "secrets.json"])
+def test_secrets_editor_saves_to_the_file_used_by_the_loader(client, monkeypatch, tmp_path, existing):
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    path = tmp_path / (existing or "secrets.yaml")
+    if existing:
+        path.write_text("{}\n", encoding="utf-8")
+        path.chmod(0o644)
+
+    page = client.get("/v2/secrets")
+    assert page.status_code == 200
+    assert page.cache_control.no_store
+    content = '{"token": "placeholder"}' if path.suffix == ".json" else "token: placeholder\n"
+    response = client.post("/v2/secrets", data={"secrets": content})
+
+    assert "Secrets updated successfully" in response.get_data(as_text=True)
+    assert response.cache_control.no_store
+    assert path.read_text(encoding="utf-8") == content
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert ConfigurationLoader(tmp_path / "options.yaml").secrets == {"token": "placeholder"}
+
+
+def test_failed_secrets_replace_keeps_original_file(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    path = tmp_path / "secrets.yaml"
+    path.write_text("token: original\n", encoding="utf-8")
+
+    with patch("dao.prog.config.loader.os.replace", side_effect=OSError("replace failed")):
+        response = client.post("/v2/secrets", data={"secrets": "token: updated\n"})
+
+    assert b"replace failed" in response.data
+    assert path.read_text(encoding="utf-8") == "token: original\n"
+    assert set(tmp_path.iterdir()) == {path, tmp_path / ".options.lock"}

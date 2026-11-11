@@ -16,7 +16,7 @@ class NotificationsConfig(BaseModel):
         alias="notification entity",
         description="HA entity for notifications",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
+            "x-help": "Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
             "x-ui-section": "Notification Settings",
             "x-ui-widget-filter": "notify",
         },
@@ -42,7 +42,7 @@ class NotificationsConfig(BaseModel):
         alias="last activity entity",
         description="HA entity to track last activity timestamp",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to update with last activity timestamp. Useful for monitoring and automations. Example: 'input_datetime.dao_last_run'.",
+            "x-help": "Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.",
             "x-ui-section": "Notification Settings",
             "x-ui-widget-filter": "input_datetime,datetime,sensor",
         },
@@ -80,7 +80,7 @@ Configure Home Assistant notifications for optimization events.
 1. Configure notification service in HA
 2. Set notification_entity to your service
 3. Enable desired notification types
-4. Optional: Track activity with timestamp entity
+4. Track activity with timestamp entity
 
 ## Tips
 

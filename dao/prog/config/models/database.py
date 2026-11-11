@@ -26,7 +26,6 @@ class HADatabaseConfig(BaseModel):
         json_schema_extra={
             "x-help": "Hostname or IP address of database server. Required for MySQL/PostgreSQL, not used for SQLite. Examples: 'localhost', '192.168.1.100', 'mysql.local'.",
             "x-ui-section": "Homeassistant DB",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -45,7 +44,6 @@ class HADatabaseConfig(BaseModel):
             "x-help": "Database server port. If not specified, defaults to 3306 for MySQL or 5432 for PostgreSQL. Not used for SQLite.",
             "x-unit": "port",
             "x-ui-section": "Homeassistant DB",
-            "x-validation-hint": "1-65535, defaults: mysql=3306, postgresql=5432",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -59,7 +57,6 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database path for SQLite",
         json_schema_extra={
-            "x-help": "Directory path for SQLite database file.",
             "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "HIDE",
@@ -97,7 +94,7 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database password (can use !secret)",
         json_schema_extra={
-            "x-help": "Database password. Use secrets.json with '!secret password_key' pattern for security. Never store passwords directly in config.",
+            "x-help": "Database password. Use secrets.yaml with '!secret password_key' pattern for security. Never store passwords directly in config.",
             "x-ui-section": "Homeassistant DB",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
@@ -211,7 +208,6 @@ class DatabaseConfig(BaseModel):
         json_schema_extra={
             "x-help": "Hostname or IP of MySQL/PostgreSQL server. Required for server-based engines. Examples: 'localhost', '192.168.1.100'.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -245,7 +241,6 @@ class DatabaseConfig(BaseModel):
         json_schema_extra={
             "x-help": "Database username for authentication. Required for MySQL/PostgreSQL.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -259,7 +254,7 @@ class DatabaseConfig(BaseModel):
         default=None,
         description="MySQL password (can use !secret)",
         json_schema_extra={
-            "x-help": "Database password. Use secrets.json with '!secret password_key' for security. Never store passwords directly in config.",
+            "x-help": "Database password. Use secrets.yaml with '!secret password_key' for security. Never store passwords directly in config.",
             "x-ui-section": "DAO Database",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
@@ -276,7 +271,7 @@ class DatabaseConfig(BaseModel):
         alias="time_zone",
         description="Database timezone",
         json_schema_extra={
-            "x-help": "Optional: Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
+            "x-help": "Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
             "x-ui-section": "DAO Database",
         },
     )
@@ -312,18 +307,16 @@ Database for storing Day Ahead optimizer calculations, schedules, and results.
 
 ## Security
 
-**Never store passwords in options.json!**
+**Never store passwords in options.yaml!**
 
-Use secrets.json:
-```json
-{
-  "db_password": "actual_password_here"
-}
+Use secrets.yaml:
+```yaml
+db_password: actual_password_here
 ```
 
-Then in options.json:
-```json
-"password": "!secret db_password"
+Then in options.yaml:
+```yaml
+password: '!secret db_password'
 ```
 
 ## Tips

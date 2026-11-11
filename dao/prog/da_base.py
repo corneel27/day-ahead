@@ -39,7 +39,7 @@ HA_TIMEOUT = 10
 class HAContext:
     """Runtime values fetched from Home Assistant on start-up.
 
-    These are not part of the static configuration in options.json and must
+    These are not part of the static configuration in options.yaml and must
     never be written back to disk.  Pass instances of this dataclass to any
     collaborator that needs location or timezone information.
     """
@@ -101,7 +101,7 @@ class DaBase(hass.Hass):
                     DaBase._loader = ConfigurationLoader(
                         Path(self.file_name)
                         if self.file_name
-                        else Path("../data/options.json")
+                        else Path("../data/options.yaml")
                     )
                     DaBase._config = DaBase._loader.load_and_validate()
                 except FileNotFoundError as e:
@@ -116,7 +116,7 @@ class DaBase(hass.Hass):
         self.config = DaBase._config
         self.loader = DaBase._loader
 
-        log_level_str = self.config.logging_level or "info"
+        log_level_str = self.config.dao.log_level or "info"
         _log_level = getattr(logging, log_level_str.upper(), None)
         if not isinstance(_log_level, int):
             raise ValueError(f"Invalid log level: {_log_level}")
@@ -128,25 +128,7 @@ class DaBase(hass.Hass):
         logging.addLevelName(logging.CRITICAL, "kritiek")
         logging.getLogger().setLevel(self.log_level)
         ha = self.config.homeassistant
-        self.protocol_api = ha.protocol_api
-        self.ip_address = ha.ip_address
-        self.ip_port = ha.ip_port
-        if self.ip_port is None:
-            self.hassurl = self.protocol_api + "://" + self.ip_address + "/core/"
-        else:
-            self.hassurl = (
-                self.protocol_api
-                + "://"
-                + self.ip_address
-                + ":"
-                + str(self.ip_port)
-                + "/"
-            )
-        _tok = ha.hasstoken
-        if _tok is None:
-            self.hasstoken = os.environ.get("SUPERVISOR_TOKEN")
-        else:
-            self.hasstoken = _tok.resolve(self.loader.secrets)
+        self.hassurl, self.hasstoken = ha.resolve_connection(self.loader.secrets)
 
         super().__init__(hassurl=self.hassurl, token=self.hasstoken, timeout=HA_TIMEOUT)
         headers = {
@@ -187,7 +169,7 @@ class DaBase(hass.Hass):
         if (self.ha_context.country == "NL") or (self.ha_context.country == "BE"):
             self.knmi_station = self.meteo.which_station()
         self.solar = self.config.solar
-        self.interval = self.config.interval
+        self.interval = self.config.optimize.interval
         self.interval_s = 3600 if self.interval == "1hour" else 900
 
         self.prices = DaPrices(
@@ -236,8 +218,8 @@ class DaBase(hass.Hass):
         )
         self.salderen = self.prices_options.tax_refund if self.prices_options else True
 
-        self.history_options = self.config.history
-        self.strategy = self.config.strategy.resolve(self.ha_getter)
+        self.keep_history_days = self.config.dao.keep_history_days
+        self.strategy = self.config.optimize.strategy.resolve(self.ha_getter)
         self.tibber_options = self.config.tibber
         notif = self.config.notifications
         self.notification_entity = notif.notification_entity
@@ -245,7 +227,7 @@ class DaBase(hass.Hass):
         self.notification_berekening = notif.berekening
         self.last_activity_entity = notif.last_activity_entity
         self.set_last_activity()
-        self.graphics_options = self.config.graphics
+        self.graphics_options = self.config.dao.graphics
         self.db_da.log_pool_status()
         warnings.simplefilter("ignore", ResourceWarning)
 
@@ -544,7 +526,7 @@ class DaBase(hass.Hass):
             for f in list_files:
                 if fnmatch.fnmatch(f, pattern):
                     creation_time = os.path.getctime(f)
-                    save_days = self.history_options.save_days
+                    save_days = self.keep_history_days
                     if (current_time - creation_time) >= save_days * day:
                         os.remove(f)
                         logging.info(f"{f} removed")

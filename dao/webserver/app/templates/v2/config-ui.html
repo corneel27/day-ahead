@@ -1,0 +1,327 @@
+{% extends "v2/base.html" %}
+
+{% block title %}Config - DAO{% endblock %}
+{% block content %}
+    {% macro numeric_constraints(field) %}
+        {% set c = field.constraints %}
+        {% if c.ge is defined %}min="{{ c.ge }}"{% elif c.gt is defined %}min="{{ c.gt }}"{% endif %}
+        {% if c.le is defined %}max="{{ c.le }}"{% elif c.lt is defined %}max="{{ c.lt }}"{% endif %}
+        {% if c.gt is defined %}data-exclusive-min="{{ c.gt }}"{% endif %}
+        {% if c.lt is defined %}data-exclusive-max="{{ c.lt }}"{% endif %}
+        step="{{ c.multiple_of if c.multiple_of is defined else 'any' }}"
+    {% endmacro %}
+    {% macro render_field_input(field) %}
+        {% set is_json_or_yaml = field.kind == "json" or "json" in field.name|lower or "yaml" in field.name|lower or "json" in field.label|lower or "yaml" in field.label|lower or "json" in field.path_key|lower or "yaml" in field.path_key|lower %}
+        {% if field.kind == 'entity_list' %}
+            <div data-report-entity-list data-filter="{{ field.widget_filter }}" data-label="{{ field.label }}">
+                <input type="hidden" id="{{ field.id }}" name="{{ field.path_key }}" data-json-output data-config-path="{{ field.python_path }}" value="{{ (field.value|tojson)|forceescape }}">
+                <script type="application/json" data-entity-list-initial>{{ field.value|tojson }}</script>
+                <div data-json-tree></div>
+                <div class="small fg-danger mt-1" data-json-error role="alert"></div>
+            </div>
+        {% elif is_json_or_yaml and field.kind not in ["date_dict", "hourly_baseload", "schedule_list", "model_list", "boolean", "choice"] %}
+            <div class="form-text mb-1">YAML format</div>
+            <div data-code-editor data-language="yaml">
+            <textarea class="form-control font-monospace" rows="4" id="{{ field.id }}" name="{{ field.path_key }}"
+                      data-config-path="{{ field.python_path }}">
+                {%- if field.kind == "json" -%}
+                {{- field.value_json if field.value is not none else '' -}}
+                {%- else -%}
+                {{- field.value if field.value is not none else '' -}}
+                {%- endif -%}
+            </textarea>
+            </div>
+        {% elif field.kind == 'flex' and field.choices %}
+            {% set is_entity = field.value not in field.choices %}
+            <div data-ha-entity-picker data-domain-filter="{{ field.widget_filter }}" data-flex-enum>
+                <div class="input-group">
+                    <span class="input-group-text gap-2">
+                        <input class="form-check-input mt-0" type="checkbox" data-flex-enum-toggle {% if is_entity %}checked{% endif %} aria-label="Use a Home Assistant entity ID" title="Use an entity instead of a fixed value">
+                    </span>
+                    <button class="input-group-btn btn-outline theme-secondary" type="button" data-ha-refresh {% if not is_entity %}disabled{% endif %} title="Load entity suggestions" aria-label="Load entity suggestions"><i class="bi bi-magic" aria-hidden="true"></i></button>
+                    <select class="form-control" {% if not is_entity %}id="{{ field.id }}"{% endif %} name="{{ field.path_key }}" data-config-path="{{ field.python_path }}" data-flex-enum-fixed {% if is_entity %}hidden disabled{% endif %}>
+                        {% for choice in field.choices %}<option value="{{ choice }}" {% if field.value == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
+                    </select>
+                    <input class="form-control" type="text" {% if is_entity %}id="{{ field.id }}"{% endif %} name="{{ field.path_key }}" data-config-path="{{ field.python_path }}" data-flex-enum-entity list="{{ field.id }}-suggestions" value="{{ field.value if is_entity and field.value is not none else '' }}" aria-label="{{ field.label }} Home Assistant entity ID" {% if not is_entity %}hidden disabled{% endif %}>
+                </div>
+                <datalist id="{{ field.id }}-suggestions"></datalist>
+            </div>
+        {% elif field.entity_picker and field.kind not in ["date_dict", "json", "date", "datetime"] %}
+            {% set is_max_gap = field.path == ('optimize', 'max gap') or field.path == ('optimize', 'max_gap') %}
+            {% set is_numeric_flex = field.kind == 'flex' and field.flex_type in ['int', 'float'] %}
+            <div data-ha-entity-picker data-domain-filter="{{ field.widget_filter }}">
+                <div class="input-group">
+                    {% if is_numeric_flex %}<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" data-max-gap-toggle {% if field.flex_is_entity %}checked{% endif %} aria-label="Use a Home Assistant entity ID" title="Use an entity instead of a fixed value"></span>{% endif %}
+                    <button class="input-group-btn btn-outline theme-secondary" type="button" data-ha-refresh
+                            {% if is_numeric_flex and not field.flex_is_entity %}disabled{% endif %}
+                            title="Load entity suggestions"
+                            aria-label="Load entity suggestions"><i class="bi bi-magic" aria-hidden="true"></i></button>
+                    <input class="form-control" type="{% if is_numeric_flex and not field.flex_is_entity %}number{% else %}text{% endif %}" {% if is_numeric_flex %}{{ numeric_constraints(field) }} data-max-gap-input{% endif %} id="{{ field.id }}" name="{{ field.path_key }}"
+                           {% if field.co2_multiple %}required{% endif %}
+                           {% if field.optional %}placeholder="[Not set]"{% endif %}
+                           value="{{ field.value if field.value is not none else '' }}"
+                           data-config-path="{{ field.python_path }}" list="{{ field.id }}-suggestions"
+                           autocomplete="off">
+                </div>
+                <datalist id="{{ field.id }}-suggestions"></datalist>
+                {% if field.co2_multiple %}<div class="form-text fg-danger">Multiple CO₂ sensors are configured: {{ field.co2_existing|join(', ') }}. Choose one sensor before saving.</div>{% endif %}
+            </div>
+        {% elif field.kind == "choice" %}
+            <select class="form-control" id="{{ field.id }}" name="{{ field.path_key }}"
+                    data-config-path="{{ field.python_path }}">
+                {% if not field.required or field.optional %}
+                    <option value="" {% if field.value is none %}selected{% endif %}>[Not set]</option>
+                {% endif %}
+                {% for choice in field.choices %}
+                    {% set choice_value = choice.value if choice.value is defined else choice %}
+                    <option value="{{ choice_value }}"
+                            {% if field.value == choice_value %}selected{% endif %}>{{ choice_value }}</option>
+                {% endfor %}
+            </select>
+        {% elif field.kind == "boolean" %}
+            {% if field.optional %}
+            <select class="form-control" id="{{ field.id }}" name="{{ field.path_key }}"
+                    data-config-path="{{ field.python_path }}">
+                {% if field.optional %}
+                    <option value="" {% if field.value is none %}selected{% endif %}>Not set</option>
+                {% endif %}
+                <option value="true" {% if field.value is sameas true %}selected{% endif %}>True</option>
+                <option value="false" {% if field.value is sameas false %}selected{% endif %}>False</option>
+            </select>
+            {% else %}
+            <input class="form-check-input" type="checkbox" id="{{ field.id }}" name="{{ field.path_key }}"
+                   value="true" data-config-path="{{ field.python_path }}" {% if field.value is sameas true %}checked{% endif %}>
+            <input type="hidden" name="{{ field.path_key }}" value="false">
+            {% endif %}
+        {% elif field.kind == "date_dict" %}
+            <input type="hidden" name="{{ field.path_key }}::present" value="1">
+            <div data-date-map data-path="{{ field.path_key }}" data-unit="{{ field.unit or '' }}"
+                 data-next-index="{{ field.value|length if field.value else 1 }}">
+                <div class="vstack gap-2" data-date-map-rows>
+                    {% if field.value %}
+                        {% for date_key, amount in field.value.items() %}
+                            <div class="row g-2 align-items-start" data-date-map-row>
+                                <div class="col-5"><input class="form-control" type="text"
+                                                          placeholder="YYYY-MM-DD"
+                                                          aria-label="Effective date"
+                                                          name="{{ field.path_key }}::date:{{ loop.index0 }}"
+                                                          value="{{ date_key }}"></div>
+                                <div class="col-7"><div class="input-group"><input class="form-control" type="number" step="any"
+                                                          aria-label="Amount"
+                                                          name="{{ field.path_key }}::value:{{ loop.index0 }}"
+                                                          value="{{ amount }}">{% if field.unit %}<span class="input-group-text">{{ field.unit }}</span>{% endif %}<button class="input-group-btn btn-outline theme-danger" type="button" data-date-map-remove aria-label="Remove date"><i class="bi bi-trash" aria-hidden="true"></i></button></div></div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="row g-2 align-items-start" data-date-map-row>
+                            <div class="col-5"><input class="form-control" type="text"
+                                                      placeholder="YYYY-MM-DD" aria-label="Effective date"
+                                                      name="{{ field.path_key }}::date:0"></div>
+                            <div class="col-7"><div class="input-group"><input class="form-control" type="number" step="any"
+                                                      aria-label="Amount"
+                                                      name="{{ field.path_key }}::value:0">{% if field.unit %}<span class="input-group-text">{{ field.unit }}</span>{% endif %}<button class="input-group-btn btn-outline theme-danger" type="button" data-date-map-remove aria-label="Remove date"><i class="bi bi-trash" aria-hidden="true"></i></button></div></div>
+                        </div>
+                    {% endif %}
+                </div>
+                <button class="btn btn-sm btn-outline theme-secondary mt-2" type="button" data-date-map-add>
+                    <i class="bi bi-plus" aria-hidden="true"></i> Add date
+                </button>
+            </div>
+        {% elif field.kind == "hourly_baseload" %}
+            <input type="hidden" name="{{ field.path_key }}::present" value="1">
+            <div class="row g-2" data-hourly-baseload data-path="{{ field.path_key }}">
+                {% for hour in range(24) %}
+                    <div class="col-12 col-md-6">
+                        <div class="config-hour">
+                            <label for="{{ field.id }}-{{ hour }}">{{ '%02d:00'|format(hour) }}</label>
+                            <input class="form-control" type="number" step="any"
+                                   id="{{ field.id }}-{{ hour }}"
+                                   name="{{ field.path_key }}::hour:{{ hour }}"
+                                   value="{{ field.value[hour] if field.value is sequence and hour < field.value|length else '' }}">
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% elif field.kind == "schedule_list" %}
+            <div data-schedule-list data-list-id="{{ field.id }}" data-label="{{ field.label }}">
+                <input type="hidden" id="{{ field.id }}" name="{{ field.path_key }}"
+                       value="{{ (field.value|tojson)|forceescape }}"
+                       data-json-output data-config-path="{{ field.python_path }}">
+                <script type="application/json" data-schedule-schema>{{ field.item_schema_json }}</script>
+                <script type="application/json" data-schedule-initial>{{ field.value|tojson }}</script>
+                <div class="table-responsive">
+                    <table class="table table-sm align-top mb-2">
+                        <thead>
+                        <tr>
+                            <th scope="col" class="config-schedule-time">Time</th>
+                            <th scope="col" class="config-schedule-action">Action</th>
+                        </tr>
+                        </thead>
+                        <tbody data-schedule-rows></tbody>
+                    </table>
+                </div>
+                <button class="btn btn-sm btn-outline theme-secondary" type="button" data-schedule-add>
+                    <i class="bi bi-plus" aria-hidden="true"></i> Add task
+                </button>
+                <div class="small fg-danger mt-1" data-schedule-error role="alert"></div>
+            </div>
+        {% elif field.kind == "model_list" and field.table_model_list %}
+            <div data-simple-model-table data-label="{{ field.label }}">
+                <input type="hidden" id="{{ field.id }}" name="{{ field.path_key }}" data-json-output data-config-path="{{ field.python_path }}" value="{{ (field.value|tojson)|forceescape }}">
+                <script type="application/json" data-simple-model-schema>{{ field.item_schema_json }}</script>
+                <script type="application/json" data-simple-model-initial>{{ field.value|tojson }}</script>
+                <div data-json-tree></div>
+                <div class="small fg-danger mt-1" data-json-error role="alert"></div>
+            </div>
+        {% elif field.kind == "model_list" %}
+            <div data-model-list data-list-id="{{ field.id }}" data-label="{{ field.label }}"
+                 data-min-items="{{ field.constraints.min_length|default(0) }}">
+                <input type="hidden" id="{{ field.id }}" name="{{ field.path_key }}"
+                       value="{{ (field.value|tojson)|forceescape }}" data-json-output
+                       data-config-path="{{ field.python_path }}">
+                <script type="application/json" data-model-list-schema>{{ field.item_schema_json }}</script>
+                <script type="application/json" data-model-list-initial>{{ field.value|tojson }}</script>
+                <div class="vstack gap-2" data-model-list-items></div>
+                <button class="btn btn-sm btn-outline theme-primary mt-2" type="button"
+                        data-model-list-add><i class="bi bi-plus" aria-hidden="true"></i> Add {{ 'EV' if field.name == 'electric_vehicle' else field.label|lower|replace('machines', 'machine')|replace('tariffs', 'tariff')|replace('batteries', 'battery') }}</button>
+                <div class="small fg-danger mt-1" data-model-list-error role="alert"></div>
+            </div>
+        {% elif field.kind == "number" %}
+            <input class="form-control" type="number" {{ numeric_constraints(field) }} id="{{ field.id }}"
+                   name="{{ field.path_key }}"
+                   value="{{ field.value if field.value is not none else '' }}"
+                   data-config-path="{{ field.python_path }}">
+        {% elif field.kind == "date" %}
+            <input class="form-control" type="date" id="{{ field.id }}"
+                   name="{{ field.path_key }}"
+                   value="{{ field.value if field.value is not none else '' }}"
+                   data-config-path="{{ field.python_path }}">
+        {% elif field.kind == "datetime" %}
+            <input class="form-control" type="datetime-local" id="{{ field.id }}"
+                   name="{{ field.path_key }}"
+                   value="{{ field.value if field.value is not none else '' }}"
+                   data-config-path="{{ field.python_path }}">
+        {% else %}
+            <input class="form-control" type="text" id="{{ field.id }}"
+                   name="{{ field.path_key }}"
+                   {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% elif field.optional %}placeholder="[Not set]"{% endif %}
+                   value="{{ field.value if field.value is not none else '' }}"
+                   data-config-path="{{ field.python_path }}">
+        {% endif %}
+    {% endmacro %}
+
+    {% if sections %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h1 class="h3 mb-0">Configuration</h1>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-outline theme-secondary" type="button" id="config-open-all"
+                    aria-controls="config-accordion">Open all</button>
+            <button class="btn btn-outline theme-secondary" type="button" id="config-close-all"
+                    aria-controls="config-accordion">Close all</button>
+            <a class="btn btn-outline theme-secondary" href="https://github.com/mampfes/dao/blob/main/SETTINGS.md"
+               target="_blank" rel="noreferrer">
+                All settings documentation
+            </a>
+        </div>
+    </div>
+
+    <div class="config-search mb-3">
+        <input id="config-search" class="form-control" type="text" autocomplete="off" spellcheck="false"
+               aria-label="Search configuration" placeholder="Find a setting" disabled>
+    </div>
+
+    <form method="POST" class="d-flex flex-column gap-3" id="config-form"
+          data-ha-entities-url="{{ url_for('v2.config_ui_entities') }}">
+        <div class="accordion" id="config-accordion">
+            {% for group in sections %}
+                <details class="accordion-item" id="{{ group.id }}">
+                    <summary class="accordion-header">
+                        <span class="flex-grow-1" id="{{ group.id }}-heading">{{ group.name }}</span>
+                        <svg class="accordion-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none"
+                             stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m2 5 6 6 6-6"/>
+                        </svg>
+                    </summary>
+                    <div class="accordion-body">
+                        <div class="config-grid">
+                            {% for field in group.fields %}
+                                {% if not loop.first and loop.previtem.subsection and loop.previtem.subsection != field.subsection %}
+                                    </details>
+                                {% endif %}
+                                {% if field.subsection and (loop.first or loop.previtem.subsection != field.subsection) %}
+                                    <details class="config-subsection">
+                                    <summary class="config-subsection-header theme-info">
+                                        <span>{{ field.subsection }}</span>
+                                        <svg class="accordion-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m2 5 6 6 6-6"/></svg>
+                                    </summary>
+                                {% endif %}
+                                {% set standalone_list = field.kind == 'model_list' and group.fields|length == 1 and not field.subsection %}
+                                {% if field.kind == 'model_list' and not standalone_list %}
+                                    <details class="config-subsection">
+                                    <summary class="config-subsection-header theme-info">
+                                        <span>{{ field.label }}{% if field.required %} <span class="fg-danger" title="Required" aria-label="required">*</span>{% endif %}</span>
+                                        <svg class="accordion-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m2 5 6 6 6-6"/></svg>
+                                    </summary>
+                                {% endif %}
+                                <div class="config-row {%- if field.kind == 'model_list' %} config-model-list-row{% endif %}" data-config-field
+                                     data-search-name="{{ field.name }}" data-search-label="{{ field.label }}"
+                                     data-search-help="{{ [field.help, field.description, field.hint]|select|unique|join(' ') }}"
+                                     data-ui-rule="{{ (field.rule|tojson)|forceescape if field.rule else '' }}">
+                                    <div class="config-col-icon">
+                                        {% if field.help %}
+                                            <button type="button" class="config-help-btn"
+                                                    data-help-trigger
+                                                    aria-expanded="false"
+                                                    aria-controls="{{ field.id }}-help"
+                                                    title="Toggle help">
+                                                <i class="bi bi-question-circle-fill"></i>
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                    {% if field.kind != 'model_list' %}<div class="config-col-key">
+                                        <label class="fw-semibold" for="{{ field.id }}">{{ field.label }}{% if field.required %} <span class="fg-danger" title="Required" aria-label="required">*</span>{% endif %}</label>
+                                        {% if field.hint %}
+                                            <div class="form-text">{{ field.hint }}</div>
+                                        {% endif %}
+                                        {% if field.docs_url %}
+                                            <div class="mt-1">
+                                                <a class="small" href="{{ field.docs_url }}" target="_blank"
+                                                   rel="noreferrer">More information</a>
+                                            </div>
+                                        {% endif %}
+                                    </div>{% endif %}
+                                    <div class="config-col-value">
+                                        {% if field.kind == 'model_list' and field.hint %}<div class="form-text mb-2">{{ field.hint }}</div>{% endif %}
+                                        {% if field.kind == 'model_list' and field.docs_url %}<div class="mb-2"><a class="small" href="{{ field.docs_url }}" target="_blank" rel="noreferrer">More information</a></div>{% endif %}
+                                        {% if field.unit and field.kind not in ['date_dict', 'entity_list'] and not (field.entity_picker and field.kind == 'text') %}
+                                            <div class="input-group">
+                                                {{ render_field_input(field) }}
+                                                <span class="input-group-text">{{ field.unit }}</span>
+                                            </div>
+                                        {% else %}
+                                            {{ render_field_input(field) }}
+                                        {% endif %}
+                                    </div>
+                                    {% if field.help %}
+                                        <div class="config-help-content d-none" id="{{ field.id }}-help" data-help-content>{{ field.help }}</div>
+                                    {% endif %}
+                                </div>
+                                {% if field.kind == 'model_list' and not standalone_list %}</details>{% endif %}
+                                {% if loop.last and field.subsection %}</details>{% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </details>
+            {% endfor %}
+        </div>
+
+        <div class="sticky-bottom px-3 py-2 bg-body border-top shadow-sm d-flex align-items-center justify-content-end gap-2">
+            <div id="config-message" class="alert theme-warning mb-0 flex-grow-1" role="status" hidden></div>
+            <button class="btn btn-solid theme-primary" type="submit">Save configuration</button>
+        </div>
+    </form>
+
+    {% else %}
+    <a href="{{ url_for('v2.config') }}">Open the raw configuration editor</a>
+    {% endif %}
+{% endblock %}
