@@ -562,7 +562,7 @@ class SolarPredictor(DaBase):
         logging.info(f"Training samples: {len(X_train)}")
         logging.info(f"Testing samples: {len(X_test)}")
 
-        _xgboost_cfg = self.config.xgboost
+        _xgboost_cfg = self.config.dao.xgboost
         tune_hyperparameters = _xgboost_cfg.tune_hyperparameters
         logging.info(f"Tune hyperparameters: {tune_hyperparameters}")
         # Model training

@@ -56,13 +56,13 @@ Tibber is an electricity supplier offering:
 1. Sign up for Tibber account
 2. Get API token from Tibber app:
    - Settings → Developer → Personal Token
-3. Store in secrets.json:
-   ```json
-   {"tibber_token": "your_token_here"}
+3. Store in secrets.yaml:
+   ```yaml
+   tibber_api_token: "your_token_here"
    ```
 4. Reference in config:
-   ```json
-   "api_token": "!secret tibber_token"
+   ```yaml
+   api_token: '!secret tibber_api_token'
    ```
 
 ## When to Use

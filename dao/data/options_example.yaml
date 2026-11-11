@@ -1,0 +1,402 @@
+config_version: 3
+homeassistant:
+  db:
+    engine: sqlite
+    database: home-assistant_v2.db
+    db_path: /homeassistant
+meteo:
+  source: meteoserver
+  api_key: '!secret meteoserver-key'
+  model: harmonie
+  attemps: 2
+prices:
+  source_day_ahead: nordpool
+  entsoe_api_key: '!secret entsoe-api-key'
+  regular_high: 0.5
+  regular_low: 0.4
+  switch_to_low: 23
+  ha_epex_spot:
+    ha_entity: sensor.epex_spot_data_market_price
+    ha_attribute: data
+    ha_datetime_field: start_time
+    ha_value_field: price_per_kwh
+  prediction:
+    extension: 0
+    source: dap
+    api: https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.json
+  tariffs:
+    - from: 2025-01-01
+      consumption:
+        tax: 0.10154
+        supplier_surcharge: 0.020496
+        vat_percentage: 21.0
+        multiplier: 1.0
+      production:
+        tax: 0.10154
+        supplier_surcharge: 0.020496
+        vat_percentage: 21.0
+        multiplier: 1.0
+    - from: 2026-01-01
+      consumption:
+        tax: 0.09157
+        supplier_surcharge: 0.0248
+        vat_percentage: 21.0
+        multiplier: 1.0
+      production:
+        tax: 0.09157
+        supplier_surcharge: 0.0248
+        vat_percentage: 21.0
+        multiplier: 1.0
+  last_invoice: '2026-09-01'
+  tax_refund: 'True'
+baseload:
+  fixed:
+    - 0.14
+    - 0.38
+    - 0.26
+    - 0.42
+    - 0.15
+    - 0.12
+    - 0.13
+    - 0.15
+    - 0.23
+    - 0.26
+    - 0.31
+    - 0.32
+    - 0.31
+    - 0.23
+    - 0.26
+    - 0.21
+    - 0.21
+    - 0.54
+    - 0.26
+    - 0.26
+    - 0.22
+    - 0.19
+    - 0.18
+    - 0.16
+  calc: 'True'
+  calc_period_days: 56
+optimize:
+  max_gap: 0.005
+  interval: 15min
+  strategy: minimize cost
+notifications:
+  notification_entity: input_text.dao_notificatie
+  opstarten: 'False'
+  berekening: 'False'
+  last_activity_entity: input_datetime.laatste_activiteit
+grid:
+  max_power: 17
+  entity_balance_switch: input_boolean.balanceer_grid
+boiler:
+  boiler_present: true
+  entity_actual_temp: sensor.boiler_gemeten
+  entity_setpoint: sensor.boiler_ingesteld
+  entity_hysterese: sensor.hysterese_hot_water
+  cop: 2.9
+  cooling_rate: 0.4
+  volume: 180
+  heating_allowed_below: 44
+  elec_power: 1500
+  activate_service: press
+  activate_entity: input_button.hw_trigger
+heating:
+  heater_present: true
+  entity_hp_enabled: binary_sensor.heatpump_heating
+  degree_days_factor: 3.6
+  adjustment: power
+  //adjustment: on/off | power | heating curve
+  stages:
+    - max_power: 225
+      cop: 7.1
+    - max_power: 300
+      cop: 7.0
+    - max_power: 400
+      cop: 6.5
+    - max_power: 500
+      cop: 6.0
+    - max_power: 600
+      cop: 5.5
+    - max_power: 750
+      cop: 5.0
+    - max_power: 1000
+      cop: 4.5
+    - max_power: 1250
+      cop: 4.0
+  entity_adjust_heating_curve: input_number.stooklijn_verschuiving_day_ahead
+  adjustment_factor: 0.04
+battery:
+  - name: Accu1
+    entity_actual_level: sensor.ess_battery_soc
+    capacity: 28
+    upper_limit: 98
+    lower_limit: 21
+    optimal_lower_level: 21
+    entity_min_soc_end_opt: input_number.min_soc_einde_opt
+    entity_max_soc_end_opt: input_number.max_soc_einde_opt
+    charge_stages:
+      - power: 0.0
+        efficiency: 1
+      - power: 30.0
+        efficiency: 0.949
+      - power: 60.0
+        efficiency: 0.95
+      - power: 90.0
+        efficiency: 0.951
+      - power: 150.0
+        efficiency: 0.952
+      - power: 300.0
+        efficiency: 0.953
+      - power: 600.0
+        efficiency: 0.954
+      - power: 1200.0
+        efficiency: 0.955
+      - power: 2400.0
+        efficiency: 0.949
+      - power: 3600.0
+        efficiency: 0.934
+      - power: 4800.0
+        efficiency: 0.92
+      - power: 6000.0
+        efficiency: 0.905
+      - power: 7200.0
+        efficiency: 0.885
+    discharge_stages:
+      - power: 0.0
+        efficiency: 1
+      - power: 30.0
+        efficiency: 0.949
+      - power: 60.0
+        efficiency: 0.95
+      - power: 90.0
+        efficiency: 0.951
+      - power: 150.0
+        efficiency: 0.952
+      - power: 300.0
+        efficiency: 0.953
+      - power: 600.0
+        efficiency: 0.954
+      - power: 1200.0
+        efficiency: 0.955
+      - power: 2400.0
+        efficiency: 0.949
+      - power: 3600.0
+        efficiency: 0.934
+      - power: 4800.0
+        efficiency: 0.92
+      - power: 6000.0
+        efficiency: 0.905
+      - power: 7200.0
+        efficiency: 0.885
+    reduced_hours:
+      - from: 100
+        till: 300
+        power: 2000
+      - from: 1800
+        till: 2000
+        power: 2000
+    minimum_power: 1000
+    dc_to_bat_efficiency: 0.93
+    dc_to_bat_max_power: 7500.0
+    bat_to_dc_efficiency: 0.93
+    bat_to_dc_max_power: 7500.0
+    cycle_cost: 0.01
+    entity_set_power_feedin: input_number.feedin_grid
+    entity_set_operating_mode: input_select.ess_operating_mode
+    entity_set_operating_mode_on: Aan
+    entity_set_operating_mode_off: Uit
+    entity_stop_inverter: input_datetime.stop_victron
+    entity_from_battery: input_number.growatt_from_battery
+    entity_from_pv: input_number.growatt_from_pv
+    entity_from_ac: input_number.growatt_from_ac
+    entity_calculated_soc: input_number.growatt_calculated_soc
+    solar:
+      - name: tuinkamer
+        entity_pv_switch: input_boolean.pv_tuinkamer_aan_uit
+        tilt: 45
+        orientation: 5
+        capacity: 1.8
+        yield_factor: 0.01
+solar:
+  - name: woning
+    entity_pv_switch: input_boolean.pv_woning_aan_uit
+    ml_prediction: 'true'
+    entities_sensors: sensor.solaredge_woning_ac_energy_kwh
+    strings:
+      - tilt: 40
+        orientation: 5
+        capacity: 3.3
+        yield_factor: 0.0065
+      - tilt: 15
+        orientation: 5
+        capacity: 0.9
+        yield_factor: 0.0025
+  - name: garage
+    ml_prediction: 'true'
+    entities_sensors:
+      - sensor.solaredge_garage_ac_energy_kwh_2
+    tilt: 45
+    orientation: 5
+    capacity: 1.8
+    yield_factor: 0.005
+    entity_pv_switch: input_boolean.pv_garage_aan_uit
+electric_vehicle:
+  - name: Golf GTE
+    capacity: 6.3
+    entity_position: device_tracker.wvwzzz_position
+    entity_max_amperage: sensor.wvwzzz_charger_max_ampere
+    charge_three_phase: 'False'
+    charge_stages:
+      - ampere: 0
+        efficiency: 1
+      - ampere: 6
+        efficiency: 0.95
+      - ampere: 10
+        efficiency: 1
+      - ampere: 13
+        efficiency: 0.95
+      - ampere: 16
+        efficiency: 0.92
+    entity_actual_level: sensor.wvwzzz_battery_level
+    entity_plugged_in: binary_sensor.wvwzzz_external_power
+    charge_scheduler:
+      entity_set_level: input_number.gewenst_laad_niveau
+      level_margin: 1
+      entity_ready_datetime: input_datetime.tijdstip_klaar_met_laden
+    charge_switch: switch.wvwzzzauz_charging
+    entity_set_charging_ampere: input_number.set_car_charging_ampere
+    entity_stop_charging: input_datetime.stop_laden_ev
+    entity_charging_schedule: input_text.ev_laadplanning
+machines:
+  - name: wasmachine
+    programs:
+      - name: uit
+        power: []
+      - name: kleur 30 graden
+        power:
+          - 2000
+          - 1500
+          - 500
+          - 400
+          - 200
+          - 300
+      - name: wolwas
+        power:
+          - 1500
+          - 1000
+          - 500
+          - 400
+          - 200
+          - 300
+          - 200
+          - 300
+    entity_start_window: input_datetime.start_window_wasmachine
+    entity_end_window: input_datetime.end_window_wasmachine
+    entity_selected_program: input_select.program_wasmachine
+    entity_calculated_start: input_datetime.calculated_start_wasmachine
+    entity_calculated_end: input_datetime.calculated_stop_wasmachine
+  - name: vaatwasser
+    programs:
+      - name: 'off'
+        power: []
+      - name: eco
+        power:
+          - 2000
+          - 2000
+          - 1500
+          - 1000
+          - 500
+          - 500
+          - 1000
+          - 1000
+    entity_start_window: input_datetime.start_window_vaatwasser
+    entity_end_window: input_datetime.end_window_vaatwasser
+    entity_selected_program: input_select.program_vaatwasser
+    entity_calculated_start: input_datetime.calculated_start_vaatwasser
+    entity_calculated_end: input_datetime.calculated_stop_vaatwasser
+tibber:
+  api_token: '!secret tibber_api_token'
+report:
+  entities_grid_consumption:
+    - sensor.grid_consumption_low
+    - sensor.grid_consumption_high
+  entities_grid_production:
+    - sensor.grid_production_low
+    - sensor.grid_production_high
+  entities_solar_production_ac:
+    - sensor.solaredge_woning_ac_energy_kwh
+    - sensor.solaredge_garage_ac_energy_kwh_2
+  entities_solar_production_dc: []
+  entities_ev_consumption:
+    - sensor.laadpunt_total_energy
+  entities_wp_consumption:
+    - sensor.youless_meterstand
+  entities_boiler_consumption: []
+  entities_battery_consumption:
+    - sensor.ess_grid_consumption
+  entities_battery_production:
+    - sensor.ess_grid_production
+scheduler:
+  active: true
+  schedule:
+    - time: '0544'
+      action: get_meteo_data
+    - time: '1144'
+      action: get_meteo_data
+    - time: '1744'
+      action: get_meteo_data
+    - time: '2344'
+      action: get_meteo_data
+    - time: 0950
+      action: get_tibber_data
+    - time: '1050'
+      action: get_tibber_data
+    - time: '1150'
+      action: get_tibber_data
+    - time: '1250'
+      action: get_tibber_data
+    - time: '1350'
+      action: get_tibber_data
+    - time: '1450'
+      action: get_tibber_data
+    - time: '1255'
+      action: get_day_ahead_prices
+    - time: '1355'
+      action: get_day_ahead_prices
+    - time: '1455'
+      action: get_day_ahead_prices
+    - time: '1554'
+      action: get_day_ahead_prices
+    - time: '1655'
+      action: get_day_ahead_prices
+    - time: xx00
+      action: calc_optimum
+    - time: xx15
+      action: calc_optimum
+    - time: xx30
+      action: calc_optimum
+    - time: xx45
+      action: calc_optimum
+    - time: '2359'
+      action: clean_data
+    - time: 0935
+      action: calc_baseloads
+    - time: '2350'
+      action: train_ml_predictions
+dao:
+  db:
+    engine: sqlite
+    db_path: ../data
+  log_level: info
+  graphics:
+    backend: ''
+    style: dark_background
+    show: 'true'
+    battery_balance: 'True'
+    prices_consumption: 'True'
+    prices_production: 'False'
+    prices_spot: 'True'
+    average_consumption: 'True'
+  keep_history_days: 7
+  dashboard_port: 5000

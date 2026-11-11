@@ -67,9 +67,9 @@ Python from the JSON. Anyone can add a scenario with a text editor and no
 infrastructure.
 
 **One config, patched per scenario.** Every scenario starts from the committed
-`dao/data/options_example.json`. The real `ConfigurationLoader` loads it, so the
+`dao/data/options_example.yaml`. The real `ConfigurationLoader` loads it, so the
 schema check is the same as for a production config. A scenario-specific
-`config_patch` covers any difference. The project keeps `options_example.json`
+`config_patch` covers any difference. The project keeps `options_example.yaml`
 current as features land, and the add-on ships it as its own example. A scenario
 therefore runs against the config shape of a real installation, which a bespoke
 mock config per test would not give.
@@ -108,7 +108,7 @@ One scenario, from JSON file to result:
    `jsonschema` dependency. The shape is small enough that `scenario-validate` in
    CI is the real gate. An unknown top-level key or an unknown `expect` key is a
    hard error at load time.
-2. **`base_config.build_config(scenario)`** loads `options_example.json` (or
+2. **`base_config.build_config(scenario)`** loads `options_example.yaml` (or
    `options_2ev.json`) through the real `ConfigurationLoader`. It works on a
    **disposable temp copy**. The loader opens its file `r+` and would rewrite it in
    place if a config migration were ever needed, so the committed file is never
@@ -158,7 +158,7 @@ dao/prog/scenarios/
   model.py                       the Scenario dataclass, KNOWN_EXPECT_KEYS
   loader.py                      JSON to Scenario, id uniqueness, set_dotted()
   vocabulary.py                  start parsing, hourly to 15-min upsample, window times
-  base_config.py                 loads and sanitises options_example.json / options_2ev.json
+  base_config.py                 loads and sanitises options_example.yaml / options_2ev.json
   build_snapshot.py              Scenario to the synthetic ReplayIO dict
   runner.py                      run_scenario(), the solve plus the one extra patch (§5)
   modelview.py                   registry-indexed read access to the solved model
@@ -168,8 +168,8 @@ dao/prog/scenarios/
   reporting.py                   Markdown and CSV report writer
   ev.py                          the `ev` block to states and config_patch
   plugins.py                     the @plugin registry (EV ready-time/SoC helpers)
-  base_states.json               the entities options_example.json needs to solve at all
-  options_2ev.json               options_example.json plus a second EV
+  base_states.json               the entities options_example.yaml needs to solve at all
+  options_2ev.json               options_example.yaml plus a second EV
   cases/*.json                   the corpus, one file per topic
   baselines/<id>.json            Tier C objective baselines, written by scenario-bless
 dao/tests/prog/test_scenarios.py pytest wrapper, solver-free units plus gated solves
@@ -245,7 +245,7 @@ round trip in `dao/tests/prog/test_capture_replay_roundtrip.py` records a run
 with ML solar and checks that the replay sees the same forecasts.
 
 A synthetic scenario has no trained model file and no real capture that could have
-recorded one. `options_example.json` sets `solar[*].ml_prediction: false` (§3),
+recorded one. `options_example.yaml` sets `solar[*].ml_prediction: false` (§3),
 which stops day_ahead.py from loading a model file. `runner.py`'s `_solar_patch`
 replaces `calc_solar_predictions` itself. It returns the scenario's own `solar`
 array, split across the configured PV arrays by installed-capacity share. This
@@ -357,12 +357,12 @@ scheduling problems in one solve. It does not show a resolved resource conflict.
 change to exercise it.
 
 **`heatpump_hours` and `get_heatpump_run_hours` are unreachable.**
-`options_example.json` configures no `entity_heat_produced`. When that entity is
+`options_example.yaml` configures no `entity_heat_produced`. When that entity is
 absent, `day_ahead.py` sets `run_hours = -1` before it calls
 `report.get_heatpump_run_hours()`. The scenario field and its snapshot channel
 (`build_snapshot._heatpump_hours_channel`) exist and work, but nothing in the
 current config reaches them. This is not a bug. The code stays unused until
-`options_example.json` configures that entity.
+`options_example.yaml` configures that entity.
 
 **`prices.prod` defaults to `prices.cons`.** This is a convenience, not a claim
 about real tariffs, which usually pay less for export than they charge for import
@@ -373,7 +373,7 @@ simpler without it.
 **`base_states.json` and `options_2ev.json` are agent-written, not taken from a
 real installation.** The values in `base_states.json` (SoC levels, boiler
 setpoints, machine programs, the heating-curve offset) are whatever made
-`options_example.json` solve. They were found step by step: run a trivial scenario,
+`options_example.yaml` solve. They were found step by step: run a trivial scenario,
 then add each entity that `ReplayIO` reported as missing. The Tesla in
 `options_2ev.json` (capacity, charge curve, instant-charge entity ids) is a
 constructed second EV, not a real car. Both fixtures only need to be internally

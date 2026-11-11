@@ -27,7 +27,7 @@ def api_report(fld: str, periode: str):
     :return: de gevraagde data in json formaat
     """
     cumulate = request.args.get("cumulate", type=int)
-    report = Report(app_datapath + "/options.json")
+    report = Report(app_datapath + "/options.yaml")
     # start = request.args.get('start')
     # end = request.args.get('end')
     if cumulate is None:

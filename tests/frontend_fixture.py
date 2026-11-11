@@ -1,7 +1,6 @@
 """Serve real task routes and built assets with an in-memory task backend."""
 
 import importlib
-import json
 import os
 import sys
 import tempfile
@@ -17,10 +16,13 @@ def main():
         data = Path(directory)
         (data / "log").mkdir()
         (data / "images").mkdir()
-        options = json.loads((ROOT / "dao/data/options_example.json").read_text())
-        options["homeassistant"] = {"host": "127.0.0.1", "ip port": 8123}
-        (data / "options.json").write_text(json.dumps(options))
-        (data / "secrets.json").write_text("{}")
+        import yaml
+        options = yaml.safe_load((ROOT / "dao/data/options_example.yaml").read_text(encoding="utf-8"))
+        options["homeassistant"]["address"] = "http://127.0.0.1:8123"
+        config_path = data / "options.yaml"
+        with config_path.open("w", encoding="utf-8") as f:
+            yaml.safe_dump(options, f, allow_unicode=True, sort_keys=False)
+        (data / "secrets.yaml").write_text("{}")
         os.chdir(ROOT / "dao/webserver")
         os.environ["DAO_WEB_DATA_DIR"] = str(data)
         os.environ.pop("VITE_DEV", None)
@@ -70,12 +72,19 @@ def main():
         # replaced before serving. Production preview protections stay intact.
         app.config["DAO_WEB_PREVIEW"] = False
 
+        @app.post("/__test__/reset-config")
+        def reset_config():
+            with config_path.open("w", encoding="utf-8") as file:
+                yaml.safe_dump(options, file, allow_unicode=True, sort_keys=False)
+            return "", 204
+
         @app.before_request
         def restrict_fixture_routes():
             if flask.request.endpoint == "v2.tasks":
                 save_state({"status": "idle", "task": "synthetic"})
             if flask.request.endpoint not in {
-                "v2.tasks", "v2.task_exec", "v2.task_state", "v2.task_cancel", "static",
+                "v2.tasks", "v2.task_exec", "v2.task_state", "v2.task_cancel", "static", "v2.config_ui",
+                "reset_config",
             }:
                 flask.abort(404)
             if flask.request.endpoint == "static" and not flask.request.path.startswith("/static/build/"):

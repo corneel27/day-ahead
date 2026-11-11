@@ -112,7 +112,7 @@ def get_tibber_data():
             current_ts += 3600
         return all_hours
 
-    loader = ConfigurationLoader(Path("../data/options.json"))
+    loader = ConfigurationLoader(Path("../data/options.yaml"))
     config = loader.load_and_validate()
     tibber_options = config.tibber
     url = (
@@ -421,7 +421,7 @@ def interpolate_prognose_data():
     from dao.lib.db_connections import make_db_da
     from dao.prog.config.loader import ConfigurationLoader
 
-    loader = ConfigurationLoader(Path("../data/options.json"))
+    loader = ConfigurationLoader(Path("../data/options.yaml"))
     config = loader.load_and_validate()
     db_da = make_db_da(config, loader.secrets)
     start_ts = datetime.datetime(year=2024, month=11, day=12).timestamp()

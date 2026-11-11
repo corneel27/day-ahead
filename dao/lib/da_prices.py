@@ -27,7 +27,8 @@ class DaPrices:
         self.config = config
         self.db_da = db_da
         self._secrets = secrets or {}
-        self.interval = str(config.interval or "1hour").lower()
+        interval = config.optimize.interval if config.config_version >= 3 else config.interval
+        self.interval = str(interval or "1hour").lower()
         self.country = country if country is not None else "NL"
         self.time_zone = time_zone if time_zone is not None else "CET"
         self.da_base_obj = da_base_obj

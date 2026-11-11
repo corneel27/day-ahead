@@ -9,7 +9,7 @@
                0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22]
     },
     "states": { "sensor.ess_battery_soc": "30" },
-    "config_patch": { "strategy.value": "minimize consumption" },
+    "config_patch": { "optimize.strategy.value": "minimize consumption" },
     "expect": {
       "solved": true,
       "objective_within_baseline": true,
@@ -30,8 +30,8 @@
       "input_number.dao_consumption_weight": "0"
     },
     "config_patch": {
-      "strategy.value": "minimize consumption",
-      "consumption_weight.value": "input_number.dao_consumption_weight"
+      "optimize.strategy.value": "minimize consumption",
+      "optimize.consumption_weight.value": "input_number.dao_consumption_weight"
     },
     "expect": {
       "solved": true,
@@ -52,7 +52,7 @@
     "solar": [0.0, 0.0, 0.3, 1.1, 2.3, 3.6, 4.7, 5.4, 5.8, 5.9, 5.7, 5.1,
               4.2, 3.1, 1.9, 0.9, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     "states": { "sensor.ess_battery_soc": "50" },
-    "config_patch": { "strategy.value": "minimize consumption" },
+    "config_patch": { "optimize.strategy.value": "minimize consumption" },
     "expect": {
       "solved": true,
       "objective_within_baseline": true,
@@ -70,7 +70,7 @@
                0.25, 0.25, 0.25, 0.25, 0.25, 0.45, 0.45, 0.45, 0.45, 0.25, 0.25, 0.25]
     },
     "states": { "sensor.ess_battery_soc": "40" },
-    "config_patch": { "strategy.value": "minimize consumption" },
+    "config_patch": { "optimize.strategy.value": "minimize consumption" },
     "expect": {
       "solved": true,
       "objective_within_baseline": true,

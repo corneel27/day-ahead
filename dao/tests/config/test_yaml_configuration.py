@@ -1,0 +1,170 @@
+import json
+import multiprocessing
+from pathlib import Path
+
+import pytest
+import yaml
+
+from dao.prog.config.loader import (
+    ConfigurationLoader,
+    read_configuration,
+    write_configuration,
+)
+
+
+def _migrate_in_process(path, barrier, results):
+    loader = ConfigurationLoader(path)
+    barrier.wait(timeout=15)
+    config = loader.load_and_validate()
+    results.put((config.config_version, loader.config_path.name, loader.secrets))
+
+
+def test_stale_loader_uses_migrated_configuration_and_secrets(tmp_path, prices):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({"config_version": 2, "prices": prices}))
+    (tmp_path / "secrets.json").write_text('{"token": "private"}')
+    preferred = tmp_path / "options.yaml"
+    first, second = ConfigurationLoader(preferred), ConfigurationLoader(preferred)
+    first.load_and_validate()
+    first.save({"config_version": 3, "dao": {"log_level": "debug"}})
+    config = second.load_and_validate()
+    assert config.dao.log_level == "debug"
+    assert second.config_path == tmp_path / "options.yaml"
+    assert second.secrets_path == tmp_path / "secrets.yaml"
+    assert second.secrets == {"token": "private"}
+    assert json.loads(source.read_text()) == {"config_version": 2, "prices": prices}
+
+
+def test_migration_preserves_ignored_v2_settings_as_comments(tmp_path, prices):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({
+        "config_version": 2,
+        "prices": prices,
+        "database ha": {"database": "active.db"},
+        "database_ha": {"database": "ignored.db", "db_path": "/old"},
+        "solar": [{
+            "name": "Roof", "tilt": 30, "orientation": 180, "capacity": 4,
+            "yield": 0.9, "max power": 3, "max_power": 2,
+        }],
+    }), encoding="utf-8")
+
+    loader = ConfigurationLoader(source)
+    config = loader.load_and_validate()
+    assert config.homeassistant.db.database == "active.db"
+    assert config.solar[0].max_power == 3
+    expected_comments = (
+        "\n# Ignored v2 setting at root:\n"
+        "# database_ha:\n"
+        "#   database: ignored.db\n"
+        "#   db_path: /old\n"
+        "\n# Ignored v2 setting at solar / 0:\n"
+        "# max_power: 2\n"
+    )
+    target = tmp_path / "options.yaml"
+    assert target.read_text(encoding="utf-8").endswith(expected_comments)
+    loader.save({"config_version": 3})
+    assert target.read_text(encoding="utf-8").endswith(expected_comments)
+    assert ConfigurationLoader(target).load_and_validate() == config
+
+
+def test_processes_migrate_configuration_once(tmp_path, prices):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({"config_version": 2, "prices": prices}))
+    (tmp_path / "secrets.json").write_text('{"token": "private"}')
+    context = multiprocessing.get_context("spawn")
+    barrier, results = context.Barrier(2), context.Queue()
+    processes = [context.Process(target=_migrate_in_process, args=(source, barrier, results)) for _ in range(2)]
+    try:
+        for process in processes:
+            process.start()
+        for process in processes:
+            process.join(timeout=20)
+            assert process.exitcode == 0
+        assert [results.get(timeout=5) for _ in processes] == [(3, "options.yaml", {"token": "private"})] * 2
+        assert (tmp_path / "options_v2.json").read_text() == source.read_text()
+        assert ConfigurationLoader(source).load_and_validate().config_version == 3
+    finally:
+        for process in processes:
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+        results.close()
+
+
+def test_yaml_writer_indents_nested_sequences(tmp_path: Path):
+    path = tmp_path / "options.yaml"
+    data = {"battery": [{"name": "one", "stages": [1, 2]}]}
+    with path.open("w", encoding="utf-8") as file:
+        write_configuration(data, file, path)
+    assert path.read_text(encoding="utf-8") == (
+        "battery:\n  - name: one\n    stages:\n      - 1\n      - 2\n"
+    )
+    with path.open(encoding="utf-8") as file:
+        assert read_configuration(file, path) == data
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_legacy_battery_hours_load_as_v3_windows(tmp_path, version):
+    example = Path(__file__).resolve().parents[2] / "data/options_example.yaml"
+    data = yaml.safe_load(example.read_text(encoding="utf-8"))
+    data["config_version"] = version
+    battery = data["battery"][0]
+    del battery["reduced_hours"]
+    battery["reduced hours"] = {"23": 1000, 0: 0, "22": 1000, "1": 0, "15": 2000}
+    data["battery"].append({**battery, "name": "No limits", "reduced hours": None})
+    path = tmp_path / "options.yaml"
+    original = yaml.safe_dump(data)
+    path.write_text(original, encoding="utf-8")
+
+    loader = ConfigurationLoader(path)
+    config = loader.load_and_validate()
+    windows = [
+        {"from": 0, "till": 200, "power": 0},
+        {"from": 1500, "till": 1600, "power": 2000},
+        {"from": 2200, "till": 2400, "power": 1000},
+    ]
+    assert config.config_version == 3
+    assert config.model_dump()["battery"][0]["reduced_hours"] == windows
+    assert config.battery[1].reduced_hours == []
+
+    if version == 2:
+        assert (tmp_path / "options_v2.yaml").read_text(encoding="utf-8") == original
+    else:
+        assert path.read_text(encoding="utf-8") == original
+        loader.save({})
+
+    saved = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert saved["config_version"] == 3
+    assert saved["battery"][0]["reduced_hours"] == windows
+    assert loader.load_and_validate() == config
+
+
+@pytest.mark.parametrize("suffix", [".yaml", ".yml"])
+def test_yaml_load_save_and_default_path_selection(tmp_path: Path, suffix: str):
+    path = tmp_path / f"options{suffix}"
+    path.write_text('config_version: 3\nprices: {tariffs: [{from: "2025-01-01"}]}\nmeteoserver_key: "!secret example"\ncustom_setting: "!secret example"\n', encoding="utf-8")
+    (tmp_path / f"secrets{suffix}").write_text("example: placeholder\n")
+    loader = ConfigurationLoader(tmp_path / "options.yaml")
+    loader.load_and_validate()
+    assert loader.config_path == path
+    assert loader.secrets == {"example": "placeholder"}
+    loader.save({"meteoserver_key": "!secret example", "custom_setting": "!secret changed"})
+    with path.open(encoding="utf-8") as file:
+        assert read_configuration(file, path)["custom_setting"] == "!secret changed"
+
+
+def test_yaml_dates_stay_strings_and_invalid_root_is_rejected(tmp_path: Path):
+    path = tmp_path / "options.yaml"
+    path.write_text("dates:\n  2026-01-01: 0.5\n", encoding="utf-8")
+    with path.open(encoding="utf-8") as file:
+        assert read_configuration(file, path) == {"dates": {"2026-01-01": 0.5}}
+    path.write_text("- item\n", encoding="utf-8")
+    with path.open(encoding="utf-8") as file, pytest.raises(ValueError, match="mapping"):
+        read_configuration(file, path)
+
+
+def test_yaml_rejects_unknown_tags(tmp_path: Path):
+    path = tmp_path / "options.yaml"
+    path.write_text("value: !secret example\n", encoding="utf-8")
+    with path.open(encoding="utf-8") as file, pytest.raises(yaml.YAMLError):
+        read_configuration(file, path)

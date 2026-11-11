@@ -11,7 +11,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
 
 # V1 reads configuration and opens a log at import time. Keep those startup
 # effects isolated from the route tests and the user's actual data.
-with patch("dao.prog.config.loader.ConfigurationLoader.load_and_validate", return_value=None), \
+with patch("dao.prog.config.loader.load_v3_configuration", return_value=None), \
         patch("logging.handlers.TimedRotatingFileHandler", return_value=logging.NullHandler()):
     from dao.webserver.app import app
 
@@ -78,6 +78,32 @@ def test_solar_menu_can_be_removed_repeatedly_and_restored(monkeypatch, solar_pr
 @pytest.fixture
 def client():
     return app.test_client()
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_static_data_serves_only_public_files(client, monkeypatch, tmp_path, preview):
+    static_dir = tmp_path / "static"
+    monkeypatch.setattr(app, "static_folder", str(static_dir))
+    data_dir = tmp_path / "private-data"
+    data_dir.mkdir()
+    if preview:
+        monkeypatch.setenv("DAO_WEB_DATA_DIR", str(data_dir))
+    else:
+        monkeypatch.delenv("DAO_WEB_DATA_DIR", raising=False)
+        static_dir.mkdir()
+        (static_dir / "data").symlink_to(data_dir, target_is_directory=True)
+
+    secrets = data_dir / "secrets.yaml"
+    secrets.write_text("private", encoding="utf-8")
+    (data_dir / "images").mkdir()
+    (data_dir / "images" / "plot.png").write_bytes(b"public image")
+    (data_dir / "images" / "private.png").symlink_to(secrets)
+
+    assert client.get("/static/data/secrets.yaml").status_code == 404
+    assert client.get("/static/data/images/private.png").status_code == 404
+    response = client.get("/static/data/images/plot.png")
+    assert response.status_code == 200
+    assert response.data == b"public image"
 
 
 @pytest.mark.parametrize("path,subject", [("reports", "co2"), ("savings", "save_co2")])

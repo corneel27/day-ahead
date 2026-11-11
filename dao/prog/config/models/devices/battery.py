@@ -80,6 +80,51 @@ class SocPowerLimit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class BatteryPowerWindow(BaseModel):
+    """A daily limit for AC battery charging and discharging."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+    from_time: int = Field(
+        alias="from", title="From", ge=0, le=2359,
+        description="Inclusive start time in 24-hour HHMM format (e.g. 2200)",
+    )
+    till: int = Field(
+        ge=0, le=2400,
+        description="Exclusive end time in 24-hour HHMM format (2400 is end of day)",
+    )
+    power: int = Field(
+        ge=0, description="Maximum charge or discharge power in watts",
+        json_schema_extra={"x-unit": "W"},
+    )
+
+    @field_validator("from_time", "till")
+    @classmethod
+    def validate_minutes(cls, value: int) -> int:
+        if value % 100 > 59:
+            raise ValueError("Time must be in HHMM format with minutes from 00 to 59")
+        return value
+
+    @classmethod
+    def __get_pydantic_json_schema__(cls, core_schema, handler):
+        schema = handler.resolve_ref_schema(handler(core_schema))
+        if "from_time" in schema["properties"]:
+            schema["properties"] = {
+                "from" if key == "from_time" else key: prop
+                for key, prop in schema["properties"].items()
+            }
+            schema["required"] = ["from" if key == "from_time" else key for key in schema["required"]]
+        return schema
+
+    def overlaps(self, start: int, end: int) -> bool:
+        """Check a half-open interval within a day, in minutes since midnight."""
+        first = self.from_time // 100 * 60 + self.from_time % 100
+        last = self.till // 100 * 60 + self.till % 100
+        if first > last:
+            return max(first, start) < end or start < min(last, end)
+        return max(first, start) < min(last, end)
+
+
 class BatteryConfig(BaseModel):
     """Battery configuration for optimization."""
 
@@ -94,7 +139,7 @@ class BatteryConfig(BaseModel):
         alias="entity actual level",
         description="HA entity for current battery SOC",
         json_schema_extra={
-            "x-help": "Home Assistant entity that reports the current State of Charge (SOC) percentage. Usually a sensor from your battery inverter.",
+            "x-help": "Current state of charge, usually measured by the battery inverter.",
             "x-unit": "%",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
@@ -106,6 +151,7 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Total usable energy storage capacity of your battery. Check your battery specifications. For multiple batteries, sum their capacities.",
             "x-unit": "kWh",
+            "x-ui-step": 0.1,
             "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be greater than 0",
         },
@@ -113,9 +159,9 @@ class BatteryConfig(BaseModel):
     upper_limit: FlexInt = Field(
         default=FlexInt(value=100),
         alias="upper limit",
-        description="Maximum SOC % (can be HA entity)",
+        description="Maximum SOC %",
         json_schema_extra={
-            "x-help": "Maximum State of Charge in percent. Battery will never charge above this level. Supports FlexValue pattern: use integer or HA entity ID.",
+            "x-help": "The battery will not charge above this state of charge.",
             "x-unit": "%",
             "x-ui-section": "Power Configuration",
             "x-validation-hint": "0-100%, protects battery from overcharge",
@@ -124,9 +170,9 @@ class BatteryConfig(BaseModel):
     lower_limit: FlexInt = Field(
         default=FlexInt(value=20),
         alias="lower limit",
-        description="Minimum SOC % (can be HA entity)",
+        description="Minimum SOC %",
         json_schema_extra={
-            "x-help": "Minimum State of Charge in percent. Battery will never discharge below this level. Supports FlexValue pattern: use integer or HA entity ID.",
+            "x-help": "The battery will not discharge below this state of charge.",
             "x-unit": "%",
             "x-ui-section": "Power Configuration",
             "x-validation-hint": "0-100%, protects battery from deep discharge",
@@ -137,10 +183,10 @@ class BatteryConfig(BaseModel):
         alias="optimal lower level",
         description="Optimal lower SOC % for cost optimization",
         json_schema_extra={
-            "x-help": "Target SOC level for cost optimization. System will prefer this level over minimum. Supports FlexValue pattern.",
+            "x-help": "The optimizer prefers this state of charge over the minimum when balancing cost and battery reserve.",
             "x-unit": "%",
             "x-ui-section": "Power Configuration",
-            "x-validation-hint": "Optional, should be >= lower_limit",
+            "x-validation-hint": "Should be >= lower_limit",
         },
     )
     penalty_low_soc: float = Field(
@@ -158,7 +204,7 @@ class BatteryConfig(BaseModel):
         alias="entity min soc end opt",
         description="HA entity for minimum SOC at end of optimization period",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity specifying minimum battery level required at end of optimization window. Useful for ensuring battery charge overnight.",
+            "x-help": "Minimum battery level at the end of the optimization window; useful for reserving charge overnight.",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor,input_number",
         },
@@ -168,7 +214,7 @@ class BatteryConfig(BaseModel):
         alias="entity max soc end opt",
         description="HA entity for maximum SOC at end of optimization period",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity specifying maximum battery level at end of optimization window. Rarely needed but available for advanced scenarios.",
+            "x-help": "Maximum battery level at the end of the optimization window.",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor,input_number",
         },
@@ -206,7 +252,7 @@ class BatteryConfig(BaseModel):
         alias="reduced hours",
         description="Hour -> max power mapping for reduced power hours",
         json_schema_extra={
-            "x-help": "Optional: Restrict battery power during specific hours. Example: {'22': 1000, '23': 1000} limits to 1000W from 22:00-23:59. Useful for noise reduction at night.",
+            "x-help": "Restrict battery power during specific hours. Example: {'22': 1000, '23': 1000} limits to 1000W from 22:00-23:59. Useful for noise reduction at night.",
             "x-ui-section": "Power Configuration",
             "x-validation-hint": "Keys are hour strings (0-23), values are watts",
         },
@@ -215,7 +261,7 @@ class BatteryConfig(BaseModel):
         default_factory=list,
         description="SOC thresholds and power limits for low SOC power reduction",
         json_schema_extra={
-            "x-help": "Optional: List of SOC/power pairs to reduce battery power at low state of charge. Protects battery by limiting power when nearly empty.",
+            "x-help": "List of SOC/power pairs to reduce battery power at low state of charge. Protects battery by limiting power when nearly empty.",
             "x-ui-section": "Power Configuration",
         },
     )
@@ -223,7 +269,7 @@ class BatteryConfig(BaseModel):
         default_factory=list,
         description="SOC thresholds and power limits for high SOC power reduction",
         json_schema_extra={
-            "x-help": "Optional: List of SOC/power pairs to reduce battery power at high state of charge. Protects battery by limiting power when nearly full.",
+            "x-help": "List of SOC/power pairs to reduce battery power at high state of charge. Protects battery by limiting power when nearly full.",
             "x-ui-section": "Power Configuration",
         },
     )
@@ -316,7 +362,7 @@ class BatteryConfig(BaseModel):
         alias="entity set power feedin",
         description="HA entity to set power feed-in to grid",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to control grid feed-in power. Used by scheduler to execute optimized battery operations.",
+            "x-help": "Controls grid feed-in power to execute optimized battery operations.",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "number,input_number",
         },
@@ -326,9 +372,9 @@ class BatteryConfig(BaseModel):
         alias="entity set operating mode",
         description="HA entity to set battery operating mode",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to control battery operating mode (e.g., auto/manual/off). System will switch modes as needed for optimization.",
+            "x-help": "Used to control battery operating mode (e.g., auto/manual/off). System will switch modes as needed for optimization.",
             "x-ui-section": "Power Configuration",
-            "x-ui-widget-filter": "select,input_select,switch",
+            "x-ui-widget-filter": "select,input_select,switch,input_boolean",
         },
     )
     entity_set_operating_mode_on: str | None = Field(
@@ -354,9 +400,9 @@ class BatteryConfig(BaseModel):
         alias="entity stop inverter",
         description="HA entity to stop inverter",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to stop the battery inverter. Usefull in situations when the battery is idle and you don't want idle-conusmptions of the battery.",
+            "x-help": "Stops the battery inverter to reduce idle consumption.",
             "x-ui-section": "Power Configuration",
-            "x-ui-widget-filter": "switch,button",
+            "x-ui-widget-filter": "switch,input_boolean,button",
         },
     )
 
@@ -366,7 +412,7 @@ class BatteryConfig(BaseModel):
         alias="entity from battery",
         description="HA entity for power from battery",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the average power flow from/to battery in watts. Used for battery systems who wants to stear this power in/out.",
+            "x-help": "Receives the average power flow to or from the battery in watts for external control.",
             "x-unit": "W",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
@@ -377,7 +423,7 @@ class BatteryConfig(BaseModel):
         alias="entity from pv",
         description="HA entity for power from PV",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the average calculated DC-coupled solar power in watts. Only relevant for DC-coupled solar installations.",
+            "x-help": "Used to save the average calculated DC-coupled solar power in watts. Only relevant for DC-coupled solar installations.",
             "x-unit": "W",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
@@ -388,7 +434,7 @@ class BatteryConfig(BaseModel):
         alias="entity from ac",
         description="HA entity for power from AC",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the calculated average grid power in watts. For battery systems that want to stear the power in/out.",
+            "x-help": "Receives calculated average grid power in watts for external control.",
             "x-unit": "W",
             "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
@@ -399,7 +445,7 @@ class BatteryConfig(BaseModel):
         alias="entity calculated soc",
         description="HA entity for saving calculated SOC",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the calculated State of Charge at the end of the first interval. For battery systems that will stear at SoC-values",
+            "x-help": "Receives the calculated state of charge at the end of the first interval for external control.",
             "x-unit": "%",
             "x-ui-section": "Power Configuration",
             "x-order": 1,
@@ -411,7 +457,7 @@ class BatteryConfig(BaseModel):
         alias="entity battery next action",
         description="HA entity for the timestamp of this battery's next planned action",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant input_datetime entity to save the timestamp of "
+            "x-help": "Home Assistant input_datetime entity to save the timestamp of "
             "the next interval in which this battery is planned to do something. Used by "
             "automations that put the inverter into standby during confirmed-idle stretches.",
             "x-ui-section": "Power Configuration",
@@ -424,7 +470,7 @@ class BatteryConfig(BaseModel):
         default_factory=list,
         description="DC-coupled solar panels attached to this battery",
         json_schema_extra={
-            "x-help": "Optional: Configure DC-coupled solar panels directly connected to this battery inverter. DC coupling is more efficient than AC coupling. Leave empty for AC-coupled or grid-only batteries.",
+            "x-help": "Configure DC-coupled solar panels directly connected to this battery inverter. DC coupling is more efficient than AC coupling. Leave empty for AC-coupled or grid-only batteries.",
             "x-ui-section": "Battery Connected Solar",
             "x-order": 1000,
         },
@@ -469,3 +515,19 @@ Configure your home battery storage system for optimal energy management and cos
             v = [BatteryStage(power=0.0, efficiency=1.0)] + v
 
         return v
+
+
+class BatteryConfigV3(BatteryConfig):
+    """Battery configuration for optimization."""
+
+    reduced_hours: list[BatteryPowerWindow] = Field(
+        default_factory=list,
+        description="Daily time windows for limiting AC battery charge and discharge power",
+        json_schema_extra={
+            "default": [],
+            "x-help": "Set From (inclusive) and Till (exclusive) in 24-hour HHMM format and Power in watts. "
+            "Use 2400 for the end of the day. A window can cross midnight. "
+            "The lowest limit applies to any optimization interval that overlaps a window.",
+            "x-ui-section": "Power Configuration",
+        },
+    )

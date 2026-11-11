@@ -207,13 +207,13 @@ class DaCalc(DaBase):
             return
         self.interval_name = "uur" if self.interval == "1hour" else "kwartier"
         self.steps_day = 24 if self.interval == "1hour" else 96
-        self.history_options = self.config.history
+        self.keep_history_days = self.config.dao.keep_history_days
         self.boiler_options = self.config.boiler
         self.battery_options = self.config.battery
         self.prices_options = self.config.prices
         self.ev_options = self.config.electric_vehicle
         self.heating_options = self.config.heating
-        self.use_calc_baseload = self.config.use_calc_baseload
+        self.use_calc_baseload = self.config.baseload.calc
         self.hp_present = False
         self.hp_enabled = False
         self.hp_adjustment = None
@@ -400,7 +400,7 @@ class DaCalc(DaBase):
                 base_cons = base_cons + self.get_calculated_baseload(weekday)
         else:
             logging.info("Baseload uit instellingen")
-            base_cons = self.config.baseload
+            base_cons = self.config.baseload.fixed
             if len(fixed_price_data) > self.steps_day:
                 base_cons = base_cons + base_cons
         if self.interval == "15min":
@@ -421,7 +421,7 @@ class DaCalc(DaBase):
                     weekday = (weekday + 1) % 7
                     base_cons += self.get_calculated_baseload(weekday)
                 else:
-                    base_cons += self.config.baseload
+                    base_cons += self.config.baseload.fixed
                 count += 24
 
         # 0.015 kWh/J/cm² productie van mijn panelen per J/cm²
@@ -705,6 +705,13 @@ class DaCalc(DaBase):
         pv_prod_ac = []
         charge_stages = []
         discharge_stages = []
+        # The first slot can already be in progress. The extended horizon uses hourly slots.
+        slot_starts = [time.hour * 60 + time.minute for time in tijd]
+        slot_ends = [
+            minute + (self.interval_s // 60 if u == 0 else round(hour_fraction[u] * 60))
+            for u, minute in enumerate(slot_starts)
+        ]
+        slot_starts[0] = start_dt.hour * 60 + start_dt.minute
         for b in range(B):
             pv_prod_ac.append([])
             pv_prod_dc.append([])
@@ -727,21 +734,14 @@ class DaCalc(DaBase):
             max_discharge_power.append(discharge_stages[b][-1]["power"] / 1000)
 
             # reduced power
-            red_hours = self.battery_options[b].reduced_hours or {}
+            windows = self.battery_options[b].reduced_hours
+            max_inverter_power = max(max_charge_power[b], max_discharge_power[b])
             red_power = []
-            reduced = False
-            for _u in range(U):
-                red_power.append(max(max_charge_power[b], max_discharge_power[b]))
-            for key, value in red_hours.items():
-                reduced = True
-                hour = int(key)
-                power = value / 1000
-                for u in range(U):
-                    int_uur = int(uur[u][0:2])
-                    if int_uur == hour:
-                        red_power[u] = power
+            for start, end in zip(slot_starts, slot_ends, strict=True):
+                limits = (window.power / 1000 for window in windows if window.overlaps(start, end))
+                red_power.append(min(max_inverter_power, min(limits, default=max_inverter_power)))
             reduce_power_hours.append(red_power)
-            if reduced:
+            if windows:
                 if self.log_level == logging.DEBUG:
                     logging.debug(f"Reduced hours for {self.battery_options[b].name}")
                     logging.info("hour max-power(kW)")
@@ -3423,7 +3423,7 @@ class DaCalc(DaBase):
         #        strategy optimization
         #####################################################
         # settings
-        max_gap = abs(self.config.max_gap.resolve(self.ha_getter))
+        max_gap = abs(self.config.optimize.max_gap.resolve(self.ha_getter))
         max_gap = max(0.00001, min(max_gap, 1.0))  # clamp to [0.00001, 1.0]
 
         model.max_mip_gap_abs = max_gap
@@ -3455,14 +3455,15 @@ class DaCalc(DaBase):
             # goedkoopste plan, en een overschot gaat naar de duurste uren.
             # De weging zit alleen in de doelfunctie, niet in cost, dus niet
             # in de kosten, de winst of het overzicht.
+            consumption_weight = self.config.optimize.consumption_weight
             try:
-                weight = float(self.config.consumption_weight.resolve(self.ha_getter))
+                weight = float(consumption_weight.resolve(self.ha_getter))
             except (AttributeError, TypeError, ValueError):
                 # entity bestaat niet, of staat op "unavailable"/"unknown"
                 weight = math.nan
             if math.isnan(weight):
                 logging.warning(
-                    f"'consumption weight' ({self.config.consumption_weight.value}) "
+                    f"'consumption weight' ({consumption_weight.value}) "
                     f"is geen getal, er wordt gerekend met 10"
                 )
                 weight = 10.0
@@ -4382,6 +4383,7 @@ class DaCalc(DaBase):
                 elif (
                     minimum_power > 0
                     and abs(netto_vermogen_bat) < minimum_power
+                    and minimum_power <= round(reduce_power_hours[b][0] * 1000)
                     and stop_inverter_id is not None
                     and (
                         len(reduce_power_low_soc[b]) == 0
@@ -4796,7 +4798,7 @@ class DaCalc(DaBase):
         gr1_df["pv_dc"] = pv_ac_p
         gr1_df["accu_in"] = accu_in_n
         gr1_df["accu_out"] = accu_out_p
-        style = self.config.graphics.style
+        style = self.config.dao.graphics.style
         gr1_options = {
             "title": "Prognose berekend op: " + start_dt.strftime("%Y-%m-%d %H:%M"),
             "style": style,
@@ -4860,7 +4862,7 @@ class DaCalc(DaBase):
             ],
         }
 
-        backend = self.config.graphical_backend or ""
+        backend = self.config.dao.graphics.backend or ""
         gb = GraphBuilder(backend)
 
         grid0_df = pd.DataFrame()
@@ -4876,7 +4878,7 @@ class DaCalc(DaBase):
         grid0_df["mach"] = mach_n
         grid0_df["pv_ac"] = pv_ac_p
         grid0_df["pv_dc"] = pv_p_org
-        style = self.config.graphics.style
+        style = self.config.dao.graphics.style
         import matplotlib.lines as mlines
         import matplotlib.pyplot as plt
         from matplotlib import ticker
@@ -4887,7 +4889,7 @@ class DaCalc(DaBase):
         pil_logger.setLevel(max(logging.INFO, self.log_level))
 
         show_battery_balance = (
-            str(self.config.graphics.battery_balance).lower() == "true"
+            str(self.config.dao.graphics.battery_balance).lower() == "true"
         )
         plt.style.use(style)
         uur_labels = []
@@ -5299,7 +5301,7 @@ class DaCalc(DaBase):
         axis[gr_no].set_title("Verloop SoC en tarieven")
         axis[gr_no].sharex(axis[0])
 
-        _g = self.config.graphics
+        _g = self.config.dao.graphics
         _gx = (_g.model_extra or {}) if _g else {}
 
         if _g and _g.prices_consumption is not None and "prices delivery" not in _gx:
@@ -5460,7 +5462,7 @@ def main():
                 return key
         return None
 
-    da_calc = DaCalc("../data/options.json")
+    da_calc = DaCalc("../data/options.yaml")
     if da_calc.config is None:
         return
 

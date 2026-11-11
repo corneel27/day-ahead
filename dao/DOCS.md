@@ -69,16 +69,14 @@ instellingen nog niet goed staan.
 Als je toegang hebt tot het dashboard moet je via het dashboard de 
 belangrijkste instellingen eerst goed zetten, zodat alles goed gaat werken.<br>
 Dat doe je via de menu-optie "Config" in het dashboard. Je krijgt dan een 
-tekst-editor waarmee je de instellingen in json kunt aanpassen
-(zie onderstaande afbeelding). Als je 
-klaar bent met aanpassen klik je op het "vinkje" en als je "geldige json" 
-hebt ingetypt wordt het bestand opgeslagen.
+teksteditor waarmee je `options.yaml` kunt aanpassen (zie onderstaande afbeelding).
+De editor controleert de YAML bij het opslaan.
  ![config.png](./images/config.png) <br />
 Daarvoor moeten de volgende zaken in het configuratiebestand goed ingesteld
 worden:
 ### **Toegang tot homeassistant**
 Als je de add-on via Home Assistant installeert hoeft hier niets ingesteld 
-  te worden. Dus: <br> `"homeassistant": {},`<br>
+  te worden. Gebruik `homeassistant: {}` als je daar verder geen instellingen hebt.<br>
 
 ### **Toegang tot de database van homeassistant**
 De database van Home Assistant wordt door DAO alleen gebruikt om er data 
@@ -87,41 +85,38 @@ De database van Home Assistant wordt door DAO alleen gebruikt om er data
 Er zijn drie mogelijke enginess om te verbinden met de db van Home 
   Assistant. Een en ander is afhankelijk van wat je in Home Assistant hebt 
   ingesteld:
-* **sqlite**: dan vul je het volgende in: 
+* **SQLite**
+    ```yaml
+    homeassistant:
+      db:
+        engine: sqlite
+        database: home-assistant_v2.db
+        db_path: /homeassistant
     ```
-      "database ha": {
-        "engine": "sqlite",
-        "database": "home-assistant_v2.db",
-        "db_path": "/homeassistant"
-      }
+* **MySQL/MariaDB** via een Home Assistant-add-on, met `homeassistant` als database en gebruiker.
+    ```yaml
+    homeassistant:
+      db:
+        engine: mysql
+        port: 3306
+        database: homeassistant
+        username: homeassistant
+        password: '!secret db_ha_password'
     ```
-  *  **mysql/mariadb** (via een addon van Home Assistant, waarbij zowel 
-       de gebruikte database, als de gedefinieerde user `homeassistant` heten). 
-       Dan vul je in:
-      ```
-     "database ha": {
-        "engine": "mysql",
-        "port": 3306,
-        "database": "homeassistant",
-        "username": "homeassistant",
-        "password": "!secret db_ha_password"
-        },```
+* **PostgreSQL** met een externe database.
+    ```yaml
+    homeassistant:
+      db:
+        engine: postgresql
+        server: localhost
+        port: 5432
+        database: homeassistant
+        username: homeassistant
+        password: '!secret db_ha_password'
+    ```
 
-  waarbij geldt:<br>
-    * !secret db_ha_password verwijst naar het gedefinieerde 
-      wachtwoord dat je hebt opgenomen in het bestand `secrets.json` 
-  * **postgresql** <br>
-Een externe database. Je vult bijvoorbeeld in: 
-      ```
-         "database ha": {
-           "engine" : "postgresql",
-           "server": "localhost",
-           "port": 5432,
-           "database": "homeassistant",
-           "username": "homeassistant",
-           "password": "!secret db_ha_password"
-         },
-     ```
+`'!secret db_ha_password'` verwijst naar `db_ha_password` in `secrets.yaml`.
+
 Meer uitleg over deze instellingen vind je in [Database HA](#database-ha)
   
 ### **Toegang tot de database van day ahead optimizer**
@@ -133,32 +128,32 @@ Je kunt (zeker als je begint) het beste dezelfde engine voor DAO gebruiken
   als de engine die jouw Home Assistant gebruikt.
 Voor de volledigheid geeft ik voor de drie mogelijke engines de "default" 
   instellingen:<br>
-* **sqlite**
+* **SQLite**
+  ```yaml
+  dao:
+    db:
+      engine: sqlite
+      db_path: ../data
   ```
-   "database da": {
-    "engine": "sqlite",
-    "db_path": "../data"
-  },
+* **MySQL/MariaDB**
+  ```yaml
+  dao:
+    db:
+      engine: mysql
+      database: day_ahead
+      username: day_ahead
+      password: '!secret db_da_password'
   ```
-* **mysql/mariadb**
-  ```
-   "database da": {
-     "engine" : "mysql",
-     "database": "day_ahead",
-     "username": "day_ahead",
-     "password": "!secret db_da_password"
-  }, 
-  ```
-* **postgresql**
-  ``` 
-  "database da": {
-     "engine" : "postgresql",
-     "server": "localhost",
-     "port": 5432,
-     "database": "day_ahead",
-     "username": "day_ahead",
-     "password": "!secret db_da_password"
-   },
+* **PostgreSQL**
+  ```yaml
+  dao:
+    db:
+      engine: postgresql
+      server: localhost
+      port: 5432
+      database: day_ahead
+      username: day_ahead
+      password: '!secret db_da_password'
   ```
   
     **Opgelet**: Zorg dat de postgres database timezone gelijk is aan de timezone waarin je leeft. 
@@ -206,12 +201,8 @@ In Nederland worden te gebruiken meteogegevens ter beschikking gesteld door
 * daarna klik je op Account, tabje "API Beheer" en je ziet je key staan<br>
   Opmerking: je kunt gratis maximaal 500 dataverzoeken per maand doen, we 
     doen er maar maximaal 8 per dag = max 248 per maand.
-* Je vult die api-key in bij je instellingen. Daar staat nu:<br>
-     ```"meteoserver-key": "!secret meteoserver-key",```<br>
-     Dat betekent dat je key wordt opgeslagen in het bestand "secrets.json"
-* Je klikt boven in het submenu (onder "Config") op "**secrets**" 
-* En je vult bij "meteoserver-key" jouw api key in:<br>
-```  "meteoserver-key": "<api key>",```<br>
+* In `options.yaml` verwijst `meteo.api_key` naar `'!secret meteoserver-key'`.
+* Open **Config → Secrets** en vul in `secrets.yaml` de sleutel in als `meteoserver-key: "<api key>"`.
 * Klik op het vinkje om je aanpassing op te slaan.
 * Om te testen of het geheel werkt: selecteer in het dashboard het 
     Run-menu:<br>
@@ -374,7 +365,7 @@ Je kunt het geheel geleidelijk opbouwen, testen en in productie nemen.
 
 Per onderdeel stel ik de volgende werkwijze voor:
 - lees eerst de documentatie met alle configuratiemogelijkheden goed door (RTFM)
-- kopieer de betreffende instellingen uit `options_example.json` naar jouw instellingen. 
+- kopieer de betreffende instellingen uit `options_example.yaml` naar jouw instellingen.
   Let daarbij op het volgende: 
   - Van de warmtepomp en de boiler kun je er maar een hebben. <br>
     Door de instelling `"present": "True"` activeer je de warmtepomp of boiler
@@ -435,7 +426,7 @@ Je kunt het dashboard op drie manieren benaderen:
 
 Bijvoorbeeld : ```http://192.168.178.36:5000/```
 
-De specifieke instellingen voor het dashboard staan ook in options.json onder de sleutel **dashboard**
+De specifieke instellingen voor het dashboard staan ook in options.yaml onder de sleutel **dashboard**
 Je kunt de volgende instellingen maken:
 * port: dit is de poort op de server waarop je de webserver kunt benaderen.
 
@@ -541,18 +532,18 @@ Met deze rapportage maak je deze besparing zichtbaar.
 
 **Settings**<br/>
 -    ***Options***<br/>
-Hiermee kun je het instellingen bestand (options.json) bewerken
+Hiermee kun je het instellingen bestand (options.yaml) bewerken
 - ***Secrets***<br />
-Hiermee bewerk je het bestand (secrets.json) met je wachtwoorden en andere zaken die je niet in options.json wil opnemen.
+Hiermee bewerk je het bestand (secrets.yaml) met je wachtwoorden en andere zaken die je niet in options.yaml wil opnemen.
 
 ---
 
 ## Configuratie
 
-Na de eerste installatie van de add-on wordt er een bestand aangemaakt (gekopieerd van options_vb.json) met alle instellingen van het programma.
-Het bestand `options.json` in de folder bevat alle instellingen voor het programma day_ahead.py en dien je zelf aan te maken. Het voorbeeld bestand `options_vb.json` kun je als basis gebruiken en dien je aan passen naar jouw omgeving en omstandigheden.<br>
-Alle instellingen die beginnen met "!secret" komen in het bestand `secrets.json` te staan met de key die hier achter !secret staat.
-Deze bestanden staan lokaal in de map `\config`, maar zijn extern benaderbaar met Samba.<br>
+Bij de eerste installatie kopieert de add-on `options_start.yaml` naar `options.yaml` en `secrets_vb.yaml` naar `secrets.yaml`. Pas deze bestanden aan voor jouw installatie.
+Zet verwijzingen zoals `'!secret db_ha_password'` tussen aanhalingstekens in `options.yaml`. Sla de bijbehorende waarde onder de sleutel `db_ha_password` op in `secrets.yaml`.
+Zet ook wachtwoorden die op getallen of booleans lijken tussen aanhalingstekens, zodat YAML ze als tekst leest.
+De bestanden staan in `/config/dao_data` en zijn ook bereikbaar via Samba.<br>
 Er zijn twee manieren om bestanden aan te passen:
 * als je de HA-add-on Samba hebt geinstalleerd, krijg je met je bestandenbladeraar (bij Windows is dat de Explorer, bij Mac Finder) 
 toegang o.a. tot de folder `/add-on_configs/xxx_day_ahead_opt` van je Home Assistant machine. 
@@ -561,10 +552,10 @@ In de submap `dao_data` staan de genoemde configuratie bestanden. Je kunt dan me
 * via het dashboard van de add-on (als deze kan opstarten) kun je via de menu-opties `\Config\options` en `\Config\secrets`
 
 Als je twijfelt hoe je iets moet invullen:
-* kijk in het voorbeeldbestand options_vb.json
+* kijk in het voorbeeldbestand `options_example.yaml`
 * stel een vraag op github onderdeel `Discussions`
 
-Hieronder staat voor de verschillende onderdelen van options.json uitgelegd welke informatie dient te worden ingevuld.
+Hieronder staat voor de verschillende onderdelen van options.yaml uitgelegd welke informatie dient te worden ingevuld.
 Ga je hier voor de eerste keer mee aan gang volg dan de volgende aanpak:
 * vul eerst de meest noodzakelijke informatie in: 
     * homeassistant
@@ -740,7 +731,7 @@ Het is allemaal optioneel.
 |                           | discharge stages              | list             |                                    | {power, efficiency}                                | 
 |                           | ______power                   | getal            |                                    | W                                                  | 
 |                           | ______efficiency              | getal            |                                    | W/W (factor 0..1)                                  | 
-|                           | reduced hours                 | uur-waarde paren | {}                                 | W                                                  |
+|                           | reduced_hours                 | lijst            | []                                 | {from, till, power} met vermogen in W              |
 |                           | minimum power                 | getal            |                                    | W                                                  |
 |                           | dc_to_bat efficiency          | getal            |                                    | 0 .. 1.0                                           |
 |                           | dc_to_bat max power           | getal            | 2 x max power charge               | W                                                  |
@@ -1091,7 +1082,7 @@ maar dat wil niet altijd lukken. Je kunt met deze instelling de voor jou goed we
 Je hebt de keuze uit de volgende backends: MacOSX, QtAgg, GTK4Agg, Gtk3Agg, TkAgg, WxAgg, Agg.<br>
 **Gtk3Agg** werkt goed op Ubuntu met desktop.<br>
 **Agg** werkt goed op een headless linux (zoals Rasberry PI of Ubuntu in een VM).<br>
-Je kunt beginnen te proberen om de keuze blanco te laten: **""** (default). Dan zoekt het programma het zelf uit.
+Laat de keuze blanco (**""**, de standaard) om **Agg** te gebruiken. In de huidige configuratie staat deze instelling onder `dao.graphics.backend`.
 
 ### graphics
 * style: hier kun je de stijl van je grafiek definieren.<br/>
@@ -1315,16 +1306,19 @@ opgegeven, zodat je in HA deze factor kunt berekenen op basis van wind- en/of zo
    De eerste schijf is altijd: {"power": 0.0, "efficiency": 1},
    De "power" van de laatste schijf geeft ook het maximale vermogen van de omvormer
    * discharge stages: op dezelfde wijze als de "charge stages" vul je hier voor het ontladen een aantal stappen of schijven in voor het ontladen via je omvormer/inverter. 
-   * reduced hours: wanneer je op een of meer uren van de dag het maximale laad- of ontlaadvermogen van
-     de omvormer wilt beperken tot een bepaald maximum (bijvoorbeeld omdat de omvormer dan te veel lawaai 
-     maakt) dan geef je hier die uren op met het maximaal toegestane vermogen in dat uur in W. Bijvoorbeeld:
-````
-     "reduced hours":
-       {  "1": 2000,
-          "2": 2000,
-         "18": 2000,
-         "19": 2000},
-````
+   * `reduced_hours` beperkt dagelijks het maximale laad- en ontlaadvermogen van de omvormer. Geef per tijdvenster
+     `from` (inclusief) en `till` (exclusief) op als lokale tijden in 24-uursnotatie HHMM en `power` in watt. Gebruik
+     `130` voor 01:30 en `2400` voor het einde van de dag. Een venster met een eindtijd vóór de begintijd loopt over
+     middernacht. Als een venster een deel van een rekeninterval raakt, geldt de limiet voor het hele interval. Bij overlap geldt de laagste
+     vermogenslimiet. Gebruik `[]` als je geen tijdvensters wilt instellen. Bij de upgrade naar configuratieversie 3
+     worden bestaande uur-vermogenparen automatisch omgezet naar tijdvensters.
+
+     ```yaml
+     reduced_hours:
+       - from: 1200
+         till: 1300
+         power: 1000
+     ```
    * minimum power (in W): minimaal laad-/ontlaadvermogen
    * dc_to_bat efficiency: efficiency van het laden van de batterij vanuit dc (factor van 1)
    * dc_to_bat max power (optioneel): het maximum vermogen in W dat nooit zal worden overschreven van de energie van de dc-busbar naar de batterij. 
@@ -2075,7 +2069,7 @@ Dan wacht het programma tot een opdracht uit de takenplanner (zie hieronder) moe
 Dus je moet een van de volgende parameters gebruiken:  
 
 ### **prices**<br>
-Het programma haalt de day ahead prijzen op bij een van de volgende bronnen: nordpool, entsoe of easyenergy. Deze bron stel je in via options.json (prices).<br>
+Het programma haalt de day ahead prijzen op bij een van de volgende bronnen: nordpool, entsoe of easyenergy. Deze bron stel je in via options.yaml (prices).<br>
 Je kunt dit commando uitbreiden met een of twee extra datum-parameters: een start- en een eind datum. Laat je de tweede parameters achterwege dan wordt morgen als einddatum gekozen. Je kunt deze faciliteit gebruiken om een prijshistorie in de database op te bouwen.<br>
 Format: `jjjj-mm-dd`<br>
 Deze functionaliteit werkt alleen bij de bron easyenergy!<br>

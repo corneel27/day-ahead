@@ -57,7 +57,7 @@ class SolarString(BaseModel):
         alias="max power",
         description="Maximum output power cap in kW (MPPT limit)",
         json_schema_extra={
-            "x-help": "Optional. Limit the string output to this value in kW. Use when your MPPT maximum power is less than the total panel capacity.",
+            "x-help": "Limit the string output to this value in kW. Use when your MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
             "x-ui-section": "Panel Orientation",
         },
@@ -100,9 +100,9 @@ class SolarConfig(BaseModel):
         alias="entity pv switch",
         description="HA entity to enable/disable this solar installation",
         json_schema_extra={
-            "x-help": "Optional Home Assistant entity to enable or disable this solar installation in the optimization. Useful for maintenance or testing.",
+            "x-help": "Used to enable or disable this solar installation in the optimization. Useful for maintenance or testing.",
             "x-ui-section": "Panel Orientation",
-            "x-ui-widget-filter": "switch",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
 
@@ -187,7 +187,7 @@ class SolarConfig(BaseModel):
         alias="entities sensors",
         description="HA sensor entities for measuring actual solar production",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor entity (or list of entities) measuring actual solar production. Used for reporting and ML model training.",
+            "x-help": "Home Assistant sensor entity (or list of entities) measuring actual solar production. Used for reporting and ML model training.",
             "x-ui-section": "ML Prediction",
             "x-ui-widget-filter": "sensor",
         },
@@ -197,7 +197,7 @@ class SolarConfig(BaseModel):
         alias="max power",
         description="Maximum output power cap in kW (MPPT limit)",
         json_schema_extra={
-            "x-help": "Optional. Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.",
+            "x-help": "Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
             "x-ui-section": "Panel Orientation",
         },

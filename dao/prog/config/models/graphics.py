@@ -8,6 +8,11 @@ from pydantic import BaseModel, ConfigDict, Field
 class GraphicsConfig(BaseModel):
     """Graphics and visualization settings."""
 
+    backend: str = Field(
+        default="",
+        description="Matplotlib backend; blank uses Agg",
+        json_schema_extra={"x-ui-section": "Graphics"},
+    )
     style: str = Field(
         default="dark_background",
         description="Matplotlib style (e.g., 'dark_background', 'default')",

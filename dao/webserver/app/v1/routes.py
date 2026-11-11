@@ -16,7 +16,7 @@ from subprocess import PIPE, STDOUT, Popen
 from flask import Blueprint, jsonify, render_template, request
 from flask import session as flask_session
 
-from dao.prog.config.loader import ConfigurationLoader
+from dao.prog.config.loader import load_v3_configuration
 from dao.prog.da_const import tasks as bewerkingen
 from dao.prog.da_report import Report
 from dao.prog.version import __version__
@@ -35,18 +35,6 @@ PROG_DIR = BASE_DIR / "prog"
 # This is used to enable switching between "grafiek" and "tabel" and retaining the (closest) timestamp
 previous_time = None
 active_view = "grafiek"
-
-
-def create_config():
-    global config
-    try:
-        loader = ConfigurationLoader(Path(app_datapath + "options.json"))
-        config = loader.load_and_validate()
-    except (ValueError, RuntimeError) as ex:
-        logging.error(app_datapath)
-        logging.error(ex)
-        config = None
-
 
 logname = "dashboard.log"
 
@@ -140,13 +128,6 @@ web_menu = {
             "actions": actions,
         },
     },
-    "settings": {
-        "name": "Config",
-        "submenu": {
-            "options": {"name": "Options", "views": "json-editor"},
-            "secrets": {"name": "Secrets", "views": "json-editor"},
-        },
-    },
 }
 
 solar_web_menu = {
@@ -195,8 +176,12 @@ solar_items = {}
 
 
 def check_web_menu_items():
-    global solar_items, web_menu_items
-    create_config()
+    global config, solar_items, web_menu_items
+    try:
+        config = load_v3_configuration(Path(app_datapath) / "options.yaml")
+    except (OSError, ValueError, RuntimeError) as exc:
+        logging.error("Could not load dashboard configuration: %s", exc)
+        config = None
     solar_items = generate_solar_items()
     if len(solar_items) > 0 and "solar" in web_menu:
         web_menu["solar"]["submenu"]["items"] = solar_items
@@ -205,7 +190,7 @@ def check_web_menu_items():
 
 check_web_menu_items()
 
-_save_days = config.history.save_days if config is not None else 7
+_save_days = config.dao.keep_history_days if config is not None else 7
 handler = TimedRotatingFileHandler(
     os.environ.get("DAO_WEB_DATA_DIR", "../data").rstrip("/") + "/log/" + logname,
     when="midnight",
@@ -285,8 +270,6 @@ def menu():
             return reports(current_menu)
         elif current_menu == "solar" and "solar" in web_menu_items:
             return solar()
-        elif current_menu == "settings":
-            return settings()
         else:
             return home()
     else:
@@ -300,8 +283,6 @@ def menu():
             return reports("savings")
         elif "menu_solar" in lst:
             return solar()
-        elif "menu_settings" in lst:
-            return settings()
         else:
             return home()
 
@@ -635,7 +616,7 @@ def show_log():
 
 @app.route("/reports", methods=["POST", "GET"])
 def reports(active_menu: str):
-    report = Report(app_datapath + "/options.json")
+    report = Report(app_datapath + "/options.yaml")
     menu_dict = web_menu[active_menu]
     title = menu_dict["name"]
     subjects_lst = list(menu_dict["submenu"].keys())
@@ -764,7 +745,7 @@ def reports(active_menu: str):
 
 @app.route("/solar", methods=["POST", "GET"])
 def solar():
-    report = Report(app_datapath + "/options.json")
+    report = Report(app_datapath + "/options.yaml")
     menu_dict = web_menu["solar"]
     title = menu_dict["name"]
     subjects_lst = list(menu_dict["submenu"]["items"].keys())
@@ -828,62 +809,5 @@ def solar():
         active_view=active_view,
         active_date=active_date,
         report_data=report_data,
-        version=__version__,
-    )
-
-
-@app.route("/settings/<filename>", methods=["POST", "GET"])
-def settings():
-    def get_file(fname):
-        with open(fname) as file:
-            return file.read()
-
-    settngs = ["options", "secrets"]
-    active_setting = "options"
-    cur_setting = ""
-    lst = request.form.to_dict(flat=False)
-    if request.method in ["POST", "GET"]:
-        if "cur_setting" in lst:
-            active_setting = lst["cur_setting"][0]
-            cur_setting = active_setting
-        if "setting" in lst:
-            active_setting = lst["setting"][0]
-    message = None
-    filename_ext = app_datapath + active_setting + ".json"
-
-    options = None
-    if (cur_setting != active_setting) or ("setting" in lst):
-        options = get_file(filename_ext)
-    else:
-        lst = request.form.to_dict(flat=False)
-        if "codeinput" in lst:
-            updated_data = request.form["codeinput"]
-            if "action" in lst:
-                action = request.form["action"]
-                if action == "update":
-                    try:
-                        # json_data = json.loads(updated_data)
-                        # Update the JSON data
-                        with open(filename_ext, "w") as f:
-                            f.write(updated_data)
-                        message = "JSON data updated successfully"
-                        check_web_menu_items()
-                    except Exception as err:
-                        message = "Error: " + err.args[0]
-                    options = updated_data
-                if action == "cancel":
-                    options = get_file(filename_ext)
-        else:
-            # Load initial JSON data from a file
-            options = get_file(filename_ext)
-    return render_template(
-        "v1/settings.html",
-        title="Instellingen",
-        active_menu_list=web_menu_items,
-        active_menu="settings",
-        settings=settngs,
-        active_setting=active_setting,
-        options_data=options,
-        message=message,
         version=__version__,
     )
