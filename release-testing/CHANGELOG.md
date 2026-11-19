@@ -1,5 +1,21 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
+# 2026.11.1.rc1
+### New features and changes
+- Implemented new source for meteo_forecast: openmeteo (Meteoserver is default)
+- Implemented new source for meteo_history: openmeteo (Knmi is default)
+- We changed the used solver (from CBC -> HIGHS), which gives more reproducable result. Therefore we had to change some optimization code. (thanks @Dogooder)
+- The calculation of "minimize consumption" is changed. When you choose for "minimize consumption" a extra "weight" (W) is introduced (flex setting, default 10 eur0/kWh).  
+For the optimization calculation every kWh that will be consumed is accounted extra with that weight. The big advantage of this method is that this calculation only needs to be 
+executed once. Until now two or sometimes three optimizations needs te be executed.
+### Fixes
+- when the very first interval of a calcualtion is not one quarter or one hour the baseload in that period was wrong calculated
+- catch error when there are no predicted prices in db and extension > 0
+- warning when ready-datetime in HA is in the past
+- wrong planning of boiler in the "predicted prices periode"
+- when there are gaps in pv-sensor-data in the ml-training period these gaps were accounted for "0", this is corrected (reported by @tinka and @HedzerHA))
+- updates of several used modules
+
 # 2026.11.0.rc2
 This is the last testrelease before the next stable release (unless some finds an error that must be fixed and tested).
 
