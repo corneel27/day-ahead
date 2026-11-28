@@ -458,19 +458,37 @@ class DBmanagerObj:
         else:  # interval == "15min"
             fields = [("temp", "temp"), ("gr", "glob_rad")]
             result_df = None
+            # unix tijd in seconden min de lokale tijd "tijd" als seconden, van
+            # de eerste uurrij: daarmee krijgt ieder kwartier zijn unix tijd
+            time_offset = None
             for field, new_field in fields:
                 fld_df = self.get_prognose_field(field, start, end, interval)
-                # fld_df.index = pd.to_datetime(fld_df["tijd"])
-                # fld_df = interpolate(fld_df, field, 15, (field == "gr"))
                 if fld_df is not None and len(fld_df) > 0:
+                    if time_offset is None:
+                        first = fld_df.iloc[0]
+                        time_offset = float(first["time"]) - self._naive_seconds(
+                            pd.Series([first["tijd"]])
+                        ).iloc[0]
                     fld_df = interpolate(fld_df, field, False)
                 if result_df is None:
                     result_df = fld_df
                 else:
                     result_df[new_field] = fld_df[field]
-            if result_df is not None:
-                result_df["time"] = result_df["tijd"].astype(int) // 1e9
+            if result_df is not None and time_offset is not None:
+                result_df["time"] = (
+                    self._naive_seconds(result_df["tijd"]) + time_offset
+                ).round()
             return result_df
+
+    @staticmethod
+    def _naive_seconds(tijd: pd.Series) -> pd.Series:
+        """
+        :param tijd: tijden zonder tijdzone
+        :return: de tijden als seconden sinds 1970-01-01 00:00, zonder
+            tijdzone gerekend, onafhankelijk van de eenheid (ns, us) van tijd
+        """
+        tijd = pd.to_datetime(tijd)
+        return (tijd - pd.Timestamp("1970-01-01")).dt.total_seconds()
 
     def get_column_data(
         self,
