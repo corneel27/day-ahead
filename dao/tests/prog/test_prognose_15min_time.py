@@ -27,7 +27,7 @@ def amsterdam():
     time.tzset()
 
 
-def make_db(tmp_path):
+def make_db(tmp_path, t0=T0):
     db = DBmanagerObj("sqlite", "da.db", db_path=str(tmp_path))
     md = MetaData()
     variabel = Table(
@@ -50,7 +50,7 @@ def make_db(tmp_path):
         connection.execute(
             prognoses.insert(),
             [
-                {"variabel": v, "time": T0 + h * 3600, "value": 10.0 + h}
+                {"variabel": v, "time": t0 + h * 3600, "value": 10.0 + h}
                 for v in (1, 2)
                 for h in range(6)
             ],
@@ -69,3 +69,17 @@ def test_quarters_carry_their_unix_time(tmp_path, amsterdam):
         assert time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) == tijd.strftime(
             "%Y-%m-%d %H:%M"
         )
+
+
+@pytest.mark.parametrize(
+    "t0",
+    [
+        1792886400,  # 2026-10-25 00:00 UTC: 02:00 local occurs twice
+        1774742400,  # 2026-03-29 00:00 UTC: 02:00 local is skipped
+    ],
+)
+def test_quarters_stay_continuous_over_a_clock_change(tmp_path, amsterdam, t0):
+    db = make_db(tmp_path, t0)
+    df = db.get_prognose_data(start=t0, end=t0 + 6 * 3600, interval="15min")
+    times = list(df["time"])
+    assert times == [t0 + 900 * q for q in range(len(times))]
