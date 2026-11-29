@@ -3319,6 +3319,8 @@ class Report(DaBase):
         previous_total = None
         consecutive = 0
 
+        logging.debug(f"History:\n{df_raw}")
+
         results = []
 
         for row in df_raw.itertuples(index=False):
