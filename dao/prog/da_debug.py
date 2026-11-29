@@ -1667,9 +1667,11 @@ class VarRegistry:
     invisible to the usual Var-only walk — so they're pulled out by name
     instead and carried alongside rather than merged into by_idx."""
 
-    def __init__(self, by_idx: dict, samples: dict):
+    def __init__(self, by_idx: dict, samples: dict, scalars: dict | None = None):
         self.by_idx = by_idx
         self.samples = samples
+        # named float locals (see _SCALAR_LOCALS), as the model used them
+        self.scalars = scalars or {}
 
     def items(self):
         return self.by_idx.items()
@@ -1700,6 +1702,15 @@ _SAMPLE_LOCALS = (
     "dc_to_ac_samples",
 )
 
+# calc_optimum() scalar locals that only appear as constants inside
+# constraints, so no Var carries them. Kept by name, as the model used them
+# (after any correction in day_ahead.py), for the scenario checks.
+_SCALAR_LOCALS = (
+    "boiler_stook_grens",
+    "boiler_min_temp",
+    "boiler_max_temp",
+)
+
 
 # Bouwt {var.idx: (containernaam, indextuple)} uit calc_optimum()'s eigen
 # locals() vlak vóór model.optimize(); loopt alleen door lists/tuples, dus
@@ -1726,8 +1737,13 @@ def build_var_registry(local_vars: dict) -> VarRegistry:
     """
     by_idx: dict[int, tuple[str, tuple]] = {}
     samples: dict[str, list] = {}
+    scalars = {
+        name: float(local_vars[name])
+        for name in _SCALAR_LOCALS
+        if isinstance(local_vars.get(name), (int, float))
+    }
     if mip is None:
-        return VarRegistry(by_idx, samples)
+        return VarRegistry(by_idx, samples, scalars)
 
     # Loopt recursief door een (geneste) list/tuple en registreert elke
     # Var-leaf onder zijn containernaam en indexpad.
@@ -1747,7 +1763,7 @@ def build_var_registry(local_vars: dict) -> VarRegistry:
         elif isinstance(value, (list, tuple)):
             _walk(name, value, ())
 
-    return VarRegistry(by_idx, samples)
+    return VarRegistry(by_idx, samples, scalars)
 
 
 # Declaratieve as-indeling, eenheid en korte omschrijving per containernaam.

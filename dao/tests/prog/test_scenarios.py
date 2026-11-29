@@ -166,7 +166,7 @@ def test_tier_a_stops_after_solved_fails_on_no_solution():
     assert "model has no solution" in checks[0].detail
 
 
-def _fake_boiler_rc(*, c_b1=0.375, temp1=43.0, log_text=""):
+def _fake_boiler_rc(*, c_b1=0.375, temp1=43.0, stook_grens=44.0, log_text=""):
     """A 3-interval multi-start boiler plan: a cycle starts at u1 at full
     power and finishes at u2, ending at the 50 C setpoint."""
     from types import SimpleNamespace
@@ -188,10 +188,10 @@ def _fake_boiler_rc(*, c_b1=0.375, temp1=43.0, log_text=""):
             model_vars.append(SimpleNamespace(x=x, lb=lb, ub=ub))
     return ResultContext(
         model=SimpleNamespace(vars=model_vars),
-        registry=SimpleNamespace(by_idx=by_idx, samples={}),
+        registry=SimpleNamespace(by_idx=by_idx, samples={},
+                                 scalars={"boiler_stook_grens": stook_grens}),
         log_text=log_text,
         num_solutions=1,
-        config={"boiler": {"heating_allowed_below": {"value": 44}}},
     )
 
 
@@ -201,9 +201,26 @@ def test_boiler_cycle_consistent_accepts_a_valid_cycle():
     assert BoilerCycleConsistent().check(_fake_boiler_rc()).ok
 
 
+def test_boiler_cycle_consistent_uses_the_models_heating_limit():
+    """The check uses boiler_stook_grens as the model used it (here raised
+    to floor + 1 = 41 C), not the configured value."""
+    from dao.prog.scenarios.expectations import BoilerCycleConsistent
+
+    assert BoilerCycleConsistent().check(_fake_boiler_rc(stook_grens=41.0, temp1=41.0)).ok
+
+
+def test_var_registry_keeps_the_scalar_locals():
+    from dao.prog.da_debug import build_var_registry
+
+    reg = build_var_registry({"boiler_stook_grens": 56, "boiler_min_temp": 55.0,
+                              "unrelated": 1.0, "boiler_max_temp": "x"})
+    assert reg.scalars == {"boiler_stook_grens": 56.0, "boiler_min_temp": 55.0}
+
+
 @pytest.mark.parametrize("kwargs, needle", [
     ({"c_b1": 0.2}, "not full power"),
     ({"temp1": 46.0}, "> heating limit"),
+    ({"stook_grens": 41.0, "temp1": 42.0}, "> heating limit 41"),
 ])
 def test_boiler_cycle_consistent_flags_broken_cycles(kwargs, needle):
     from dao.prog.scenarios.expectations import BoilerCycleConsistent
