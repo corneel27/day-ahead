@@ -3341,6 +3341,7 @@ class Report(DaBase):
                     "tijd": datetime.datetime.fromtimestamp(
                                 quarter_ts
                             ).strftime("%Y-%m-%d %H:%M:%S"),
+                    "diff": difference,
                     "heat_produced": heat_produced,
                     "consecutive_quarters": consecutive
                 })
