@@ -589,7 +589,7 @@ class SolarPredictor(DaBase):
                 param_grid=param_grid,
                 cv=3,
                 scoring="neg_mean_absolute_error",
-                n_jobs=-1,
+                n_jobs=1,
             )
 
             grid_search.fit(X_train_subset, y_train_subset)
