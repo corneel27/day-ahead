@@ -3275,10 +3275,12 @@ class Report(DaBase):
                 SELECT q.quarter_ts + 900
                 FROM quarters q
                 CROSS JOIN bounds b
-                WHERE q.quarter_ts + 900 <= b.end_ts
+                WHERE q.quarter_ts + 900 < b.end_ts
             ),
             endpoints AS (
                 SELECT quarter_ts FROM quarters
+                UNION
+                SELECT :end_ts
             )
             SELECT
                 q.quarter_ts,
@@ -3299,8 +3301,10 @@ class Report(DaBase):
         """)
 
         now = datetime.datetime.now()
-        end_ts = (int(now.timestamp()) // 900) * 900
-        start_ts = end_ts - 18000 - 900
+        now_ts = int(now.timestamp())
+        
+        end_ts = now_ts
+        start_ts = end_ts - 18000
 
         with self.db_ha.engine.connect() as connection:
             df_raw = pd.read_sql_query(
