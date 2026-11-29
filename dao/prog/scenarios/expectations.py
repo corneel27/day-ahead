@@ -353,10 +353,11 @@ class BoilerCycleConsistent(Invariant):
         tol = 1e-3
         bad = []
         temp_ub = mv.var("boiler_temp", 0).ub
-        limit = None
-        hab = (rc.config.get("boiler") or {}).get("heating_allowed_below")
-        if isinstance(hab, dict) and isinstance(hab.get("value"), (int, float)):
-            limit = min(float(hab["value"]), temp_ub)
+        # the heating limit the model used, after day_ahead.py capped or
+        # raised it; it is only a constant in a constraint, so it comes
+        # from the registry's scalar locals, not from a Var
+        scalars = getattr(rc.registry, "scalars", None) or {}
+        limit = scalars.get("boiler_stook_grens")
         for (u,), started in mv.items("boiler_start"):
             if started > 0.5 and u > 0 and limit is not None:
                 t = mv.value("boiler_temp", u)
