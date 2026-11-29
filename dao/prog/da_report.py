@@ -1111,55 +1111,32 @@ class Report(DaBase):
         # Print the raw DataFrame
 
         # fill 0 for missing records
-        if (agg == "uur") and (sensor_type == "quantity"):
-            columns = list(df_raw.columns.values)
-            df_insert = pd.DataFrame(columns=columns)
-            """
-            # vanaf hier voor de test:
-            df_raw.reset_index(drop=True, inplace=True)
-            df_raw.drop([0, 1, 4, 5, 6, 13], inplace=True)
-            df_raw.index = df_raw["tijd"]
-            # tot hier voor de test
-            """
-            row = None
-
+        if (agg == "uur") and (sensor_type == "quantity") and len(df_raw) > 0:
             border = self.get_time_border_ha_record(sensor, latest=False)
-            border = vanaf if border is None else max(border, vanaf)
-            prev_time = pd.to_datetime(border - datetime.timedelta(hours=1))
-            for row in df_raw.itertuples():
-                new_tijd = prev_time + datetime.timedelta(hours=1)
-                while new_tijd < row.tijd:
-                    new_row_values = [
-                        new_tijd.strftime("%Y-%m-%d %H:%M")[11:14] + "00",
-                        pd.to_datetime(new_tijd),
-                        pd.to_datetime(new_tijd),
-                        new_tijd.timestamp(),
-                        0,
-                        row.dim,
-                    ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
-                    new_tijd += datetime.timedelta(hours=1)
-                prev_time = row.tijd
+            border = (
+                vanaf
+                if border is None
+                else max(pd.to_datetime(border), pd.to_datetime(vanaf))
+            )
             now = datetime.datetime.now()
-            tot = min(datetime.datetime(now.year, now.month, now.day, now.hour), tot)
-            if row is not None and row.tijd < tot - datetime.timedelta(hours=1):
-                new_tijd = row.tijd + datetime.timedelta(hours=1)
-                while new_tijd < tot:
-                    new_row_values = [
-                        new_tijd.strftime("%Y-%m-%d %H:%M")[11:14] + "00",
-                        pd.to_datetime(new_tijd),
-                        pd.to_datetime(new_tijd),
-                        new_tijd.timestamp(),
-                        0,
-                        row.dim,
-                    ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
-                    new_tijd += datetime.timedelta(hours=1)
+            end_dt = min(
+                datetime.datetime(now.year, now.month, now.day, now.hour),
+                pd.to_datetime(tot),
+            )
 
-            if len(df_insert) > 0:
-                df_insert.index = df_insert["tijd"]
-                df_raw = pd.concat([df_raw, df_insert])
-                df_raw.sort_index(inplace=True)
+            full_idx = pd.date_range(
+                start=border, end=end_dt - datetime.timedelta(hours=1), freq="1h"
+            )
+            dim_val = df_raw.iloc[0]["dim"]
+
+            df_raw = df_raw[~df_raw.index.duplicated(keep="first")].reindex(full_idx)
+            df_raw.index.name = "tijd"
+            df_raw["tijd"] = df_raw.index
+            df_raw["tot"] = df_raw.index
+            df_raw["uur"] = df_raw.index.strftime("%H:00")
+            df_raw["utc"] = [ts.timestamp() for ts in df_raw.index]
+            df_raw[col_name] = df_raw[col_name].fillna(0)
+            df_raw["dim"] = df_raw["dim"].fillna(dim_val)
         logging.debug(f"sensordata raw, sensor {sensor},\n {df_raw.to_string()}\n")
         return df_raw
 
