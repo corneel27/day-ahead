@@ -3223,7 +3223,7 @@ class Report(DaBase):
 
         return result
 
-    def get_heatpump_run_hours(self, entity):        
+    def get_heatpump_run_hours(self, entity):
         if entity is None:
             return -1
             
@@ -3290,8 +3290,6 @@ class Report(DaBase):
         end_ts = int(df_raw["end_ts"].iloc[0])
         previous_total = None
         consecutive = 0
-
-        logging.debug(f"Heat production last 5 hours:\n{df_raw}")
 
         results = []
 
