@@ -1372,6 +1372,11 @@ class DaCalc(DaBase):
         #             boiler                #
         #####################################
         boiler_heated_by_heatpump = False
+        # deze declaraties naar voren gehaald omdat er bij heat_pomp aan wordt gerefereerd
+        # boiler_cooling in K/interval
+        boiler_cooling = []
+        # temperatuurstijging per interval met boiler_power (K/interval)
+        boiler_heating_rate = []
 
         self.boiler_present = (
             self.boiler_options.boiler_present if self.boiler_options else False
@@ -1452,8 +1457,6 @@ class DaCalc(DaBase):
                 self.ha_getter
             )  # FlexFloat
             logging.info(f"Boiler cooling rate {cooling_rate} K/uur")
-            # boiler_cooling in K/interval
-            boiler_cooling = []
             for u in range(U):
                 boiler_cooling.append(cooling_rate * hour_fraction[u])
 
@@ -1511,8 +1514,6 @@ class DaCalc(DaBase):
             boiler_power = float(self.boiler_options.elec_power) / 1000
             logging.info(f"Boiler vermogen : {boiler_power:.3f} kW")
 
-            # temperatuurstijging per interval met boiler_power (K/interval)
-            boiler_heating_rate = []
             # maximale elektrische energie per volledig verwarmingsinterval (kWh/interval)
             boiler_max_cons = []
             for u in range(U):
@@ -2415,9 +2416,10 @@ class DaCalc(DaBase):
 
             if self.hp_adjustment == "on/off":
                 hp_hours = 0
-                # interval_avail = U - boiler_int - 1
-                interval_avail = U - 1
-                hours_avail = math.floor(interval_avail * self.interval_s / 3600)
+                hours_avail = min(48, sum(hour_fraction))
+                if boiler_heated_by_heatpump:
+                    boiler_heating_hours = math.ceil(boiler_cooling[1] * hours_avail / boiler_heating_rate[1])
+                    hours_avail -= boiler_heating_hours
                 logging.info(f"Beschikbaar zijn: {hours_avail} uur")
                 if heat_needed > 0:
                     logging.info("On/off warmtepomp wordt ingepland")
