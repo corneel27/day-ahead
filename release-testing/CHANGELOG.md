@@ -1,13 +1,18 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
-# 2026.11.1.rc1
+# 2026.12.0.rc1
+
 ### New features and changes
+- The solver of the mip-library is changed: was CBC now HIGHS. a new solver. In short this is why: 
+  - Highs found faster a solution and 
+  - Give less "NO_SOLUTION_FOUND".
 - Implemented new source for meteo_forecast: openmeteo (Meteoserver is default)
 - Implemented new source for meteo_history: openmeteo (Knmi is default)
 - We changed the used solver (from CBC -> HIGHS), which gives more reproducable result. Therefore we had to change some optimization code. (thanks @Dogooder)
 - The calculation of "minimize consumption" is changed. When you choose for "minimize consumption" a extra "weight" (W) is introduced (flex setting, default 10 eur0/kWh).  
 For the optimization calculation every kWh that will be consumed is accounted extra with that weight. The big advantage of this method is that this calculation only needs to be 
 executed once. Until now two or sometimes three optimizations needs te be executed.
+
 ### Fixes
 - when the very first interval of a calcualtion is not one quarter or one hour the baseload in that period was wrong calculated
 - catch error when there are no predicted prices in db and extension > 0
