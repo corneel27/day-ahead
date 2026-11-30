@@ -3223,38 +3223,6 @@ class Report(DaBase):
 
         return result
 
-    """
-    def get_heatpump_run_hours(self, entity):
-        if entity is None or not self.wp_consumption_sensors:
-            return -1
-        now = datetime.datetime.now()
-        vanaf = datetime.datetime(
-            now.year, now.month, now.day, now.hour
-        ) - datetime.timedelta(hours=5)
-        sensor_data = None
-        if entity is not None:
-            sensor_data = self.get_sensor_sum(
-                sensor_list=[entity], vanaf=vanaf, tot=now, col_name="hp"
-            )
-        if sensor_data is None or len(sensor_data) == 0:
-            sensor_data = self.get_sensor_sum(
-                sensor_list=self.wp_consumption_sensors,
-                vanaf=vanaf,
-                tot=now,
-                col_name="hp",
-            )
-        if len(sensor_data) == 0:
-            return -2
-        count = 0
-        df = sensor_data.iloc[::-1]
-        for row in df.itertuples():
-            if row.hp > 0.05:    # Standby usage of <50 W is not considered an indication that the pump is running
-                count += 1
-            else:
-                break
-        return count
-    """
-
     def get_heatpump_run_hours(self, entity):        
         if entity is None:
             return -1
@@ -3323,7 +3291,7 @@ class Report(DaBase):
         previous_total = None
         consecutive = 0
 
-        logging.debug(f"History:\n{df_raw}")
+        logging.debug(f"Heat production last 5 hours:\n{df_raw}")
 
         results = []
 
@@ -3335,8 +3303,7 @@ class Report(DaBase):
                 heat_produced = 0
             else:
                 difference = float(total) - previous_total
-                heat_produced = int(difference > 0.2 or difference < 0) # Ensure small heat production is not counted (as a result of mismatch calculation and 15' boundaries)
- #               heat_produced = int(float(total) != previous_total)
+                heat_produced = int(difference > 0.2 or difference < 0) # Ensure small heat production is not counted
 
             consecutive = consecutive + 1 if heat_produced else 0
 
@@ -3353,7 +3320,7 @@ class Report(DaBase):
             previous_total = None if pd.isna(total) else float(total)
 
         df_result = pd.DataFrame(results)
-        logging.debug(f"Heat production by quarter:\n{df_result}")
+        logging.debug(f"Heat production by quarter hour:\n{df_result}")
         
         if df_result.empty:
             return -2
