@@ -89,13 +89,13 @@
   },
   {
     "id": "boiler-below-floor",
-    "description": "Boiler at 38 C, below the 40 C floor (setpoint 50 - hysteresis 10), for example after a long shower. The boiler must start heating at once",
+    "description": "Boiler at 30 C, below the 40 C floor (setpoint 50 - hysteresis 10), for example after a long shower. The boiler must start heating at once",
     "start": "2026-01-14 00:00",
     "prices": {
       "cons": [0.25, 0.24, 0.23, 0.23, 0.24, 0.26, 0.28, 0.3, 0.29, 0.27, 0.25, 0.24, 0.23, 0.22, 0.23, 0.25, 0.28, 0.31, 0.33, 0.31, 0.28, 0.26, 0.25, 0.24]
     },
     "states": {
-      "sensor.boiler_gemeten": "38"
+      "sensor.boiler_gemeten": "30"
     },
     "expect": {
       "solved": true,

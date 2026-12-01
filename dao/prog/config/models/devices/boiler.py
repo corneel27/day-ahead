@@ -218,6 +218,17 @@ class BoilerEnabled(BaseModel):
             raise ValueError(
                 'Boiler must have "activate entity" or "switch entity" to be configured'
             )
+        """
+        Validate cop-temperature
+        The COP temperature curve must be sorted by temperature.
+        """
+        temperatures = [point.temperature for point in self.cop_temperature_curve]
+        if len(set(temperatures)) != len(temperatures) or temperatures != sorted(
+                temperatures
+        ):
+            raise ValueError(
+                "cop_temperature_curve must be sorted by temperature (ascending), without duplicates"
+            )
         return self
 
     model_config = ConfigDict(

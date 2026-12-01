@@ -1433,24 +1433,24 @@ class DaCalc(DaBase):
             logging.info(f"Boiler actuele temperatuur {boiler_act_temp} °C")
 
             # boiler_max_temp: max temperatuur boiler
-            org_boiler_max_temp = float(
+            boiler_max_temp = float(
                 self.get_state(self.boiler_options.entity_setpoint).state
             )
-            if boiler_act_temp > org_boiler_max_temp + 1:
+            if boiler_act_temp > boiler_max_temp + 1:
                 logging.warning(
-                    f"Je setpoint ({org_boiler_max_temp}) is lager de actuele "
+                    f"Je setpoint ({boiler_max_temp}) is lager de actuele "
                     f"temperatuur ({boiler_act_temp}). Het verdient aanbeveling je "
                     f"setpoint hoger in te stellen"
                 )
-            boiler_max_temp = max(org_boiler_max_temp, boiler_act_temp)
-            logging.info(f"Boiler setpoint {boiler_max_temp} °C")
+            # boiler_max_temp = max(boiler_max_temp, boiler_act_temp)
+            # logging.info(f"Boiler setpoint {boiler_max_temp} °C")
 
             boiler_hysterese = float(
                 self.get_state(self.boiler_options.entity_hysterese).state
             )
             logging.info(f"Boiler hysterese {boiler_hysterese} K")
             # boiler_min_temp: minimale boiler temperatuur
-            boiler_min_temp = org_boiler_max_temp - boiler_hysterese
+            boiler_min_temp = boiler_max_temp - boiler_hysterese
 
             # cooling_rate: afkoeling boiler K/uur
             cooling_rate = self.boiler_options.cooling_rate.resolve(
@@ -1524,8 +1524,13 @@ class DaCalc(DaBase):
             # boiler temperatuur
             boiler_temp = [
                 model.add_var(
-                    lb=min(boiler_min_temp, boiler_act_temp) if u <= 1 else boiler_min_temp,
-                    ub=boiler_max_temp,
+                    lb=min(boiler_min_temp,
+                           boiler_act_temp
+                           + sum(boiler_heating_rate[:u])
+                           - sum(boiler_cooling[:u])),
+                    ub=max(boiler_max_temp,
+                           boiler_act_temp
+                           - sum(boiler_cooling[:u])),
                     var_type=CONTINUOUS,
                     name=f"boiler_temp_{u}"
                 )
@@ -1654,15 +1659,17 @@ class DaCalc(DaBase):
             # ALS boiler_finish=1, MOET TEMPERATUUR boiler_setpoint ZIJN
             # Omdat T tussen boiler_min_temp en boiler_max_temp ligt,
             # is boiler_max_temp - boiler_min_temp voldoende als Big-M.
-            M = boiler_max_temp - boiler_min_temp
+            M = max(boiler_max_temp, boiler_act_temp) - min(boiler_min_temp, boiler_act_temp)
             for u in range(U):
                 model += (
                         boiler_temp[u + 1]
-                        >= boiler_max_temp - M * (1 - boiler_finish[u])
+                        >= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u]))
+                        - M * (1 - boiler_finish[u])
                 )
                 model += (
                         boiler_temp[u + 1]
-                        <= boiler_max_temp + M * (1 - boiler_finish[u])
+                        <= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u]))
+                        + M * (1 - boiler_finish[u])
                 )
 
             # alleen opwarmen starten onder de stookgrens of bij instant_start
@@ -3970,7 +3977,7 @@ class DaCalc(DaBase):
             + total_switch_cost
             + total_low_soc_cost
             + battery_storage
-            + boiler_end_value.x
+            - boiler_end_value.x
         )
 
         logging.info(
