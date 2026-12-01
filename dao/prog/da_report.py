@@ -3285,10 +3285,11 @@ class Report(DaBase):
                 }
             )
 
-        if df_raw.empty:
+        if df_raw.empty or df_raw["total"].isna().all():
             return -2
         end_ts = int(df_raw["end_ts"].iloc[0])
         previous_total = None
+        difference = None
         consecutive = 0
 
         logging.debug(f"Heat production last 5 hours:\n{df_raw}")
