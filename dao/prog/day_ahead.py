@@ -275,7 +275,15 @@ class DaCalc(DaBase):
             dt.datetime.fromtimestamp(start_hour), end=None, interval=self.interval,
             extension=0
         )
-        if len(fixed_price_data) > 10 and horizon_extension > 0:
+        hours_fixed_price_data = int(len(fixed_price_data) * self.interval_s/3600)
+        if hours_fixed_price_data <= 5:
+            logging.error(f"Er zijn voor {hours_fixed_price_data} uur day-ahead tarieven "
+                          f"in de database, berekening wordt gestopt")
+            return False
+        if hours_fixed_price_data <=10:
+            logging.warning(f"Er zijn voor {hours_fixed_price_data} uur day-ahead tarieven "
+                          f"in de database")
+        if horizon_extension > 0:
             start_prediction_dt = fixed_price_data["time"].iloc[-1] + dt.timedelta(seconds=self.interval_s)
             start_prediction_dt = start_prediction_dt.to_pydatetime()
             start_prediction_ts = start_prediction_dt.timestamp()
@@ -291,12 +299,6 @@ class DaCalc(DaBase):
                 price_data = fixed_price_data
         else:
             price_data = fixed_price_data
-        if len(price_data) <= 5:
-            logging.error(
-                "Er ontbreken kwartier- of uurwaarden van de day-ahead tarieven, "
-                "de berekening wordt afgebroken"
-            )
-            return False
 
         end_prog = price_data["time"].iloc[-1]
         if self.interval == "15min" and horizon_extension == 0:
