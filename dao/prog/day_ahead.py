@@ -2423,13 +2423,14 @@ class DaCalc(DaBase):
                 model.add_var(var_type=CONTINUOUS, lb=0, ub=10000) for _ in range(U)
             ]
 
+            hours_avail = min(48, sum(hour_fraction))
+            if boiler_heated_by_heatpump:
+                boiler_heating_hours = math.ceil(boiler_cooling[1] * hours_avail / boiler_heating_rate[1])
+                hours_avail -= boiler_heating_hours
+            logging.info(f"Beschikbaar zijn: {hours_avail} uur")
+
             if self.hp_adjustment == "on/off":
                 hp_hours = 0
-                hours_avail = min(48, sum(hour_fraction))
-                if boiler_heated_by_heatpump:
-                    boiler_heating_hours = math.ceil(boiler_cooling[1] * hours_avail / boiler_heating_rate[1])
-                    hours_avail -= boiler_heating_hours
-                logging.info(f"Beschikbaar zijn: {hours_avail} uur")
                 if heat_needed > 0:
                     logging.info("On/off warmtepomp wordt ingepland")
                     avg_temp_today = self.meteo.get_avg_temperature(calc_day)
@@ -2713,19 +2714,17 @@ class DaCalc(DaBase):
                 # van dat interval (extensie-intervallen tellen voor een heel uur)
                 nom_max_power = hp_stages[-1]["max_power"] * hp_stages[-1]["cop"] / 1000
                 nom_min_power = hp_stages[1]["max_power"] * hp_stages[1]["cop"] / 1000
-                # avail = range(U - boiler_int)
-                avail = range(U)
-                hours_prod = sum(hour_fraction[u] for u in avail)
+
                 max_heat_prod = sum(
-                    nom_max_power * cop_factor[u] * hour_fraction[u] for u in avail
-                )
+                    nom_max_power * cop_factor[u] * hour_fraction[u] for u in range(U)
+                ) * hours_avail/sum(hour_fraction)
                 min_heat_prod = sum(
-                    nom_min_power * cop_factor[u] * hour_fraction[u] for u in avail
-                )
+                    nom_min_power * cop_factor[u] * hour_fraction[u] for u in range(U)
+                ) * hours_avail/sum(hour_fraction)
                 # gemiddeld vermogen over de beschikbare uren
-                if hours_prod > 0:
-                    max_heat_power = max_heat_prod / hours_prod
-                    min_heat_power = min_heat_prod / hours_prod
+                if hours_avail > 0:
+                    max_heat_power = max_heat_prod / hours_avail
+                    min_heat_power = min_heat_prod / hours_avail
                 else:
                     max_heat_power = nom_max_power
                     min_heat_power = nom_min_power
@@ -2735,8 +2734,6 @@ class DaCalc(DaBase):
                 logging.info(
                     f"Minimaal warmteproducerend vermogen: {min_heat_power:.2f} kW"
                 )
-                # hours_avail = (U - boiler_int) * self.interval_s / 3600
-                hours_avail = U * self.interval_s / 3600
                 logging.info(f"Aantal beschikbare uren: {hours_avail:.2f}")
                 logging.info(
                     f"Maximaal te produceren hoeveelheid warmte: {max_heat_prod:.1f} kWh"
