@@ -3304,7 +3304,9 @@ class Report(DaBase):
                 heat_produced = 0
             else:
                 difference = float(total) - previous_total
-                heat_produced = int(difference > 0.2 or difference < 0) # Ensure small heat production is not counted
+                if difference < 0:                    # Midnight reset of daily heat production sensor
+                    difference = float(total)
+                heat_produced = int(difference > 0.2) # Ensure small heat production is not counted
 
             consecutive = consecutive + 1 if heat_produced else 0
 
