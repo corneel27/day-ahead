@@ -1665,12 +1665,12 @@ class DaCalc(DaBase):
             for u in range(U):
                 model += (
                         boiler_temp[u + 1]
-                        >= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u]))
+                        >= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u+1]))
                         - M * (1 - boiler_finish[u])
                 )
                 model += (
                         boiler_temp[u + 1]
-                        <= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u]))
+                        <= max(boiler_max_temp, boiler_act_temp - sum(boiler_cooling[:u+1]))
                         + M * (1 - boiler_finish[u])
                 )
 
