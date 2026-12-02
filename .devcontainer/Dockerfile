@@ -1,5 +1,5 @@
 # Follow Active LTS; pin the multi-platform image so updates require a reviewed PR.
-FROM node:lts-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS node
+FROM node:lts-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9 AS node
 FROM python:3.14-bookworm
 
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
