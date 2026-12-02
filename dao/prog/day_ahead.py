@@ -26,6 +26,7 @@ from utils import (
     interpolate,
 )
 
+from dao.prog import known_loads
 from dao.prog.config.models.devices.heating import cop_temperature_factor
 from dao.prog.da_base import DaBase
 from dao.prog.da_report import Report
@@ -590,6 +591,21 @@ class DaCalc(DaBase):
         while len(b_l) < len(uur):
             b_l.append(b_l[-1])
         b_l[0] *= interval_fraction_first_interval
+        # prognoses van de bekende lasten (niet door DAO gestuurd): de energie in kWh die
+        # in iedere stap valt, voor de eerste stap vanaf het begin van de run
+        kl_l = [0.0] * U
+        if self.config.known_loads and U > 0:
+            kl_entries, kl_stored_entries = self.get_known_loads_entries()
+            slot_start = [float(t) for t in ts[:U]]
+            slot_end = [slot_start[u] + hour_fraction[u] * 3600 for u in range(U)]
+            kl_l = known_loads.align_entries(kl_entries, slot_start, slot_end)
+            b_l = [b_l[u] + kl_l[u] for u in range(U)]
+            if (
+                not self.debug
+                and kl_stored_entries is not None
+                and any(not item.entity_energy for item in self.config.known_loads)
+            ):
+                self.save_known_loads(kl_stored_entries, start_ts, slot_end[-1])
         # p_avg1 = sum(pl) / U  # max(pl) #
         sum_w_prices = 0
         sum_hf = 0
@@ -610,6 +626,7 @@ class DaCalc(DaBase):
                         "p_l": pl,
                         "p_t": pt,
                         "base": b_l,
+                        "kl": kl_l,
                         "pv_ac": pv_org_ac,
                         "pv_dc": pv_org_dc,
                     }
@@ -4798,6 +4815,7 @@ class DaCalc(DaBase):
         accu_out_p = []
         c_t_n = []
         base_n = []
+        kl_n = []
         boiler_n = []
         heatpump_n = []
         mach_n = []
@@ -4811,7 +4829,8 @@ class DaCalc(DaBase):
         for u in range(U):
             c_t_n.append(-c_t[u].x/hour_fraction[u])
             c_l_p.append(c_l[u].x/hour_fraction[u])
-            base_n.append(-b_l[u]/hour_fraction[u])
+            kl_n.append(-kl_l[u] / hour_fraction[u])
+            base_n.append(-b_l[u] / hour_fraction[u] - kl_n[u])
             boiler_n.append(-c_b[u].x/hour_fraction[u])
             heatpump_n.append(-c_hp[u].x/hour_fraction[u])
             ev_n.append(-c_ev_sum[u]/hour_fraction[u])
@@ -4837,6 +4856,8 @@ class DaCalc(DaBase):
                 + c_ma_sum[u]
                 + accu_in_sum * hour_fraction[u])/hour_fraction[u],
             )
+        # baseload samen met de bekende lasten: de onderkant van de lagen erboven
+        fixed_n = [base_n[u] + kl_n[u] for u in range(U)]
         soc_t = []
         if B > 0:
             soc_t = list(df_soc["soc"])
@@ -4860,7 +4881,7 @@ class DaCalc(DaBase):
         gr1_df["uur"] = uur[0:U]
         gr1_df["verbruik"] = c_l_p
         gr1_df["productie"] = c_t_n
-        gr1_df["baseload"] = base_n
+        gr1_df["baseload"] = fixed_n
         gr1_df["boiler"] = boiler_n
         gr1_df["heatpump"] = heatpump_n
         gr1_df["ev"] = ev_n
@@ -4942,7 +4963,7 @@ class DaCalc(DaBase):
         grid0_df["uur"] = grid0_df["uur"].str[2:]
         grid0_df["verbruik"] = org_l
         grid0_df["productie"] = org_t
-        grid0_df["baseload"] = base_n
+        grid0_df["baseload"] = fixed_n
         grid0_df["boiler"] = boiler_n
         grid0_df["heatpump"] = heatpump_n
         grid0_df["ev"] = ev_n
@@ -5021,12 +5042,22 @@ class DaCalc(DaBase):
             color="#f1a603",
             align="edge"
         )
+        if self.config.known_loads:
+            _bar(axis[0],
+                tijd,
+                np.array(kl_n),
+                width=breedte,
+                bottom=np.array(base_n),
+                label="Bekende lasten",
+                color="#2a9d8f",
+                align="edge",
+            )
         if self.boiler_present:
             _bar(axis[0],
                 tijd,
                 np.array(boiler_n),
                 width=breedte,
-                bottom=np.array(base_n),
+                bottom=np.array(fixed_n),
                 label="Boiler",
                 color="#e39ff6",
                 align="edge",
@@ -5036,7 +5067,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(heatpump_n),
                 width=breedte,
-                bottom=np.array(base_n) + np.array(boiler_n),
+                bottom=np.array(fixed_n) + np.array(boiler_n),
                 label="WP",
                 color="#a32cc4",
                 align="edge",
@@ -5046,7 +5077,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(ev_n),
                 width=breedte,
-                bottom=np.array(base_n) + np.array(boiler_n) + np.array(heatpump_n),
+                bottom=np.array(fixed_n) + np.array(boiler_n) + np.array(heatpump_n),
                 label="EV laden",
                 color="yellow",
                 align="edge",
@@ -5056,7 +5087,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(mach_n),
                 width=breedte,
-                bottom=np.array(base_n)
+                bottom=np.array(fixed_n)
                 + np.array(boiler_n)
                 + np.array(heatpump_n)
                 + np.array(ev_n),
@@ -5068,7 +5099,7 @@ class DaCalc(DaBase):
             tijd,
             np.array(org_t),
             width=breedte,
-            bottom=np.array(base_n)
+            bottom=np.array(fixed_n)
             + np.array(boiler_n)
             + np.array(heatpump_n)
             + np.array(ev_n)
@@ -5145,12 +5176,22 @@ class DaCalc(DaBase):
         _bar(axis[1],
             tijd, np.array(base_n), width=breedte, label="Overig verbr.", color="#f1a603", align="edge"
         )
+        if self.config.known_loads:
+            _bar(axis[1],
+                tijd,
+                np.array(kl_n),
+                width=breedte,
+                bottom=np.array(base_n),
+                label="Bekende lasten",
+                color="#2a9d8f",
+                align="edge",
+            )
         if self.boiler_present:
             _bar(axis[1],
                 tijd,
                 np.array(boiler_n),
                 width=breedte,
-                bottom=np.array(base_n),
+                bottom=np.array(fixed_n),
                 label="Boiler",
                 color="#e39ff6",
                 align="edge",
@@ -5160,7 +5201,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(heatpump_n),
                 width=breedte,
-                bottom=np.array(base_n + np.array(boiler_n)),
+                bottom=np.array(fixed_n + np.array(boiler_n)),
                 label="WP",
                 color="#a32cc4",
                 align="edge",
@@ -5170,7 +5211,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(ev_n),
                 width=breedte,
-                bottom=np.array(base_n) + np.array(boiler_n) + np.array(heatpump_n),
+                bottom=np.array(fixed_n) + np.array(boiler_n) + np.array(heatpump_n),
                 label="EV laden",
                 color="yellow",
                 align="edge",
@@ -5180,7 +5221,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(mach_n),
                 width=breedte,
-                bottom=np.array(base_n)
+                bottom=np.array(fixed_n)
                 + np.array(boiler_n)
                 + np.array(heatpump_n)
                 + np.array(ev_n),
@@ -5193,7 +5234,7 @@ class DaCalc(DaBase):
                 tijd,
                 np.array(accu_in_n),
                 width=breedte,
-                bottom=np.array(base_n)
+                bottom=np.array(fixed_n)
                 + np.array(boiler_n)
                 + np.array(heatpump_n)
                 + np.array(ev_n)
@@ -5206,7 +5247,7 @@ class DaCalc(DaBase):
             tijd,
             np.array(c_t_n),
             width=breedte,
-            bottom=np.array(base_n)
+            bottom=np.array(fixed_n)
             + np.array(boiler_n)
             + np.array(heatpump_n)
             + np.array(ev_n)
