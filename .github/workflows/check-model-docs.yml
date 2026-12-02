@@ -1,7 +1,6 @@
 name: Check Model Documentation
 
 on:
-  workflow_dispatch:
   push:
     paths:
       - 'dao/prog/config/**/*.py'
@@ -23,7 +22,7 @@ jobs:
   check-docs:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
     
     steps:
@@ -52,21 +51,6 @@ jobs:
             echo "ERROR: Generation failed - some fields missing descriptions"
             echo "validation=failed" >> $GITHUB_OUTPUT
             exit 1
-          fi
-          
-      - name: Commit generated documentation
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add SETTINGS.md config_schema.json
-
-          if git diff --cached --quiet; then
-            echo "Documentation is already up to date."
-          else
-            git commit -m "Update generated configuration documentation"
-            git push
           fi
       
       - name: Check for changes
