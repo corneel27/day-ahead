@@ -240,7 +240,7 @@ def _dataframe_from_payload(payload: dict) -> pd.DataFrame:
 def _call_key(args: tuple, kwargs: dict) -> str:
     """Stable, JSON-safe key for a recorded call, used where a channel can
     legitimately be invoked more than once with different arguments
-    (``get_calculated_baseload(weekday)``, ``get_heatpump_run_hours(entity,hp_max_thermal_power)``)."""
+    (``get_calculated_baseload(weekday)``, ``get_heatpump_run_hours(entity,hp_max_th_power)``)."""
     return json.dumps([list(args), sorted(kwargs.items())], default=str, sort_keys=True)
 
 
