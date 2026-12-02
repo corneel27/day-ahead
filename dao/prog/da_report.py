@@ -3293,6 +3293,7 @@ class Report(DaBase):
         consecutive = 0
 
         logging.debug(f"Heat production last 5 hours:\n{df_raw}")
+        logging.debug(f"Maximum thermal power: {hp_max_th_power}")
 
         results = []
 
