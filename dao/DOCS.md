@@ -379,7 +379,7 @@ Per onderdeel stel ik de volgende werkwijze voor:
           { "name" : "woning",
             "entity pv switch": "input_boolean.pv_woning_aan_uit"
             "tilt": 35,
-            "orientation": 5,
+            "azimuth": 185,
             "capacity": 4.2,
             "yield": 0.009, 
         }],
@@ -391,14 +391,14 @@ Per onderdeel stel ik de volgende werkwijze voor:
       {"name": "pv woning",
        "entity pv switch": "input_boolean.pv_woning_aan_uit"
        "tilt": 35,
-       "orientation": 5,
+       "azimuth": 185,
        "capacity": 4.2,
        "yield": 0.010, 
       },
       {"name": "pv garage",
        "entity pv switch": "input_boolean.pv_garage_aan_uit"
        "tilt": 45,
-       "orientation": 5,
+       "azimuth": 185,
        "capacity": 1.8,
        "yield": 0.005,
       }
@@ -751,9 +751,9 @@ Het is allemaal optioneel.
 |                           | max power                     | getal            |                                    | kW                                                 |
 |                           | strings                       | list             |                                    | 1 of meer {..}                                     | 
 |                           | tilt                          | getal            |                                    | helling 0 ..90                                     |
-|                           | orientation                   | getal            |                                    | -180(N) ..-90(O)..0(Z) ..90(W)..180(N)             |
+|                           | azimuth                       | getal            |                                    | 0°/360° (N), 90° (O), 180° (Z), 270° (W)          |
 |                           | capacity                      | getal            |                                    | kWp                                                |
-|                           | yield                         | getal            |                                    | Wh/J/cm2                                           |
+|                           | yield                         | getal            |                                    | kWh/(J/cm²)                                        |
 | **electric vehicle**      |                               | list             |                                    | 0, 1 of meer {..}  electric vehicle                | 
 |                           | name                          | string           |                                    |                                                    |
 |                           | capacity                      | getal            |                                    | kWh                                                |
@@ -1365,15 +1365,15 @@ aan het einde van het lopende uur
      * strings:  
        een lijst van een of meer strings. Per string geef je op
        * tilt: de helling van de panelen in graden; 0 is vlak, 90 is verticaal  
-       * orientation: orientatie in graden, 0 = zuid, -90 is oost, 90 west  
+       * azimuth: richting in graden met de klok mee vanaf het noorden. 0° en 360° zijn noord, 90° is oost, 180° is zuid en 270° is west.
        * capacity: capaciteit in kWp  
-       * yield: opbrengstfactor van je panelen als er 1 J/cm² straling op je panelen valt in kWh/J/cm²  
+       * yield: opbrengstfactor van je panelen in kWh/(J/cm²).<br>
        Deze bereken je als volgt: <a name="pv_yield"></a> `yield = kWh/400000` waarbij `kWh` de werkelijke opbrengst is in een jaar.  
-         * Een eerste schatting van de jaarlijkse opbrengst van je panelen is: Wp x 0,85.
-           Dus als je 6000 Wp hebt dan is je geschatte jaaropbrengst = 6000 x 0,85 = 5100 kWh. De `yield` wordt dan 0,01275 kWh/J/cm² <br>
+         * Een eerste schatting van de jaarlijkse opbrengst is 850 kWh per kWp geïnstalleerd vermogen.
+           Bij 6 kWp is dat 5100 kWh per jaar. De `yield` wordt dan 0,01275 kWh/(J/cm²).<br>
          * De gemiddelde direct opvallende straling gesommeerd over een jaar is "ongeveer" 400.000 J/cm².<br>
          * Als jouw "geschatte" jaaropbrengst van je panelen stelt op 5100 kWh dan wordt de yield:
-5100 / 400.000 = 0,01275 kWh/J/cm². Let op, de yield is afhankelijk van de capaciteit van jouw installatie<br>
+5100 / 400.000 = 0,01275 kWh/(J/cm²). Let op, de yield is afhankelijk van de capaciteit van jouw installatie<br>
          * Zo kun je voor iedere pv installatie een eerste schatting maken.<br>
           * Na een week kun je de berekende geprognotiseerde productie vergelijken met de werkelijke productie en dienovereenkomstig de yield aanpassen:
 stel geprognoticeerd/berekend = 50 kWh gemeten is: 40 kWh dan wordt de nieuwe yield = oude_yield * 40 / 50. <br>
@@ -1395,12 +1395,14 @@ stel geprognoticeerd/berekend = 50 kWh gemeten is: 40 kWh dan wordt de nieuwe yi
 * strings:<br> 
   een lijst van een of meer strings. Per string geef je op
   * tilt : de helling van de panelen in graden; 0 is vlak, 90 is verticaal  
-  * orientation : orientatie in graden, 0 = zuid, -90 is oost, 90 west  
+  * azimuth: richting in graden met de klok mee vanaf het noorden. 0° en 360° zijn noord, 90° is oost, 180° is zuid en 270° is west.
   * capacity: capaciteit in kWp 
-  * yield: opbrengstfactor van je panelen als er 1 J/cm2 straling op je panelen valt in kWh/J/cm2 
+  * yield: opbrengstfactor van je panelen in kWh/(J/cm²)
 (voor het bepalen van deze factor zie [hierboven](#pv_yield))  
     
 * **Opmerking**: als je 1 string hebt kun je "strings" weglaten en de gegevens van de string direct invullen bij de installatie.
+
+Bij migratie naar configuratieversie 3 wordt `orientation` automatisch omgezet naar `azimuth` met `(orientation + 180) % 360`. Zo wordt `orientation: 0` (zuid) bijvoorbeeld `azimuth: 180`. Dit geldt zowel voor AC-panelen als voor panelen die direct op een batterij zijn aangesloten.
  
 ### **electric vehicle**<br> 
    Ook hier kun je kiezen uit een lege lijst (= geen auto) of een of meer auto's.

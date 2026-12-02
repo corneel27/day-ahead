@@ -14,6 +14,7 @@ from sqlalchemy import Table, and_, func, select
 
 from dao.lib.da_graph import GraphBuilder
 from dao.lib.db_manager import DBmanagerObj
+from dao.prog.config.models.devices.solar import SolarConfig, SolarString
 
 # Stookgrens in oC waarbij geen graaddagen meer worden gerekend (fallback)
 DEFAULT_DEGREE_DAYS_BASE_TEMP = 16.0
@@ -343,7 +344,7 @@ class Meteo:
         retouneert dataframe met (time, solar_rad)
         '''
         # tilt: helling t.o.v. plat vlak in graden
-        # orientation: orientatie oost = -90, zuid = 0, west = 90 in graden
+        # azimuth: kompasrichting in graden vanaf het noorden
         # zoekt de eerste de beste pv installatie op
         solar = None
         if len(self.solar) > 0:
@@ -359,13 +360,13 @@ class Meteo:
                     break
         if solar is None:
             tilt = 45
-            orientation = 0
+            azimuth = 180
         else:
             tilt = solar.tilt
-            orientation = solar.orientation
+            azimuth = solar.azimuth
         tilt = min(90, max(0, tilt))
         hcol = math.radians(tilt)
-        acol = math.radians(orientation)
+        acol = math.radians(azimuth - 180)
         global_rad["solar_rad"] = ""  # new column empty
         # make sure indexes pair with number of rows
         global_rad = global_rad.reset_index()
@@ -796,23 +797,21 @@ class Meteo:
         return result
 
     def calc_solar_rad(
-        self, solar_opt: dict, utc_time: int, global_rad: float
+        self, solar_opt: SolarConfig | SolarString, utc_time: int, global_rad: float
     ) -> float:
         """
         :param solar_opt: definitie van paneel met
             tilt: helling t.o.v. plat vlak in graden, 0 = vlak (horizontaal), 90 = verticaal
-            orienation: orientatie oost = -90, zuid = 0, west = 90 in graden
+            azimuth: kompasrichting in graden, 0 = noord, 90 = oost, 180 = zuid, 270 = west
         :param utc_time: utc tijd in seconden
         :param global_rad: globale straling in J/cm²
         :return: alle straling op paneel J/cm²
         """
-        # tilt:
-        # orientation: orientatie oost = -90, zuid = 0, west = 90 in graden
         tilt = solar_opt.tilt
         tilt = min(90, max(0, tilt))
         hcol = math.radians(tilt)
-        orientation = solar_opt.orientation
-        acol = math.radians(orientation)
+        # solar_rad uses angles relative to south.
+        acol = math.radians(solar_opt.azimuth - 180)
         q_tot = self.solar_rad(float(utc_time), global_rad, hcol, acol)
         return q_tot
 

@@ -52,6 +52,7 @@ def test_migration_preserves_ignored_v2_settings_as_comments(tmp_path, prices):
     config = loader.load_and_validate()
     assert config.homeassistant.db.database == "active.db"
     assert config.solar[0].max_power == 3
+    assert config.solar[0].azimuth == 0
     expected_comments = (
         "\n# Ignored v2 setting at root:\n"
         "# database_ha:\n"
@@ -61,6 +62,9 @@ def test_migration_preserves_ignored_v2_settings_as_comments(tmp_path, prices):
         "# max_power: 2\n"
     )
     target = tmp_path / "options.yaml"
+    saved_solar = yaml.safe_load(target.read_text(encoding="utf-8"))["solar"][0]
+    assert saved_solar["azimuth"] == 0
+    assert "orientation" not in saved_solar
     assert target.read_text(encoding="utf-8").endswith(expected_comments)
     loader.save({"config_version": 3})
     assert target.read_text(encoding="utf-8").endswith(expected_comments)
@@ -136,6 +140,34 @@ def test_legacy_battery_hours_load_as_v3_windows(tmp_path, version):
     saved = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert saved["config_version"] == 3
     assert saved["battery"][0]["reduced_hours"] == windows
+    assert loader.load_and_validate() == config
+
+
+@pytest.mark.parametrize("version", [2, 3])
+def test_solar_azimuth_loads_for_ac_and_dc_installations(tmp_path, version):
+    example = Path(__file__).resolve().parents[2] / "data/options_example.yaml"
+    data = yaml.safe_load(example.read_text(encoding="utf-8"))
+    data["config_version"] = version
+    flat = {"name": "Flat", "tilt": 35, "orientation": "90", "capacity": 4, "yield": 0.01}
+    strings = {"name": "Strings", "strings": [
+        {"tilt": 35, "orientation": -90, "capacity": 2, "yield": 0.01},
+        {"tilt": 35, "azimuth": 185, "capacity": 2, "yield": 0.01},
+    ]}
+    data["solar"] = [flat, strings]
+    data["battery"][0]["solar"] = [flat, strings]
+
+    path = tmp_path / "options.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    loader = ConfigurationLoader(path)
+    config = loader.load_and_validate()
+    assert config.config_version == 3
+    for flat_config, multi_config in (config.solar, config.battery[0].solar):
+        assert flat_config.azimuth == 270
+        assert [string.azimuth for string in multi_config.strings] == [90, 185]
+
+    loader.save({})
+    saved = path.read_text(encoding="utf-8")
+    assert "orientation:" not in saved
     assert loader.load_and_validate() == config
 
 

@@ -6,7 +6,7 @@ Battery configuration models.
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from ..base import EntityId, FlexFloat, FlexInt
-from .solar import SolarConfig
+from .solar import LegacySolarConfig, SolarConfig
 
 
 class BatteryStage(BaseModel):
@@ -466,7 +466,7 @@ class BatteryConfig(BaseModel):
     )
 
     # DC-coupled solar (nested!)
-    solar: list[SolarConfig] = Field(
+    solar: list[LegacySolarConfig] = Field(
         default_factory=list,
         description="DC-coupled solar panels attached to this battery",
         json_schema_extra={
@@ -519,6 +519,8 @@ Configure your home battery storage system for optimal energy management and cos
 
 class BatteryConfigV3(BatteryConfig):
     """Battery configuration for optimization."""
+
+    solar: list[SolarConfig] = BatteryConfig.model_fields["solar"]
 
     reduced_hours: list[BatteryPowerWindow] = Field(
         default_factory=list,

@@ -215,7 +215,7 @@ battery:
       - name: tuinkamer
         entity_pv_switch: input_boolean.pv_tuinkamer_aan_uit
         tilt: 45
-        orientation: 5
+        azimuth: 185
         capacity: 1.8
         yield_factor: 0.01
 solar:
@@ -225,11 +225,11 @@ solar:
     entities_sensors: sensor.solaredge_woning_ac_energy_kwh
     strings:
       - tilt: 40
-        orientation: 5
+        azimuth: 185
         capacity: 3.3
         yield_factor: 0.0065
       - tilt: 15
-        orientation: 5
+        azimuth: 185
         capacity: 0.9
         yield_factor: 0.0025
   - name: garage
@@ -237,7 +237,7 @@ solar:
     entities_sensors:
       - sensor.solaredge_garage_ac_energy_kwh_2
     tilt: 45
-    orientation: 5
+    azimuth: 185
     capacity: 1.8
     yield_factor: 0.005
     entity_pv_switch: input_boolean.pv_garage_aan_uit

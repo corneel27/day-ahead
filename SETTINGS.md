@@ -300,20 +300,20 @@ Configure your solar panel installations for accurate production forecasting.
 ### Simple Configuration
 For panels all facing the same direction, use the flat config:
 - **tilt**: Panel angle (0-90°)
-- **orientation**: Direction panels face (0=south)
+- **Direction**: Compass direction the panels face
 - **capacity**: Total capacity in kWp
-- **yield**: Efficiency factor (0.8-0.9)
+- **yield_factor**: Energy produced per unit of panel irradiation, in kWh/(J/cm²)
 
 ### Advanced Configuration (Multiple Strings)
 For panels facing different directions, use the 'strings' configuration:
-- Each string can have different tilt and orientation
+- Each string can have a different tilt and direction
 - Allows accurate modeling of complex installations
 - Example: Panels on both south and east-facing roofs
 
 ## Tips
 - Use strings configuration for multi-directional installations
-- Include all inverter and cable losses in yield factor
-- Account for shading in yield factor
+- Estimate the yield factor by dividing annual production in kWh by annual irradiation on the panels in J/cm². For example, 5,100 kWh divided by 400,000 J/cm² gives 0.01275 kWh/(J/cm²).
+- To calibrate the factor, multiply it by measured production divided by DAO-predicted production over the same periods without output clipping or curtailment.
 
 
 📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Solar-Configuration)
@@ -323,14 +323,14 @@ For panels facing different directions, use the 'strings' configuration:
 | `name` | string | Yes | — | Solar installation name/identifier |
 | `entity_pv_switch` | [EntityId](#entityid) (optional) | No | `null` | HA entity to enable/disable this solar installation |
 | `tilt` | number (optional) | No | `null` | Panel tilt (for single installation) (Unit: `degrees`) _0-90 degrees, leave empty when using strings_ |
-| `orientation` | number (optional) | No | `null` | Panel orientation (for single installation) (Unit: `degrees`) _-180 to 180 degrees, leave empty when using strings_ |
 | `capacity` | number (optional) | No | `null` | Installed capacity (for single installation) (Unit: `kWp`) _Greater than 0, leave empty when using strings_ |
-| `yield_factor` | number (optional) | No | `null` | Yield factor (for single installation) (Unit: `ratio`) _Greater than 0, typically 0.8-0.9, leave empty when using strings_ |
+| `yield_factor` | number (optional) | No | `null` | Conversion factor from panel irradiation to installation energy production (Unit: `kWh/(J/cm²)`) _Greater than 0, leave empty when using strings_ |
 | `strings` | list[[SolarString](#solarstring)] | No | `null` | Multiple panel strings with different configurations |
 | `ml_prediction` | boolean | No | `false` | Use ML model to predict solar production for this installation |
 | `ml_training_start_date` | string (optional) | No | `"2000-01-01"` | If configured the ml-traning of the solar model will be trained with the data since the start date |
 | `entities_sensors` | list[[EntityId](#entityid)] | No | `null` | HA sensor entities for measuring actual solar production |
 | `max_power` | number (optional) | No | `null` | Maximum output power cap in kW (MPPT limit) (Unit: `kW`) |
+| `azimuth` | number (optional) | No | `null` | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) _0 to 360 degrees. Leave empty when using strings._ |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -347,21 +347,17 @@ Used to enable or disable this solar installation in the optimization. Useful fo
 
 Panel tilt angle for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.
 
-**`orientation`**
-
-Panel orientation for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.
-
 **`capacity`**
 
 Total capacity for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.
 
 **`yield_factor`**
 
-Yield factor for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.
+Energy the installation produces in kWh per J/cm² of irradiation on its panels. The factor includes the total installed capacity and system losses. Set a factor on each string when using strings.
 
 **`strings`**
 
-Advanced: Configure multiple strings for panels with different orientations or tilts. Use this OR flat config (tilt/orientation/capacity/yield), not both.
+Use strings for panels with different directions or tilts. For a single installation with no strings, enter the panel settings directly on the installation.
 
 **`ml_prediction`**
 
@@ -378,6 +374,10 @@ Home Assistant sensor entity (or list of entities) measuring actual solar produc
 **`max_power`**
 
 Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.
+
+**`azimuth`**
+
+Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west). With multiple strings, set an azimuth on each string.
 
 </details>
 
@@ -2101,15 +2101,15 @@ Maximum charge or discharge power allowed when SOC is at this threshold.
 
 _Configuration for a single solar panel string._
 
-Configuration for a single string of solar panels with the same tilt and orientation. Use multiple strings for panels facing different directions.
+Configuration for a single string of solar panels with the same tilt and direction. Use multiple strings for panels facing different directions.
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `tilt` | number | Yes | — | Panel tilt angle in degrees (0=horizontal, 90=vertical) (Unit: `degrees`) _Must be between 0 and 90 degrees_ |
-| `orientation` | number | Yes | — | Panel orientation in degrees (0=south, 90=west, -90=east) (Unit: `degrees`) _Must be between -180 and 180 degrees_ |
 | `capacity` | number | Yes | — | Installed capacity in kWp (Unit: `kWp`) _Must be greater than 0_ |
 | `max_power` | number (optional) | No | `null` | Maximum output power cap in kW (MPPT limit) (Unit: `kW`) |
-| `yield_factor` | number | Yes | — | Yield factor for production calculation (Unit: `ratio`) _Must be greater than 0, typically 0.8-0.9_ |
+| `yield_factor` | number | Yes | — | Conversion factor from panel irradiation to string energy production (Unit: `kWh/(J/cm²)`) _Must be greater than 0_ |
+| `azimuth` | number | Yes | — | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) _Must be between 0 and 360 degrees_ |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -2117,10 +2117,6 @@ Configuration for a single string of solar panels with the same tilt and orienta
 **`tilt`**
 
 Angle of the solar panels relative to horizontal. 0° = flat/horizontal, 30-35° = optimal for Netherlands, 90° = vertical mounting.
-
-**`orientation`**
-
-Compass direction panels are facing. 0° = south (optimal), 90° = west, -90° or 270° = east, 180° = north. South-facing panels produce most energy.
 
 **`capacity`**
 
@@ -2132,7 +2128,7 @@ Limit the string output to this value in kW. Use when your MPPT maximum power is
 
 **`yield_factor`**
 
-Efficiency factor for this string. Typically 0.8-0.9. Accounts for inverter losses, cable losses, shading, and dirt on panels.
+Energy this string produces in kWh per J/cm² of irradiation on its panels. The factor includes the string's installed capacity and system losses.
 
 </details>
 

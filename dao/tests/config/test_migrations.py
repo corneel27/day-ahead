@@ -495,7 +495,7 @@ def test_v2_migration_uses_validation_aliases_at_each_level():
     assert migrated["homeassistant"] == {"address": f"http://{active.homeassistant.ip_address}"}
     assert migrated["grid"] == {"entity_grid_setpoint": active.grid.entity_grid_setpoint}
     assert migrated["solar"] == [{
-        "name": "Roof", "tilt": 30, "orientation": 180, "capacity": 4,
+        "name": "Roof", "tilt": 30, "azimuth": 0, "capacity": 4,
         "yield_factor": 0.9, "max_power": active.solar[0].max_power,
     }]
     assert migrated["boiler"] == {"boiler_present": active.boiler.boiler_present}

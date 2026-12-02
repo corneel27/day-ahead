@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 IgnoredSettings = list[tuple[tuple[str, ...], dict[str, Any]]]
 _hour_limits = TypeAdapter(dict[Annotated[int, Field(ge=0, le=23)], Annotated[int, Field(ge=0)]])
+_legacy_orientation = TypeAdapter(Annotated[float, Field(ge=-180, le=360)])
 
 
 def normalize_config_keys(
@@ -143,6 +144,39 @@ def _normalize_battery_reduced_hours(batteries: list[Any]) -> None:
         battery["reduced_hours"] = windows
 
 
+def _convert_orientation(panel: dict[str, Any]) -> None:
+    if "orientation" not in panel:
+        return
+    orientation = panel.pop("orientation")
+    if orientation is None:
+        return
+    try:
+        degrees = _legacy_orientation.validate_python(orientation)
+    except ValidationError as exc:
+        raise ValueError("Solar orientation must be a number from -180 to 360 degrees") from exc
+
+    azimuth = (degrees + 180) % 360
+    current = panel.get("azimuth")
+    if current is None:
+        panel["azimuth"] = azimuth
+    elif current != azimuth and not (current == 360 and azimuth == 0):
+        raise ValueError("Solar azimuth conflicts with legacy orientation")
+
+
+def _normalize_solar_azimuths(installations: Any) -> None:
+    if not isinstance(installations, list):
+        return
+    for installation in installations:
+        if not isinstance(installation, dict):
+            continue
+        _convert_orientation(installation)
+        strings = installation.get("strings")
+        if isinstance(strings, list):
+            for string in strings:
+                if isinstance(string, dict):
+                    _convert_orientation(string)
+
+
 def migrate_v2_to_v3(
     config: dict[str, Any], *, ignored_settings: IgnoredSettings | None = None
 ) -> dict[str, Any]:
@@ -153,6 +187,7 @@ def migrate_v2_to_v3(
     - Force underscore in config keys: replace spaces with underscores in all dictionary keys.
     - Move the database settings into their respective sections.
     - Convert legacy battery hour-to-power mappings to daily time windows.
+    - Convert solar orientation to clockwise azimuth from north.
     - Set config_version to 3.
 
     Args:
@@ -176,9 +211,13 @@ def normalize_v3_config(
     result = normalize_config_keys(
         config, prefer_v2_keys=prefer_v2_keys, ignored_settings=ignored_settings
     )
+    _normalize_solar_azimuths(result.get("solar"))
     batteries = result.get("battery")
     if isinstance(batteries, list):
         _normalize_battery_reduced_hours(batteries)
+        for battery in batteries:
+            if isinstance(battery, dict):
+                _normalize_solar_azimuths(battery.get("solar"))
     weather = result.pop("weather", None)
     if weather is not None:
         if "meteo" in result:
