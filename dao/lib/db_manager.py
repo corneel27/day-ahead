@@ -458,18 +458,24 @@ class DBmanagerObj:
         else:  # interval == "15min"
             fields = [("temp", "temp"), ("gr", "glob_rad")]
             result_df = None
+            # interpolate maakt van iedere uurrij vier kwartieren, in volgorde:
+            # kwartier q van uurrij i krijgt de unix tijd van die uurrij plus
+            # q * 900 s, ook rond een wissel van zomer- en wintertijd
+            hour_times = None
             for field, new_field in fields:
                 fld_df = self.get_prognose_field(field, start, end, interval)
-                # fld_df.index = pd.to_datetime(fld_df["tijd"])
-                # fld_df = interpolate(fld_df, field, 15, (field == "gr"))
                 if fld_df is not None and len(fld_df) > 0:
+                    if hour_times is None:
+                        hour_times = fld_df["time"].astype(float).to_numpy()
                     fld_df = interpolate(fld_df, field, False)
                 if result_df is None:
                     result_df = fld_df
                 else:
                     result_df[new_field] = fld_df[field]
-            if result_df is not None:
-                result_df["time"] = result_df["tijd"].astype(int) // 1e9
+            if result_df is not None and hour_times is not None:
+                result_df["time"] = (
+                    np.repeat(hour_times, 4) + np.tile([0, 900, 1800, 2700], len(hour_times))
+                )[: len(result_df)]
             return result_df
 
     def get_column_data(
