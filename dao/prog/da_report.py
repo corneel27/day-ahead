@@ -3223,7 +3223,7 @@ class Report(DaBase):
 
         return result
 
-    def get_heatpump_run_hours(self, entity):        
+    def get_heatpump_run_hours(self, entity, hp_max_th_power):        
         if entity is None:
             return -1
             
@@ -3306,7 +3306,7 @@ class Report(DaBase):
                 difference = float(total) - previous_total
                 if difference < 0:                    # Midnight reset of daily heat production sensor
                     difference = float(total)
-                heat_produced = int(difference > 0.2) # Ensure small heat production is not counted
+                heat_produced = int(difference > 0.1*hp_max_th_power/4) # Ensure small heat production is not counted - 10% of maximum power in a quarter
 
             consecutive = consecutive + 1 if heat_produced else 0
 
