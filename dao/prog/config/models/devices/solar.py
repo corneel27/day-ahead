@@ -2,8 +2,9 @@
 Solar configuration models.
 """
 
+import math
 from datetime import date
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 from pydantic import (
     BaseModel,
@@ -17,7 +18,7 @@ from pydantic import (
 from ..base import EntityId
 
 
-class SolarString(BaseModel):
+class _SolarStringBase(BaseModel):
     """Configuration for a single solar panel string."""
 
     tilt: float = Field(
@@ -29,17 +30,6 @@ class SolarString(BaseModel):
             "x-unit": "degrees",
             "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Must be between 0 and 90 degrees",
-        },
-    )
-    orientation: float = Field(
-        ge=-180,
-        le=180,
-        description="Panel orientation in degrees (0=south, 90=west, -90=east)",
-        json_schema_extra={
-            "x-help": "Compass direction panels are facing. 0° = south (optimal), 90° = west, -90° or 270° = east, 180° = north. South-facing panels produce most energy.",
-            "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
-            "x-validation-hint": "Must be between -180 and 180 degrees",
         },
     )
     capacity: float = Field(
@@ -65,12 +55,15 @@ class SolarString(BaseModel):
     yield_factor: float = Field(
         alias="yield",
         gt=0,
-        description="Yield factor for production calculation",
+        description="Conversion factor from panel irradiation to string energy production",
         json_schema_extra={
-            "x-help": "Efficiency factor for this string. Typically 0.8-0.9. Accounts for inverter losses, cable losses, shading, and dirt on panels.",
-            "x-unit": "ratio",
+            "x-help": (
+                "Energy this string produces in kWh per J/cm² of irradiation on its panels. "
+                "The factor includes the string's installed capacity and system losses."
+            ),
+            "x-unit": "kWh/(J/cm²)",
             "x-ui-section": "Panel Orientation",
-            "x-validation-hint": "Must be greater than 0, typically 0.8-0.9",
+            "x-validation-hint": "Must be greater than 0",
         },
     )
 
@@ -79,13 +72,45 @@ class SolarString(BaseModel):
         populate_by_name=True,
         loc_by_alias=False,
         json_schema_extra={
-            "x-help": "Configuration for a single string of solar panels with the same tilt and orientation. Use multiple strings for panels facing different directions.",
+            "x-help": "Configuration for a single string of solar panels with the same tilt and direction. Use multiple strings for panels facing different directions.",
             "x-ui-section": "Panel Orientation",
         },
     )
 
 
-class SolarConfig(BaseModel):
+class LegacySolarString(_SolarStringBase):
+    """Solar panel string through configuration version 2."""
+
+    orientation: float = Field(
+        ge=-180,
+        le=180,
+        description="Panel orientation in degrees (0=south, 90=west, -90=east)",
+    )
+
+
+_AZIMUTH_DESCRIPTION = "Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west)"
+
+
+class SolarString(_SolarStringBase):
+    """Configuration for a single solar panel string."""
+
+    azimuth: float = Field(
+        ge=0,
+        le=360,
+        description=_AZIMUTH_DESCRIPTION,
+        json_schema_extra={
+            "x-unit": "degrees",
+            "x-ui-section": "Panel Orientation",
+            "x-validation-hint": "Must be between 0 and 360 degrees",
+        },
+    )
+
+
+_String = TypeVar("_String", bound=_SolarStringBase)
+
+
+# The schema generation workflow runs on Python 3.11.
+class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
     """Solar panel configuration."""
 
     name: str = Field(
@@ -119,18 +144,6 @@ class SolarConfig(BaseModel):
             "x-validation-hint": "0-90 degrees, leave empty when using strings",
         },
     )
-    orientation: float | None = Field(
-        default=None,
-        ge=-180,
-        le=180,
-        description="Panel orientation (for single installation)",
-        json_schema_extra={
-            "x-help": "Panel orientation for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
-            "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
-            "x-validation-hint": "-180 to 180 degrees, leave empty when using strings",
-        },
-    )
     capacity: float | None = Field(
         default=None,
         gt=0,
@@ -146,21 +159,25 @@ class SolarConfig(BaseModel):
         default=None,
         alias="yield",
         gt=0,
-        description="Yield factor (for single installation)",
+        description="Conversion factor from panel irradiation to installation energy production",
         json_schema_extra={
-            "x-help": "Yield factor for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
-            "x-unit": "ratio",
+            "x-help": (
+                "Energy the installation produces in kWh per J/cm² of irradiation on its panels. "
+                "The factor includes the total installed capacity and system losses. "
+                "Set a factor on each string when using strings."
+            ),
+            "x-unit": "kWh/(J/cm²)",
             "x-ui-section": "Panel Orientation",
-            "x-validation-hint": "Greater than 0, typically 0.8-0.9, leave empty when using strings",
+            "x-validation-hint": "Greater than 0, leave empty when using strings",
         },
     )
 
     # Option 2: Multiple strings
-    strings: list[SolarString] = Field(
+    strings: list[_String] = Field(
         default_factory=list,
         description="Multiple panel strings with different configurations",
         json_schema_extra={
-            "x-help": "Advanced: Configure multiple strings for panels with different orientations or tilts. Use this OR flat config (tilt/orientation/capacity/yield), not both.",
+            "x-help": "Use strings for panels with different directions or tilts. For a single installation with no strings, enter the panel settings directly on the installation.",
             "x-ui-section": "Panel Orientation",
         },
     )
@@ -220,20 +237,20 @@ Configure your solar panel installations for accurate production forecasting.
 ### Simple Configuration
 For panels all facing the same direction, use the flat config:
 - **tilt**: Panel angle (0-90°)
-- **orientation**: Direction panels face (0=south)
+- **Direction**: Compass direction the panels face
 - **capacity**: Total capacity in kWp
-- **yield**: Efficiency factor (0.8-0.9)
+- **yield_factor**: Energy produced per unit of panel irradiation, in kWh/(J/cm²)
 
 ### Advanced Configuration (Multiple Strings)
 For panels facing different directions, use the 'strings' configuration:
-- Each string can have different tilt and orientation
+- Each string can have a different tilt and direction
 - Allows accurate modeling of complex installations
 - Example: Panels on both south and east-facing roofs
 
 ## Tips
 - Use strings configuration for multi-directional installations
-- Include all inverter and cable losses in yield factor
-- Account for shading in yield factor
+- Estimate the yield factor by dividing annual production in kWh by annual irradiation on the panels in J/cm². For example, 5,100 kWh divided by 400,000 J/cm² gives 0.01275 kWh/(J/cm²).
+- To calibrate the factor, multiply it by measured production divided by DAO-predicted production over the same periods without output clipping or curtailment.
 """,
             "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Solar-Configuration",
         },
@@ -249,13 +266,12 @@ For panels facing different directions, use the 'strings' configuration:
             return [v]
         return v
 
-    @model_validator(mode="after")
-    def validate_config_completeness(self) -> "SolarConfig":
+    def _validate_config_completeness(self, direction: float | None, field: str) -> None:
         """Ensure either flat config or strings are provided."""
         has_flat = all(
             [
                 self.tilt is not None,
-                self.orientation is not None,
+                direction is not None,
                 self.capacity is not None,
                 self.yield_factor is not None,
             ]
@@ -265,7 +281,7 @@ For panels facing different directions, use the 'strings' configuration:
         if not has_flat and not has_strings:
             raise ValueError(
                 "Solar configuration must provide either all flat fields "
-                "(tilt, orientation, capacity, yield) or strings list"
+                f"(tilt, {field}, capacity, yield) or strings list"
             )
 
         if has_flat and has_strings:
@@ -273,8 +289,6 @@ For panels facing different directions, use the 'strings' configuration:
                 "Solar configuration cannot have both flat fields and strings. "
                 "Use either flat config OR strings, not both."
             )
-
-        return self
 
     @property
     def is_multi_string(self) -> bool:
@@ -297,6 +311,22 @@ For panels facing different directions, use the 'strings' configuration:
                 return sum(s.tilt * s.capacity for s in self.strings) / total
         return self.tilt if self.tilt is not None else 45.0
 
+
+class LegacySolarConfig(_SolarConfigBase[LegacySolarString]):
+    """Solar panel configuration through version 2."""
+
+    orientation: float | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+        description="Panel orientation in degrees (0=south, 90=west, -90=east)",
+    )
+
+    @model_validator(mode="after")
+    def validate_config_completeness(self) -> "LegacySolarConfig":
+        self._validate_config_completeness(self.orientation, "orientation")
+        return self
+
     @property
     def effective_orientation(self) -> float:
         """Capacity-weighted average orientation across all strings, or flat orientation. Defaults to 0."""
@@ -305,3 +335,36 @@ For panels facing different directions, use the 'strings' configuration:
             if total > 0:
                 return sum(s.orientation * s.capacity for s in self.strings) / total
         return self.orientation if self.orientation is not None else 0.0
+
+
+class SolarConfig(_SolarConfigBase[SolarString]):
+    """Solar panel configuration."""
+
+    azimuth: float | None = Field(
+        default=None,
+        ge=0,
+        le=360,
+        description=_AZIMUTH_DESCRIPTION,
+        json_schema_extra={
+            "x-help": f"{_AZIMUTH_DESCRIPTION}. With multiple strings, set an azimuth on each string.",
+            "x-unit": "degrees",
+            "x-ui-section": "Panel Orientation",
+            "x-validation-hint": "0 to 360 degrees. Leave empty when using strings.",
+        },
+    )
+
+    @model_validator(mode="after")
+    def validate_config_completeness(self) -> "SolarConfig":
+        self._validate_config_completeness(self.azimuth, "azimuth")
+        return self
+
+    @property
+    def effective_azimuth(self) -> float:
+        """Return the capacity-weighted circular mean azimuth, with south as the fallback."""
+        if self.is_multi_string:
+            east = sum(string.capacity * math.sin(math.radians(string.azimuth)) for string in self.strings)
+            north = sum(string.capacity * math.cos(math.radians(string.azimuth)) for string in self.strings)
+            if math.hypot(east, north) > self.total_capacity * 1e-12:
+                azimuth = math.degrees(math.atan2(east, north)) % 360.0
+                return 0.0 if azimuth == 360.0 else azimuth
+        return self.azimuth if self.azimuth is not None else 180.0

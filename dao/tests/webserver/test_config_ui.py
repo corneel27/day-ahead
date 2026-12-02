@@ -195,6 +195,15 @@ class TestConfigForm:
         assert groups[("electric_vehicle",)] == "EV"
         assert groups[("machines",)] == "Machines"
 
+        fields = {field["path"]: field for section in sections for field in section["fields"]}
+        ac_solar = fields[("solar",)]["item_schema"]
+        dc_solar = fields[("battery",)]["item_schema"]["$defs"]["SolarConfig"]
+        for solar in (ac_solar, dc_solar):
+            azimuth = solar["properties"]["azimuth"]["anyOf"][0]
+            assert (azimuth["minimum"], azimuth["maximum"]) == (0, 360)
+            assert "orientation" not in solar["properties"]
+        assert "azimuth" in ac_solar["$defs"]["SolarString"]["required"]
+
         all_paths = [f["path"] for s in sections for f in s["fields"]]
         assert ("homeassistant", "address") in all_paths
         assert ("homeassistant", "db", "engine") in all_paths

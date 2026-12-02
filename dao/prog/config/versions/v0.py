@@ -18,7 +18,7 @@ from ..models.devices.boiler import BoilerConfig
 from ..models.devices.ev import EVConfig
 from ..models.devices.heating import HeatingConfig
 from ..models.devices.machines import MachineConfig
-from ..models.devices.solar import SolarConfig
+from ..models.devices.solar import LegacySolarConfig
 from ..models.graphics import GraphicsConfig
 from ..models.grid import GridConfig
 from ..models.history import HistoryConfig
@@ -299,7 +299,7 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Battery configurations",
         json_schema_extra={"x-ui-section": "Batteries"},
     )
-    solar: list[SolarConfig] = Field(
+    solar: list[LegacySolarConfig] = Field(
         default_factory=list,
         description="Solar panel configurations",
         json_schema_extra={"x-ui-section": "Solar Panels"},
