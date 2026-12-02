@@ -23,6 +23,7 @@ from sqlalchemy import (
     func,
     literal,
     select,
+    text,
     union,
     values,
 )
@@ -3236,35 +3237,115 @@ class Report(DaBase):
 
         return result
 
-    def get_heatpump_run_hours(self, entity):
-        if entity is None or not self.wp_consumption_sensors:
+    def get_heatpump_run_hours(self, entity, hp_max_th_power):        
+        if entity is None:
             return -1
+            
+        sql = text("""
+            WITH RECURSIVE
+            bounds AS (
+                SELECT
+                    :start_ts AS start_ts,
+                    :end_ts AS end_ts
+            ),
+            quarters AS (
+                SELECT start_ts AS quarter_ts
+                FROM bounds
+
+                UNION ALL
+
+                SELECT q.quarter_ts + 900
+                FROM quarters q
+                CROSS JOIN bounds b
+                WHERE q.quarter_ts + 900 < b.end_ts
+            ),
+            endpoints AS (
+                SELECT quarter_ts FROM quarters
+                UNION
+                SELECT :end_ts
+            )
+            SELECT
+                q.quarter_ts,
+                b.end_ts,
+                (
+                    SELECT CAST(s.state AS FLOAT)
+                    FROM states s
+                    JOIN states_meta m ON m.metadata_id = s.metadata_id
+                    WHERE m.entity_id = :sensor
+                      AND s.last_updated_ts < q.quarter_ts
+                      AND s.state NOT IN ('unknown', 'unavailable', '')
+                    ORDER BY s.last_updated_ts DESC
+                    LIMIT 1
+                ) AS total
+            FROM endpoints q
+            CROSS JOIN bounds b
+            ORDER BY q.quarter_ts
+        """)
+
         now = datetime.datetime.now()
-        vanaf = datetime.datetime(
-            now.year, now.month, now.day, now.hour
-        ) - datetime.timedelta(hours=5)
-        sensor_data = None
-        if entity is not None:
-            sensor_data = self.get_sensor_sum(
-                sensor_list=[entity], vanaf=vanaf, tot=now, col_name="hp"
+        now_ts = int(now.timestamp())
+        
+        end_ts = now_ts
+        start_ts = end_ts - 18000
+
+        with self.db_ha.engine.connect() as connection:
+            df_raw = pd.read_sql_query(
+                sql,
+                connection,
+                params={
+                    "sensor": entity,
+                    "start_ts": start_ts,
+                    "end_ts": end_ts,
+                }
             )
-        if sensor_data is None or len(sensor_data) == 0:
-            sensor_data = self.get_sensor_sum(
-                sensor_list=self.wp_consumption_sensors,
-                vanaf=vanaf,
-                tot=now,
-                col_name="hp",
-            )
-        if len(sensor_data) == 0:
+
+        if df_raw.empty or df_raw["total"].isna().all():
             return -2
-        count = 0
-        df = sensor_data.iloc[::-1]
-        for row in df.itertuples():
-            if row.hp > 0.05:    # Standby usage of <50 W is not considered an indication that the pump is running
-                count += 1
+        end_ts = int(df_raw["end_ts"].iloc[0])
+        previous_total = None
+        difference = None
+        consecutive = 0
+
+        logging.debug(f"Heat production last 5 hours:\n{df_raw}")
+        logging.debug(f"Maximum thermal power: {hp_max_th_power}")
+
+        results = []
+
+        for row in df_raw.itertuples(index=False):
+            quarter_ts = int(row.quarter_ts)
+            total = row.total
+
+            if pd.isna(total) or previous_total is None:
+                heat_produced = 0
             else:
-                break
-        return count
+                difference = float(total) - previous_total
+                if difference < 0:                    # Midnight reset of daily heat production sensor
+                    difference = float(total)
+                heat_produced = int(difference > 0.1*hp_max_th_power/4) # Ensure small heat production is not counted - 10% of maximum power in a quarter
+
+            consecutive = consecutive + 1 if heat_produced else 0
+
+            if quarter_ts > end_ts - 18000:
+                results.append({
+                    "tijd": datetime.datetime.fromtimestamp(
+                                quarter_ts
+                            ).strftime("%Y-%m-%d %H:%M:%S"),
+                    "diff": difference,
+                    "heat_produced": heat_produced,
+                    "consecutive_quarters": consecutive
+                })
+
+            previous_total = None if pd.isna(total) else float(total)
+
+        df_result = pd.DataFrame(results)
+        logging.debug(f"Heat production by quarter hour:\n{df_result}")
+        
+        if df_result.empty:
+            return -2
+        else:
+            nr_quarters = int(df_result.iloc[-1]["consecutive_quarters"])
+            logging.debug(f"Heat pump running for: {nr_quarters} quarters")
+            return nr_quarters/4
 
     def get_soc_data(
             self, field: str, start: datetime.datetime, end: datetime.datetime

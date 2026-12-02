@@ -126,6 +126,20 @@ class HeatingEnabled(BaseModel):
             "x-ui-section": "General",
         },
     )
+    hp_maximum_thermal_power: float = Field(
+        default=8.0,
+        ge=1.0,
+        le=30.0,
+        alias="hp maximum thermal power",
+        description="Maximum thermal power of heat pump in kW",
+        json_schema_extra={
+            "x-help": "Maximum thermal power of heat pump as specified by manufacturer. "
+            "Default: 8kW",
+            "x-unit": "kW",
+            "x-ui-section": "Configuration",
+            "x-validation-hint": "Between 1 and 30, typically 4-8",
+        },
+    )
     entity_hp_enabled: EntityId | None = Field(
         default=None,
         alias="entity hp enabled",
