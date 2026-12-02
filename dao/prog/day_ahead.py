@@ -2433,6 +2433,9 @@ class DaCalc(DaBase):
         if self.hp_enabled:
             # "adjustment" : keuze uit "on/off" | "power" | "heating curve", default "power"
             self.hp_adjustment = (self.heating_options.adjustment or "power").lower()
+            # Maximum thermal power
+            hp_max_th_power = self.heating_options.hp_maximum_thermal_power
+            logging.info(f"Maximum thermisch vermogen: {hp_max_th_power:.1f} kW")
             # degree days
             base_temp = self.heating_options.degree_days_base_temperature
             logging.info(f"Stookgrens (graaddagen): {base_temp:.1f} °C")
@@ -2752,7 +2755,7 @@ class DaCalc(DaBase):
             run_hours = (
                 -1
                 if entity_heat_produced is None
-                else report.get_heatpump_run_hours(entity_heat_produced)
+                else report.get_heatpump_run_hours(entity_heat_produced, hp_max_th_power)
             )
             if run_hours < 0:
                 logging.info("Kan starturen wp niet bepalen")

@@ -3223,7 +3223,7 @@ class Report(DaBase):
 
         return result
 
-    def get_heatpump_run_hours(self, entity):
+    def get_heatpump_run_hours(self, entity, hp_max_th_power):        
         if entity is None:
             return -1
             
@@ -3285,11 +3285,15 @@ class Report(DaBase):
                 }
             )
 
-        if df_raw.empty:
+        if df_raw.empty or df_raw["total"].isna().all():
             return -2
         end_ts = int(df_raw["end_ts"].iloc[0])
         previous_total = None
+        difference = None
         consecutive = 0
+
+        logging.debug(f"Heat production last 5 hours:\n{df_raw}")
+        logging.debug(f"Maximum thermal power: {hp_max_th_power}")
 
         results = []
 
@@ -3301,7 +3305,9 @@ class Report(DaBase):
                 heat_produced = 0
             else:
                 difference = float(total) - previous_total
-                heat_produced = int(difference > 0.2 or difference < 0) # Ensure small heat production is not counted
+                if difference < 0:                    # Midnight reset of daily heat production sensor
+                    difference = float(total)
+                heat_produced = int(difference > 0.1*hp_max_th_power/4) # Ensure small heat production is not counted - 10% of maximum power in a quarter
 
             consecutive = consecutive + 1 if heat_produced else 0
 
