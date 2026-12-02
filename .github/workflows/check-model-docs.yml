@@ -15,20 +15,6 @@ on:
       - 'SETTINGS.md'
       - 'config_schema.json'
 
-on:
-  push:
-    paths:
-      - 'dao/prog/config/**/*.py'
-      - 'scripts/generate_docs.py'
-      - 'dao/requirements.txt'
-  pull_request:
-    paths:
-      - 'dao/prog/config/**/*.py'
-      - 'scripts/generate_docs.py'
-      - 'dao/requirements.txt'
-      - 'SETTINGS.md'
-      - 'config_schema.json'
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}-${{ github.event_name }}
   cancel-in-progress: true
