@@ -1715,17 +1715,17 @@
           "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.",
           "x-ui-section": "General"
         },
-        "hp_maximum_thermal_power": {
+        "hp maximum thermal power": {
           "default": 8.0,
           "description": "Maximum thermal power of heat pump in kW",
           "maximum": 30.0,
-          "minimum": 0.0,
+          "minimum": 1.0,
           "title": "Hp Maximum Thermal Power",
           "type": "number",
-          "x-help": "Maximum thermal power of heat pump. Default: 8kW",
+          "x-help": "Maximum thermal power of heat pump as specified by manufacturer. Default: 8kW",
           "x-ui-section": "Configuration",
           "x-unit": "kW",
-          "x-validation-hint": "Between 0 and 30, typically 4-8"
+          "x-validation-hint": "Between 1 and 30, typically 4-8"
         },
         "entity hp enabled": {
           "anyOf": [

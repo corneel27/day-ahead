@@ -709,7 +709,7 @@ Define power levels and corresponding COP values:
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `heater present` | boolean | Discriminator | `true` | Whether heating system is present/enabled |
-| `hp_maximum_thermal_power` | number | No | `8.0` | Maximum thermal power of heat pump in kW (Unit: `kW`) _Between 0 and 30, typically 4-8_ |
+| `hp maximum thermal power` | number | No | `8.0` | Maximum thermal power of heat pump in kW (Unit: `kW`) _Between 1 and 30, typically 4-8_ |
 | `entity hp enabled` | [EntityId](#entityid) (optional) | No | `null` | HA binary sensor for heat pump enabled status |
 | `degree days factor` | [FlexFloat](#flexfloat) | No | `1.0` | Degree days factor for heat demand calculation (Unit: `factor`) _Must be > 0, typically 0.5-10.0_ |
 | `degree_days_base_temperature` | number | No | `16.0` | Base temperature (heating limit) for degree days (Unit: `°C`) _Between 0 and 30, typically 15-18_ |
@@ -733,9 +733,9 @@ Define power levels and corresponding COP values:
 
 Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.
 
-**`hp_maximum_thermal_power`**
+**`hp maximum thermal power`**
 
-Maximum thermal power of heat pump. Default: 8kW
+Maximum thermal power of heat pump as specified by manufacturer. Default: 8kW
 
 **`entity hp enabled`**
 
