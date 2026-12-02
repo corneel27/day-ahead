@@ -18,7 +18,11 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from .migrations.migrator import migrate_config
-from .migrations.v2_to_v3 import IgnoredSettings, normalize_v3_config
+from .migrations.v2_to_v3 import (
+    IgnoredSettings,
+    UnresolvedKeyCollision,
+    normalize_v3_config,
+)
 from .versions.v0 import ConfigurationV0
 
 # Uncomment when creating v1:
@@ -156,6 +160,21 @@ def write_secrets_file(path: Path, content: str) -> None:
             temporary_path.unlink(missing_ok=True)
 
 
+def _restore_colliding_keys(value):
+    """Restore original keys inside an unsupported section before commenting it out."""
+    if isinstance(value, dict):
+        restored = {}
+        for key, item in value.items():
+            if isinstance(item, UnresolvedKeyCollision):
+                restored.update(item.entries)
+            else:
+                restored[key] = _restore_colliding_keys(item)
+        return restored
+    if isinstance(value, list):
+        return [_restore_colliding_keys(item) for item in value]
+    return value
+
+
 def _split_unsupported(value, schema, definitions, path=()):
     """Separate unknown model properties while retaining open-ended mappings."""
     if "$ref" in schema:
@@ -178,8 +197,12 @@ def _split_unsupported(value, schema, definitions, path=()):
             properties = {key: child_schema for key in value}
         result = {}
         for key, item in value.items():
-            if key not in properties:
-                comments.append((path, {key: item}))
+            if isinstance(item, UnresolvedKeyCollision):
+                if key in properties:
+                    raise ValueError(f"Configuration keys collide after normalization: {key}")
+                comments.append((path, item.entries))
+            elif key not in properties:
+                comments.append((path, {key: _restore_colliding_keys(item)}))
             else:
                 result[key], nested = _split_unsupported(item, properties[key], definitions, path + (str(key),))
                 comments.extend(nested)
@@ -306,7 +329,7 @@ class ConfigurationLoader:
                 migrated_data = migrate_config(
                     config_data, target_version=CURRENT_VERSION, ignored_settings=ignored_settings
                 )
-                migrated_data = normalize_v3_config(migrated_data)
+                migrated_data = normalize_v3_config(migrated_data, ignored_settings=ignored_settings)
 
                 # Validate and render before changing either file.
                 migrated_data, rendered = _migration_yaml(migrated_data, ignored_settings)

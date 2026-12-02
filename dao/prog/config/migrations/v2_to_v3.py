@@ -4,6 +4,7 @@ Migration from configuration v2 to v3.
 
 import logging
 import types
+from dataclasses import dataclass
 from typing import Annotated, Any, Union, get_args, get_origin
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -19,6 +20,13 @@ _hour_limits = TypeAdapter(dict[Annotated[int, Field(ge=0, le=23)], Annotated[in
 _legacy_orientation = TypeAdapter(Annotated[float, Field(ge=-180, le=360)])
 
 
+@dataclass(frozen=True)
+class UnresolvedKeyCollision:
+    """Original entries awaiting classification by the v3 schema."""
+
+    entries: dict[str, Any]
+
+
 def normalize_config_keys(
     obj: Any,
     annotation: Any = ConfigurationV2,
@@ -31,7 +39,7 @@ def normalize_config_keys(
 
     Resolve aliases before validation so an old alias cannot shadow a later edit.
     During v2 migration, keep the spelling that v2 used for a known setting.
-    Reject collisions that have no established precedence.
+    During YAML migration, defer unknown collisions to the v3 schema.
     """
     if isinstance(obj, list):
         if get_origin(annotation) is Annotated:
@@ -51,9 +59,10 @@ def normalize_config_keys(
     fields = {}
     models = []
     discriminator = None
+    open_mapping = False
 
     def collect_fields(branch):
-        nonlocal discriminator
+        nonlocal discriminator, open_mapping
         if get_origin(branch) is Annotated:
             inner, *metadata = get_args(branch)
             for item in metadata:
@@ -63,6 +72,8 @@ def normalize_config_keys(
         elif get_origin(branch) in (Union, types.UnionType):
             for member in get_args(branch):
                 collect_fields(member)
+        elif get_origin(branch) is dict:
+            open_mapping = True
         elif isinstance(branch, type) and issubclass(branch, BaseModel):
             fields.update(branch.model_fields)
             models.append(branch)
@@ -99,7 +110,7 @@ def normalize_config_keys(
             elif name in obj:
                 preferred_keys[canonical_name] = name
 
-    new_dict = {}
+    source_keys = {}
     for key, value in obj.items():
         new_key = key.replace(" ", "_") if isinstance(key, str) else key
         new_key = aliases.get(new_key, new_key)
@@ -107,11 +118,19 @@ def normalize_config_keys(
             if ignored_settings is not None:
                 ignored_settings.append((path, {key: value}))
             continue
-        if new_key in new_dict:
-            raise ValueError(f"Configuration keys collide after normalization: {new_key}")
+        source_keys.setdefault(new_key, []).append(key)
+
+    new_dict = {}
+    for new_key, keys in source_keys.items():
         field = fields_by_key.get(new_key)
+        if len(keys) > 1:
+            if ignored_settings is None or field is not None or open_mapping:
+                raise ValueError(f"Configuration keys collide after normalization: {new_key}")
+            new_dict[new_key] = UnresolvedKeyCollision({key: obj[key] for key in keys})
+            continue
+        key = keys[0]
         new_dict[new_key] = normalize_config_keys(
-            value, field.annotation if field else None, prefer_v2_keys=prefer_v2_keys,
+            obj[key], field.annotation if field else None, prefer_v2_keys=prefer_v2_keys,
             ignored_settings=ignored_settings, path=path + (str(key),),
         )
     return new_dict

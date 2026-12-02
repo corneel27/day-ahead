@@ -71,6 +71,49 @@ def test_migration_preserves_ignored_v2_settings_as_comments(tmp_path, prices):
     assert ConfigurationLoader(target).load_and_validate() == config
 
 
+def test_migration_preserves_both_unsupported_keys_in_a_collision(tmp_path, prices):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({
+        "config_version": 2,
+        "prices": prices,
+        r"\database da": {"database": "first.db"},
+        r"\database_da": {"database": "second.db"},
+        "database da": {"database": "active.db"},
+        "grid": {"old switch": "first", "old_switch": "second"},
+        "extra": {"old setting": 1, "old_setting": 2},
+    }), encoding="utf-8")
+
+    loader = ConfigurationLoader(source)
+    config = loader.load_and_validate()
+    assert config.dao.db.database == "active.db"
+    target = tmp_path / "options.yaml"
+    rendered = target.read_text(encoding="utf-8")
+    saved = yaml.safe_load(rendered)
+    assert r"\database_da" not in saved
+    assert "old_switch" not in saved["grid"]
+    assert "extra" not in saved
+    assert "# \\database da:\n#   database: first.db" in rendered
+    assert "# \\database_da:\n#   database: second.db" in rendered
+    assert "# Unsupported setting at grid:\n# old switch: first\n# old_switch: second" in rendered
+    assert "# extra:\n#   old setting: 1\n#   old_setting: 2" in rendered
+    loader.save({"config_version": 3})
+    assert target.read_text(encoding="utf-8") == rendered
+    assert ConfigurationLoader(target).load_and_validate() == config
+
+
+def test_migration_rejects_collision_for_a_supported_v3_key(tmp_path, prices):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({
+        "config_version": 2,
+        "prices": prices,
+        "dao": {"log level": "debug", "log_level": "error"},
+    }), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="collide.*log_level"):
+        ConfigurationLoader(source).load_and_validate()
+    assert not (tmp_path / "options.yaml").exists()
+
+
 def test_processes_migrate_configuration_once(tmp_path, prices):
     source = tmp_path / "options.json"
     source.write_text(json.dumps({"config_version": 2, "prices": prices}))
