@@ -1,6 +1,21 @@
 name: Check Model Documentation
 
 on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'dao/prog/config/**/*.py'
+      - 'scripts/generate_docs.py'
+      - 'dao/requirements.txt'
+  pull_request:
+    paths:
+      - 'dao/prog/config/**/*.py'
+      - 'scripts/generate_docs.py'
+      - 'dao/requirements.txt'
+      - 'SETTINGS.md'
+      - 'config_schema.json'
+
+on:
   push:
     paths:
       - 'dao/prog/config/**/*.py'
