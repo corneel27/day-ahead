@@ -1113,14 +1113,7 @@ class Report(DaBase):
         # fill 0 for missing records
         if (agg == "uur") and (sensor_type == "quantity"):
             columns = list(df_raw.columns.values)
-            df_insert = pd.DataFrame(columns=columns)
-            """
-            # vanaf hier voor de test:
-            df_raw.reset_index(drop=True, inplace=True)
-            df_raw.drop([0, 1, 4, 5, 6, 13], inplace=True)
-            df_raw.index = df_raw["tijd"]
-            # tot hier voor de test
-            """
+            missing_rows = []
             row = None
 
             border = self.get_time_border_ha_record(sensor, latest=False)
@@ -1137,7 +1130,7 @@ class Report(DaBase):
                         0,
                         row.dim,
                     ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
+                    missing_rows.append(new_row_values)
                     new_tijd += datetime.timedelta(hours=1)
                 prev_time = row.tijd
             now = datetime.datetime.now()
@@ -1153,10 +1146,11 @@ class Report(DaBase):
                         0,
                         row.dim,
                     ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
+                    missing_rows.append(new_row_values)
                     new_tijd += datetime.timedelta(hours=1)
 
-            if len(df_insert) > 0:
+            if missing_rows:
+                df_insert = pd.DataFrame(missing_rows, columns=columns)
                 df_insert.index = df_insert["tijd"]
                 df_raw = pd.concat([df_raw, df_insert])
                 df_raw.sort_index(inplace=True)
