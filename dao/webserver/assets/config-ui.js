@@ -1353,6 +1353,15 @@ form.addEventListener('click', event => {
     rows.append(row)
 })
 
+function configControl(path) {
+    return form.querySelector(`[data-config-path=${CSS.escape(JSON.stringify(path))}]:enabled`)
+}
+
+function configControlValue(control) {
+    if (control.type === 'checkbox') return String(control.checked)
+    return control.value || control.dataset.choiceDefault || ''
+}
+
 function updateConditionalFields() {
     document.querySelectorAll('[data-ui-rule]').forEach(wrapper => {
         const rawRule = wrapper.dataset.uiRule
@@ -1364,18 +1373,10 @@ function updateConditionalFields() {
             return
         }
         if (!rule || !rule.scope) return
-        const scope = JSON.stringify(rule.scope)
-        const control = [...document.querySelectorAll('[data-config-path]')]
-            .find(item => {
-                try {
-                    return !item.disabled && JSON.stringify(JSON.parse(item.dataset.configPath)) === scope
-                } catch {
-                    return false
-                }
-            })
+        const control = configControl(rule.scope)
         if (!control) return
 
-        const value = control.type === 'checkbox' ? String(control.checked) : control.value
+        const value = configControlValue(control)
         const schema = rule.schema || {}
         let matches = true
         if (Object.hasOwn(schema, 'const')) matches = value === asText(schema.const)
@@ -1385,6 +1386,18 @@ function updateConditionalFields() {
         wrapper.querySelectorAll('input, select, textarea').forEach(input => {
             input.disabled = !visible
         })
+    })
+
+    form.querySelectorAll('[data-placeholder-rule]').forEach(input => {
+        const rule = JSON.parse(input.dataset.placeholderRule)
+        const engine = configControl(rule.engine_path)
+        if (!engine) return
+        const other = rule.requires_empty && configControl(rule.requires_empty)
+        const selectedEngine = configControlValue(engine)
+        const defaultValue = !other?.value && Object.hasOwn(rule.by_engine, selectedEngine)
+            ? rule.by_engine[selectedEngine]
+            : null
+        input.placeholder = defaultValue === null ? '[Not set]' : `${defaultValue} [DEFAULT]`
     })
 }
 

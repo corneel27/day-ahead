@@ -88,10 +88,8 @@ Graphs can show:
 
 ## When to Use
 
-- Enable during testing to visualize optimization
 - Useful for understanding system behavior
 - Can be displayed in Home Assistant dashboard
-- Disable in production if graphs not needed (saves resources)
 
 ## Tips
 

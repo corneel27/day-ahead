@@ -392,7 +392,6 @@ dao:
   graphics:
     backend: ''
     style: dark_background
-    show: 'true'
     battery_balance: 'True'
     prices_consumption: 'True'
     prices_production: 'False'

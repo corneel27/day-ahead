@@ -14,6 +14,7 @@ from jinja2.utils import htmlsafe_json_dumps
 from pydantic import BaseModel
 
 from dao.prog.config.models.base import EntityId, FlexEnum, FlexValue
+from dao.prog.config.models.database import DatabaseConfig, HADatabaseConfig
 
 _UI_GROUP_ALIASES = {
     "Energy": "Grid",
@@ -144,29 +145,49 @@ def _json_value(value: Any) -> Any:
     return value
 
 
-def _field_value(name: str, field: Any, values: dict[str, Any]) -> tuple[str, Any]:
-    """Read a config key (accepting alias or name in values), but always return normalized key name with underscore."""
+def _field_value(name: str, field: Any, values: dict[str, Any]) -> tuple[Any, bool]:
+    """Read a value by name or alias and record whether it was supplied."""
     alias = field.alias or field.serialization_alias or field.validation_alias
-    key = name
-    if name in values:
-        val = values[name]
-        return key, val.model_dump(mode="json") if isinstance(val, BaseModel) else val
-    if isinstance(alias, str) and alias.replace(" ", "_") in values:
-        val = values[alias.replace(" ", "_")]
-        return key, val.model_dump(mode="json") if isinstance(val, BaseModel) else val
-    if isinstance(alias, str) and alias in values:
-        val = values[alias]
-        return key, val.model_dump(mode="json") if isinstance(val, BaseModel) else val
+    keys = (name, alias.replace(" ", "_"), alias) if isinstance(alias, str) else (name,)
+    for key in keys:
+        if key in values:
+            value = values[key]
+            return (value.model_dump(mode="json") if isinstance(value, BaseModel) else value), True
 
     default = field.get_default(call_default_factory=True)
     if isinstance(default, BaseModel):
-        return key, default.model_dump(mode="json")
+        return default.model_dump(mode="json"), False
     annotation, _ = _unwrap_optional(field.annotation)
     if _is_model(annotation) and not issubclass(annotation, FlexValue):
-        return key, {}
+        return {}, False
     if field.is_required():
-        return key, None
-    return key, _json_value(default)
+        return None, False
+    return _json_value(default), False
+
+
+def _database_placeholder(
+    model: type[DatabaseConfig] | type[HADatabaseConfig],
+    name: str,
+    values: dict[str, Any],
+    path: tuple[str, ...],
+) -> tuple[str, dict[str, Any] | None]:
+    by_engine = model.defaults_by_field.get(name)
+    if not by_engine:
+        return "[Not set]", None
+
+    engine, _ = _field_value("engine", model.model_fields["engine"], values)
+    needs_empty = model.default_requires_empty.get(name)
+    default = by_engine.get(engine) if isinstance(engine, str) else None
+    if needs_empty and values.get(needs_empty) not in (None, ""):
+        default = None
+    return (
+        f"{default} [DEFAULT]" if default is not None else "[Not set]",
+        {
+            "by_engine": by_engine,
+            "engine_path": path + ("engine",),
+            "requires_empty": path + (needs_empty,) if needs_empty else None,
+        },
+    )
 
 
 def _kind(annotation: Any) -> tuple[str, list[Any]]:
@@ -245,18 +266,23 @@ def _collect_fields(
     python_path: tuple[str, ...] = (),
     inherited_group: str = "General",
     root_group: str | None = None,
+    from_default: bool = False,
 ) -> list[dict[str, Any]]:
     """Flatten nested model fields while keeping JSON containers intact."""
     fields: list[dict[str, Any]] = []
     model_meta = _model_ui_metadata(model)
     model_group = _ui_group(model_meta.get("x-ui-group", inherited_group))
+    database_model = model if issubclass(model, (DatabaseConfig, HADatabaseConfig)) else None
+    if database_model and from_default:
+        # A parent model's default factory can already have filled these fields.
+        values = {}
 
     for name in _ordered_fields(model.__name__, model.model_fields):
         field = model.model_fields[name]
         if name == "config_version":
             continue  # Version is managed by the migration layer.
 
-        key, value = _field_value(name, field, values)
+        value, supplied = _field_value(name, field, values)
         annotation, optional = _unwrap_optional(field.annotation)
         extra = field.json_schema_extra if isinstance(field.json_schema_extra, dict) else {}
         if get_origin(field.annotation) is Annotated:
@@ -293,7 +319,7 @@ def _collect_fields(
                 active_branch = branches[0]
                 # Keep the enabled boiler fields editable while it is off, so
                 # it can be configured and enabled in the same submission.
-                if isinstance(value, dict) and path + (key,) != ("boiler",):
+                if isinstance(value, dict) and path + (name,) != ("boiler",):
                     for b in branches:
                         disc_key = next((k for k, f in b.model_fields.items() if getattr(f.annotation, "__args__", ()) == (True,) or f.annotation is Literal[True]), None)
                         if disc_key and (value.get(disc_key) is True or value.get(disc_key.replace("_", " ")) is True):
@@ -303,16 +329,17 @@ def _collect_fields(
 
         if _is_model(target_model) and not issubclass(target_model, FlexValue):
             model_values = value if isinstance(value, dict) else {}
-            if path + (key,) == ("boiler",) and value is None:
+            if path + (name,) == ("boiler",) and value is None:
                 model_values = {"boiler_present": False}
             fields.extend(
                 _collect_fields(
                     target_model,
                     model_values,
-                    path=path + (key,),
+                    path=path + (name,),
                     python_path=python_path + (name,),
                     inherited_group=nested_group,
                     root_group=root_group or (_V3_ROOT_GROUPS.get(name) if not path else None),
+                    from_default=from_default or not supplied,
                 )
             )
             continue
@@ -331,7 +358,7 @@ def _collect_fields(
         else:
             co2_multiple = False
             co2_existing = []
-        if path + (key,) == ("baseload", "fixed"):
+        if path + (name,) == ("baseload", "fixed"):
             kind = "hourly_baseload"
         if extra.get("x-ui-widget") == "schedule-table":
             kind = "schedule_list"
@@ -342,6 +369,13 @@ def _collect_fields(
                 choices = extra.get("x-enum-values") or getattr(default, "enum_values", None) or []
         if value is not None and isinstance(value, (BaseModel, date, datetime)):
             value = _json_value(value)
+
+        omit_if_empty = False
+        placeholder = extra.get("x-placeholder")
+        placeholder_rule = None
+        if database_model and optional and not field.is_required() and kind in ("text", "number"):
+            omit_if_empty = True
+            placeholder, placeholder_rule = _database_placeholder(database_model, name, values, python_path)
 
         constraints = {}
         for metadata in field.metadata:
@@ -364,8 +398,8 @@ def _collect_fields(
                 "name": name,
                 "label": label,
                 "subsection": subsection,
-                "path": path + (key,),
-                "path_key": json.dumps(path + (key,), ensure_ascii=False),
+                "path": path + (name,),
+                "path_key": json.dumps(path + (name,), ensure_ascii=False),
                 "python_path": json.dumps(python_path + (name,), ensure_ascii=False, separators=(",", ":")),
                 "kind": kind,
                 "flex_type": getattr(getattr(annotation, "_resolve_type", None), "__name__", ""),
@@ -385,7 +419,10 @@ def _collect_fields(
                 "description": field.description,
                 "unit": extra.get("x-unit"),
                 "hint": extra.get("x-validation-hint"),
-                "placeholder": extra.get("x-placeholder"),
+                "placeholder": placeholder,
+                "placeholder_rule": placeholder_rule,
+                "omit_if_empty": omit_if_empty,
+                "choice_default": field.default if database_model and name == "engine" else None,
                 "constraints": constraints,
                 "widget_filter": extra.get("x-ui-widget-filter", ""),
                 "entity_picker": bool(
@@ -589,7 +626,8 @@ def apply_form_values(
             if not isinstance(target.get(part), dict):
                 target[part] = {}
             target = target[part]
-        if field["kind"] == "choice" and not field["required"] and not field["optional"] and form[path_key] == "":
+        use_default_option = field["kind"] == "choice" and not field["required"] and not field["optional"]
+        if form[path_key] == "" and (field["omit_if_empty"] or use_default_option):
             target.pop(path[-1], None)
             continue
         try:

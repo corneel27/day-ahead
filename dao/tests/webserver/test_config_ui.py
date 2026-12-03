@@ -11,7 +11,11 @@ from unittest.mock import Mock, patch
 import pytest
 from pydantic import BaseModel, Field
 
-from dao.prog.config.loader import ConfigurationLoader, read_configuration
+from dao.prog.config.loader import (
+    ConfigurationLoader,
+    read_configuration,
+    write_configuration,
+)
 
 with patch("dao.prog.config.loader.load_v3_configuration", return_value=None), \
         patch("logging.handlers.TimedRotatingFileHandler", return_value=logging.NullHandler()):
@@ -143,6 +147,22 @@ class TestConfigForm:
             assert fields[path]["group"] == group
         assert fields[("dao", "db", "engine")]["subsection"] == "Database"
         assert fields[("dao", "db", "engine")]["label"] == "Engine"
+
+    def test_database_placeholders_when_sections_are_missing(self):
+        sections = build_form_sections(ConfigurationV3, {})
+        fields = {f["path"]: f for section in sections for f in section["fields"]}
+        for root, filename, directory in (
+            ("dao", "day_ahead.db", "../data"),
+            ("homeassistant", "home-assistant_v2.db", "/homeassistant"),
+        ):
+            for name, placeholder in (
+                ("database", f"{filename} [DEFAULT]"),
+                ("db_path", f"{directory} [DEFAULT]"),
+                ("password", "[Not set]"),
+            ):
+                field = fields[(root, "db", name)]
+                assert field["value"] is None
+                assert field["placeholder"] == placeholder
 
     def test_report_entity_fields_roundtrip(self, sample_config):
         sections = build_form_sections(ConfigurationV3, sample_config)
@@ -349,6 +369,25 @@ class TestConfigUIRoutes:
         assert saved["homeassistant"]["db"]["database"] == "test_ha.db"
         assert "database_ha" not in saved
         assert "database ha" not in saved
+
+    def test_database_blanks_omit_yaml_keys(self, client, monkeypatch, tmp_path, sample_config):
+        options_file = tmp_path / "options.yaml"
+        sample_config["dao"]["db"] = {"engine": "sqlite", "database": "custom.db", "db_path": None}
+        with options_file.open("w", encoding="utf-8") as file:
+            write_configuration(sample_config, file, options_file)
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        response = client.post("/v2/config-ui", data={
+            json.dumps(["dao", "db", "database"]): "",
+            json.dumps(["dao", "db", "db_path"]): "",
+        })
+        assert "Config updated successfully" in response.get_data(as_text=True)
+        with options_file.open(encoding="utf-8") as file:
+            saved = read_configuration(file, options_file)
+        assert saved["dao"]["db"] == {"engine": "sqlite"}
+        database = ConfigurationV3.model_validate(saved).dao.db
+        assert database.database == "day_ahead.db"
+        assert database.db_path == "../data"
 
     def test_config_ui_post_validation_error_does_not_save(self, client, monkeypatch, tmp_path, sample_config):
         options_file = tmp_path / "options.json"
