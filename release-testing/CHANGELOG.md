@@ -8,7 +8,7 @@
   - Give less "NO_SOLUTION_FOUND".
 - Implemented new extra source for meteo_forecast: openmeteo (Meteoserver is default)
 - Implemented new extra source for meteo_history: openmeteo (Knmi is default)
-- The calculation of "minimize consumption" is changed. When you choose for "minimize consumption" a extra "weight" (W) is introduced (flex setting, default 10 eur0/kWh).  
+- The calculation of "minimize consumption" is changed. When you choose for "minimize consumption" a extra "weight" (W) is introduced (flex setting, default 10 euro/kWh).  
 For the optimization calculation every kWh that will be consumed is accounted extra with that weight. The big advantage of this method is that this calculation only needs to be 
 executed once. Until now two or sometimes three optimizations needs te be executed.
 - complete rewrite of boiler planning, now more than one planning is possible with exended horizon
