@@ -1015,7 +1015,7 @@ Database for storing Day Ahead optimizer calculations, schedules, and results.
 ### SQLite (Recommended for most users)
 - **Pros**: No server setup, simple, included with Home Assistant
 - **Cons**: Single-user, not suitable for multiple HA instances
-- **Config**: Specify db_path and/or database filename
+- **Config**: Leave both the path and filename empty to use `../data/day_ahead.db`
 
 ### MySQL/MariaDB
 - **Pros**: Multi-user, robust, good performance
@@ -1055,11 +1055,11 @@ password: '!secret db_password'
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `engine` | string | No | `"sqlite"` | Database engine type. Options: `sqlite`, `mysql`, `postgresql` |
-| `db_path` | string (optional) | No | `null` | Database path for SQLite (e.g., '../data') _Required for SQLite (or use database field)_ |
+| `db_path` | string (optional) | No | `null` | Database path for SQLite (e.g., '../data') |
 | `database` | string (optional) | No | `null` | Database filename for SQLite or database name for MySQL _Filename for SQLite, database name for MySQL/PostgreSQL_ |
-| `server` | string (optional) | No | `null` | MySQL server hostname (required for mysql) |
-| `port` | integer (optional) | No | `null` | MySQL/PostgreSQL server port (required for mysql/postgresql) _1-65535, required for mysql/postgresql_ |
-| `username` | string (optional) | No | `null` | MySQL username (required for mysql) |
+| `server` | string (optional) | No | `null` | Database server hostname |
+| `port` | integer (optional) | No | `null` | MySQL/PostgreSQL server port _1-65535_ |
+| `username` | string (optional) | No | `null` | MySQL/PostgreSQL username |
 | `password` | [SecretStr](#secretstr) (optional) | No | `null` | MySQL password (can use !secret) _Use !secret for passwords_ |
 | `time_zone` | string (optional) | No | `null` | Database timezone |
 
@@ -1072,23 +1072,23 @@ Database engine for Day Ahead optimizer data. SQLite is simplest (no server need
 
 **`db_path`**
 
-Directory path for SQLite database file. Relative to add-on root. Example: '../data' stores in persistent data folder. Only for SQLite.
+Directory for the SQLite database file, relative to the add-on root. DAO uses '../data' when both the directory and database name are left empty.
 
 **`database`**
 
-For SQLite: filename (e.g., 'day_ahead.db'). For MySQL/PostgreSQL: database name. At least one of db_path or database required for SQLite.
+SQLite filename or server database name. Defaults to 'day_ahead.db' for SQLite and 'day_ahead' for MySQL/PostgreSQL.
 
 **`server`**
 
-Hostname or IP of MySQL/PostgreSQL server. Required for server-based engines. Examples: 'localhost', '192.168.1.100'.
+Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname.
 
 **`port`**
 
-Database server port. Required for MySQL/PostgreSQL. Standard ports: 3306 (MySQL), 5432 (PostgreSQL).
+Database server port. Defaults to 3306 for MySQL and 5432 for PostgreSQL.
 
 **`username`**
 
-Database username for authentication. Required for MySQL/PostgreSQL.
+Username for database authentication. MySQL defaults to 'day_ahead'. PostgreSQL requires a username.
 
 **`password`**
 
@@ -1251,7 +1251,7 @@ Home Assistant database connection for reading historical sensor data (prices, s
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `engine` | string | No | `"sqlite"` | Database engine type. Options: `mysql`, `sqlite`, `postgresql` |
-| `server` | string (optional) | No | `null` | Database server hostname (required for mysql/postgresql) |
+| `server` | string (optional) | No | `null` | Database server hostname |
 | `port` | integer (optional) | No | `null` | Database port (Unit: `port`) |
 | `db_path` | string (optional) | No | `null` | Database path for SQLite |
 | `database` | string (optional) | No | `null` | Database name |
@@ -1267,7 +1267,7 @@ Database engine where Home Assistant stores history data. Most HA installations 
 
 **`server`**
 
-Hostname or IP address of database server. Required for MySQL/PostgreSQL, not used for SQLite. Examples: 'localhost', '192.168.1.100', 'mysql.local'.
+Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname. SQLite uses a local file.
 
 **`port`**
 
@@ -1275,11 +1275,11 @@ Database server port. If not specified, defaults to 3306 for MySQL or 5432 for P
 
 **`database`**
 
-Name of the Home Assistant database. Default 'homeassistant' matches standard HA installation.
+SQLite filename or server database name. Defaults to 'home-assistant_v2.db' for SQLite and 'homeassistant' for MySQL/PostgreSQL.
 
 **`username`**
 
-Username for database authentication. Default 'homeassistant' matches standard HA installation.
+Username for database authentication. MySQL defaults to 'homeassistant'. PostgreSQL requires a username.
 
 **`password`**
 
@@ -1460,10 +1460,8 @@ Graphs can show:
 
 ## When to Use
 
-- Enable during testing to visualize optimization
 - Useful for understanding system behavior
 - Can be displayed in Home Assistant dashboard
-- Disable in production if graphs not needed (saves resources)
 
 ## Tips
 

@@ -650,9 +650,6 @@ Het is allemaal optioneel.
 | **meteoserver-attempts**  |                               | getal            | 2                                  | aantal ophaal pogingen                             |
 | **prices**                | source day ahead              | string           | nordpool                           | keuze uit: nordpool / entsoe / easyenergy / tibber |
 |                           | entsoe-api-key                | string           |                                    | alleen bij entsoe als source                       |
-|                           | regular high                  | getal            |                                    |                                                    |
-|                           | regular low                   | getal            |                                    |                                                    |
-|                           | switch to low                 | integer          | 23                                 |                                                    |
 |                           | energy taxes consumption      | list             |                                    | {datum : getal}                                    |
 |                           | energy taxes production       | list             |                                    | {datum : getal}                                    |
 |                           | cost supplier consumption     | list             |                                    | {datum : getal}                                    |
@@ -672,7 +669,6 @@ Het is allemaal optioneel.
 |                           | prices consumption            | boolean          | "True"                             |                                                    |
 |                           | prices production             | boolean          | "True"                             |                                                    |
 |                           | average consumption           | boolean          | "True"                             |                                                    |
-|                           | show                          | boolean          | "False"                            |                                                    |
 | **strategy**              |                               | string           | "minimize cost"                    | "minimize cost" of "minimize consumption"          |
 | **max gap**               |                               | getal            | 0.005                              | tussen 0.00001 en 1.00000                          |
 | **consumption weight**    |                               | getal            | 10                                 | euro/kWh, tussen 0 en 100                          |
@@ -949,10 +945,6 @@ De meteodata worden opgehaald bij meteoserver. Ook hiervoor heb je een key nodig
     <br>   
 
 
- * regular high: het hoge tarief van een "reguliere" oude leverancier,
-   excl. btw, kaal, euro per kWh
- * regular low: idem het "lage" tarief, excl. btw, kaal , euro per kWh
- * switch to low: tijdstop waarop je omschakelt naar "laag tarief", default 23
  * energy taxes consumption: energiebelasting op verbruik excl. btw, euro per kWh:<br> 
       *  2022-01-01 : 0.06729,  
       *  2023-01-01 : 0.12599,
@@ -1097,8 +1089,6 @@ Je hebt de keuze uit de volgende opties:
   
    Meer informatie:``https://matplotlib.org/stable/gallery/style_sheets/index.html```
 
-* show: "true" of "false", default "false" <br>
- Als je deze op "true" zet wordt na het uitvoeren van de berekening direct de grafiek getoond.
 * battery balance: "True" of "False", default "True" <br>
 Deze optie bepaalt of je een grafiek van de energiebalans van je batterij(en) te zien krijgt.<br>
 

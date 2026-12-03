@@ -10,6 +10,10 @@
         {% if c.lt is defined %}data-exclusive-max="{{ c.lt }}"{% endif %}
         step="{{ c.multiple_of if c.multiple_of is defined else 'any' }}"
     {% endmacro %}
+    {% macro placeholder_attributes(field) %}
+        {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% elif field.kind == 'text' and field.optional %}placeholder="[Not set]"{% endif %}
+        {% if field.placeholder_rule %}data-placeholder-rule="{{ (field.placeholder_rule|tojson)|forceescape }}"{% endif %}
+    {% endmacro %}
     {% macro render_field_input(field) %}
         {% set is_json_or_yaml = field.kind == "json" or "json" in field.name|lower or "yaml" in field.name|lower or "json" in field.label|lower or "yaml" in field.label|lower or "json" in field.path_key|lower or "yaml" in field.path_key|lower %}
         {% if field.kind == 'entity_list' %}
@@ -68,6 +72,7 @@
             </div>
         {% elif field.kind == "choice" %}
             <select class="form-control" id="{{ field.id }}" name="{{ field.path_key }}"
+                    {% if field.choice_default is not none %}data-choice-default="{{ field.choice_default }}"{% endif %}
                     data-config-path="{{ field.python_path }}">
                 {% if not field.required or field.optional %}
                     <option value="" {% if field.value is none %}selected{% endif %}>[Not set]</option>
@@ -189,6 +194,7 @@
         {% elif field.kind == "number" %}
             <input class="form-control" type="number" {{ numeric_constraints(field) }} id="{{ field.id }}"
                    name="{{ field.path_key }}"
+                   {{ placeholder_attributes(field) }}
                    value="{{ field.value if field.value is not none else '' }}"
                    data-config-path="{{ field.python_path }}">
         {% elif field.kind == "date" %}
@@ -204,7 +210,7 @@
         {% else %}
             <input class="form-control" type="text" id="{{ field.id }}"
                    name="{{ field.path_key }}"
-                   {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% elif field.optional %}placeholder="[Not set]"{% endif %}
+                   {{ placeholder_attributes(field) }}
                    value="{{ field.value if field.value is not none else '' }}"
                    data-config-path="{{ field.python_path }}">
         {% endif %}
