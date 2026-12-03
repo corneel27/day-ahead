@@ -12,6 +12,7 @@
 For the optimization calculation every kWh that will be consumed is accounted extra with that weight. The big advantage of this method is that this calculation only needs to be 
 executed once. Until now two or sometimes three optimizations needs te be executed.
 - complete rewrite of boiler planning, now more than one planning is possible with exended horizon
+- added temperature correction of the boiler-cop (similar to cop-correction of heatpump)
 
 ### Fixes
 - when the very first interval of a calculation is not one quarter or one hour the baseload in that period was wrong calculated
