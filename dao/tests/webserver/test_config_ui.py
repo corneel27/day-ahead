@@ -5,6 +5,8 @@ Tests for Config UI, schema-based forms, and routes.
 import importlib
 import json
 import logging
+import os
+import stat
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -388,6 +390,52 @@ class TestConfigUIRoutes:
         database = ConfigurationV3.model_validate(saved).dao.db
         assert database.database == "day_ahead.db"
         assert database.db_path == "../data"
+
+    @pytest.mark.parametrize("effective_uid", [1000, 0])
+    def test_config_ui_preserves_options_metadata(self, client, monkeypatch, tmp_path, sample_config, effective_uid):
+        options = tmp_path / "options.yaml"
+        comments = "\n# Ignored v2 setting at root:\n# old_setting: true\n"
+        with options.open("w", encoding="utf-8") as file:
+            write_configuration(sample_config, file, options)
+            file.write(comments)
+        options.chmod(0o664)
+        source_stat = options.stat()
+        ownership_changes = []
+
+        def record_ownership(fd, uid, gid):
+            ownership_changes.append((os.fstat(fd).st_ino, uid, gid))
+
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+        monkeypatch.setattr(os, "geteuid", lambda: effective_uid)
+        monkeypatch.setattr(os, "fchown", record_ownership)
+
+        response = client.post("/v2/config-ui", data={json.dumps(["dao", "log_level"]): "debug"})
+
+        assert b"Config updated successfully" in response.data
+        with options.open(encoding="utf-8") as file:
+            assert read_configuration(file, options)["dao"]["log_level"] == "debug"
+        assert options.read_text(encoding="utf-8").endswith(comments + "\n")
+        saved_stat = options.stat()
+        assert stat.S_IMODE(saved_stat.st_mode) == 0o664
+        if effective_uid == 0:
+            assert ownership_changes == [(saved_stat.st_ino, source_stat.st_uid, source_stat.st_gid)]
+        else:
+            assert ownership_changes == []
+
+    def test_failed_config_ui_metadata_change_keeps_original_file(self, client, monkeypatch, tmp_path, sample_config):
+        options = tmp_path / "options.yaml"
+        original = json.dumps(sample_config)
+        options.write_text(original, encoding="utf-8")
+        options.chmod(0o640)
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+
+        with patch("dao.prog.config.loader.os.fchmod", side_effect=PermissionError("mode change failed")):
+            response = client.post("/v2/config-ui", data={json.dumps(["dao", "log_level"]): "debug"})
+
+        assert b"mode change failed" in response.data
+        assert options.read_text(encoding="utf-8") == original
+        assert stat.S_IMODE(options.stat().st_mode) == 0o640
+        assert set(tmp_path.iterdir()) == {options}
 
     def test_config_ui_post_validation_error_does_not_save(self, client, monkeypatch, tmp_path, sample_config):
         options_file = tmp_path / "options.json"

@@ -1,6 +1,9 @@
 import json
 import multiprocessing
+import os
+import stat
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 import yaml
@@ -33,6 +36,59 @@ def test_stale_loader_uses_migrated_configuration_and_secrets(tmp_path, prices):
     assert second.secrets_path == tmp_path / "secrets.yaml"
     assert second.secrets == {"token": "private"}
     assert json.loads(source.read_text()) == {"config_version": 2, "prices": prices}
+
+
+@pytest.mark.parametrize(("mode", "effective_uid"), [(0o640, 1000), (0o600, 1000), (0o640, 0)])
+def test_migration_preserves_options_metadata_and_keeps_secrets_private(tmp_path, prices, monkeypatch, mode, effective_uid):
+    source = tmp_path / "options.json"
+    source.write_text(json.dumps({"config_version": 2, "prices": prices}))
+    source.chmod(mode)
+    source_stat = source.stat()
+    secrets = tmp_path / "secrets.json"
+    secrets.write_text('{"token": "private"}')
+    secrets.chmod(0o644)
+    ownership_changes = []
+
+    def record_ownership(fd, uid, gid):
+        ownership_changes.append((os.fstat(fd).st_ino, uid, gid))
+
+    monkeypatch.setattr(os, "geteuid", lambda: effective_uid)
+    monkeypatch.setattr(os, "fchown", record_ownership)
+
+    loader = ConfigurationLoader(source)
+    assert loader.load_and_validate().config_version == 3
+
+    target_stat = (tmp_path / "options.yaml").stat()
+    assert stat.S_IMODE(target_stat.st_mode) == mode
+    assert stat.S_IMODE((tmp_path / "secrets.yaml").stat().st_mode) == 0o600
+    assert loader.secrets == {"token": "private"}
+    if effective_uid == 0:
+        assert ownership_changes == [(target_stat.st_ino, source_stat.st_uid, source_stat.st_gid)]
+    else:
+        assert ownership_changes == []
+
+
+def test_failed_migration_metadata_change_keeps_legacy_files(tmp_path, prices, monkeypatch):
+    source = tmp_path / "options.json"
+    original = json.dumps({"config_version": 2, "prices": prices})
+    source.write_text(original)
+    secrets = tmp_path / "secrets.json"
+    secrets.write_text('{"token": "private"}')
+    loader = ConfigurationLoader(source)
+
+    with monkeypatch.context() as root:
+        root.setattr(os, "geteuid", lambda: 0)
+        root.setattr(os, "fchown", Mock(side_effect=PermissionError("ownership change failed")))
+        with pytest.raises(PermissionError, match="ownership change failed"):
+            loader.load_and_validate()
+
+    assert source.read_text() == original
+    assert secrets.read_text() == '{"token": "private"}'
+    assert {path.name for path in tmp_path.iterdir()} == {
+        ".options.lock", "options.json", "options_v2.json", "secrets.json",
+    }
+    assert loader.load_and_validate().config_version == 3
+    assert loader.secrets == {"token": "private"}
 
 
 def test_migration_preserves_ignored_v2_settings_as_comments(tmp_path, prices):

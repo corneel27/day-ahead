@@ -34,6 +34,7 @@ from dao.prog.config.loader import (
     configuration_lock,
     configuration_path,
     migration_comments,
+    preserve_configuration_metadata,
     read_configuration,
     read_v3_configuration,
     secrets_file_path,
@@ -853,6 +854,7 @@ def config_ui():
     try:
         with path.open(encoding="utf-8") as file:
             values = normalize_v3_config(read_v3_configuration(file, path))
+            source_stat = os.fstat(file.fileno())
 
         if request.method == "POST":
             sections = build_form_sections(ConfigurationV3, values)
@@ -867,10 +869,10 @@ def config_ui():
                 comments = migration_comments(path)
                 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
                     temporary_path = Path(file.name)
-                    os.chmod(temporary_path, path.stat().st_mode & 0o777)
                     write_configuration(updated, file, path)
                     file.write(comments)
                     file.write("\n")
+                    preserve_configuration_metadata(file, source_stat)
                 os.replace(temporary_path, path)
             finally:
                 if temporary_path is not None:
