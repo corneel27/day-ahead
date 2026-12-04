@@ -150,6 +150,26 @@ def test_yaml_writer_indents_nested_sequences(tmp_path: Path):
         assert read_configuration(file, path) == data
 
 
+def test_yaml_leading_zero_times_keep_their_hhmm_digits(tmp_path):
+    example = Path(__file__).resolve().parents[2] / "data/options_example.yaml"
+    text = example.read_text(encoding="utf-8").replace(
+        "      - from: 100\n        till: 300\n        power: 2000\n",
+        "      - from: 0200\n        till: 0600\n        power: 0200\n",
+    ).replace("time: '0544'", "time: 0430")
+    path = tmp_path / "options.yaml"
+    path.write_text(text, encoding="utf-8")
+
+    loader = ConfigurationLoader(path)
+    config = loader.load_and_validate()
+    window, existing_window = config.battery[0].reduced_hours
+    assert (window.from_time, window.till, window.power) == (200, 600, 128)
+    assert (existing_window.from_time, existing_window.till) == (1800, 2000)
+    assert config.scheduler.schedule[0].time == "0430"
+
+    loader.save({})
+    assert loader.load_and_validate() == config
+
+
 @pytest.mark.parametrize("version", [2, 3])
 def test_legacy_battery_hours_load_as_v3_windows(tmp_path, version):
     example = Path(__file__).resolve().parents[2] / "data/options_example.yaml"

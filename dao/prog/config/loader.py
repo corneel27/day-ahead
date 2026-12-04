@@ -57,7 +57,18 @@ CURRENT_VERSION = max(VERSION_MODELS.keys())
 
 
 class ConfigurationYAMLLoader(yaml.SafeLoader):
-    """Read safe YAML types and keep implicit dates as strings."""
+    """Keep implicit dates and leading-zero HHMM times as strings."""
+
+    def resolve(self, kind, value, implicit):
+        # PyYAML normally applies implicit numeric tags before path resolvers.
+        if (
+            kind is yaml.ScalarNode
+            and implicit[0]
+            and self.resolver_exact_paths[-1].get(kind) == self.DEFAULT_SCALAR_TAG
+            and re.fullmatch(r"0[0-7]{3}", value)
+        ):
+            return self.DEFAULT_SCALAR_TAG
+        return super().resolve(kind, value, implicit)
 
 
 class ConfigurationYAMLDumper(yaml.SafeDumper):
@@ -71,6 +82,17 @@ ConfigurationYAMLLoader.yaml_implicit_resolvers = {
     key: [(tag, regexp) for tag, regexp in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
+
+ConfigurationYAMLLoader.add_path_resolver(
+    ConfigurationYAMLLoader.DEFAULT_SCALAR_TAG, ["scheduler", "schedule", (list, None), "time"], str,
+)
+for windows_key in ("reduced_hours", "reduced hours"):
+    for time_key in ("from", "from_time", "till"):
+        ConfigurationYAMLLoader.add_path_resolver(
+            ConfigurationYAMLLoader.DEFAULT_SCALAR_TAG,
+            ["battery", (list, None), windows_key, (list, None), time_key],
+            str,
+        )
 
 
 def _standard_file_path(path: Path, stem: str) -> Path:
