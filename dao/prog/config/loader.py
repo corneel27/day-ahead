@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import tempfile
 from contextlib import contextmanager
 from io import StringIO
@@ -157,6 +158,15 @@ def write_configuration(data: dict[str, Any], file, path: Path) -> None:
         yaml.dump(data, file, Dumper=ConfigurationYAMLDumper, allow_unicode=True, sort_keys=False)
     else:
         json.dump(data, file, indent=2, ensure_ascii=False, allow_nan=False)
+
+
+def preserve_configuration_metadata(file, source_stat: os.stat_result) -> None:
+    """Apply the source options file's metadata before replacing it."""
+    file.flush()
+    fd = file.fileno()
+    if os.geteuid() == 0:
+        os.fchown(fd, source_stat.st_uid, source_stat.st_gid)
+    os.fchmod(fd, stat.S_IMODE(source_stat.st_mode))
 
 
 @contextmanager
@@ -335,6 +345,7 @@ class ConfigurationLoader:
             if config_version is None or config_version < CURRENT_VERSION or (
                 config_version == CURRENT_VERSION and self.config_path.suffix.lower() == ".json"
             ):
+                source_stat = os.fstat(f.fileno())
                 from_ver = (
                     "unversioned" if config_version is None else f"v{config_version}"
                 )
@@ -363,25 +374,27 @@ class ConfigurationLoader:
                 target = self.config_path.with_suffix(".yaml") if self.config_path.suffix.lower() == ".json" else self.config_path
                 if target != self.config_path and target.exists():
                     raise FileExistsError(f"Migration target already exists: {target}")
-                if self.secrets_path.suffix.lower() == ".json" and self.secrets_path.exists():
-                    secrets_target = self.secrets_path.with_suffix(".yaml")
-                    if secrets_target.exists():
-                        raise FileExistsError(f"Migration target already exists: {secrets_target}")
-                    with self.secrets_path.open(encoding="utf-8") as secrets_file:
-                        secrets_data = read_configuration(secrets_file, self.secrets_path)
-                    with StringIO() as out:
-                        write_configuration(secrets_data, out, secrets_target)
-                        write_secrets_file(secrets_target, out.getvalue())
-                    self.secrets_path = secrets_target
-                temporary = None
+                temporary_path = None
                 try:
                     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as out:
-                        temporary = out.name
+                        temporary_path = Path(out.name)
                         out.write(rendered)
-                    os.replace(temporary, target)
+                        preserve_configuration_metadata(out, source_stat)
+
+                    if self.secrets_path.suffix.lower() == ".json" and self.secrets_path.exists():
+                        secrets_target = self.secrets_path.with_suffix(".yaml")
+                        if secrets_target.exists():
+                            raise FileExistsError(f"Migration target already exists: {secrets_target}")
+                        with self.secrets_path.open(encoding="utf-8") as secrets_file:
+                            secrets_data = read_configuration(secrets_file, self.secrets_path)
+                        with StringIO() as out:
+                            write_configuration(secrets_data, out, secrets_target)
+                            write_secrets_file(secrets_target, out.getvalue())
+                        self.secrets_path = secrets_target
+                    os.replace(temporary_path, target)
                 finally:
-                    if temporary and os.path.exists(temporary):
-                        os.unlink(temporary)
+                    if temporary_path is not None:
+                        temporary_path.unlink(missing_ok=True)
                 self.config_path = target
                 logger.info(f"Saved migrated configuration to {self.config_path}")
             else:
