@@ -348,7 +348,7 @@ scheduler:
       action: get_meteo_data
     - time: '2344'
       action: get_meteo_data
-    - time: 0950
+    - time: '0950'
       action: get_tibber_data
     - time: '1050'
       action: get_tibber_data
@@ -370,17 +370,17 @@ scheduler:
       action: get_day_ahead_prices
     - time: '1655'
       action: get_day_ahead_prices
-    - time: xx00
+    - time: 'xx00'
       action: calc_optimum
-    - time: xx15
+    - time: 'xx15'
       action: calc_optimum
-    - time: xx30
+    - time: 'xx30'
       action: calc_optimum
-    - time: xx45
+    - time: 'xx45'
       action: calc_optimum
     - time: '2359'
       action: clean_data
-    - time: 0935
+    - time: '0935'
       action: calc_baseloads
     - time: '2350'
       action: train_ml_predictions

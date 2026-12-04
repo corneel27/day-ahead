@@ -1,4 +1,5 @@
 {
+  "config_version": 2,
   "homeassistant": { },
   "database ha": {
     "engine": "sqlite",
@@ -182,16 +183,19 @@
   },
   "scheduler": {
     "active": "false",
-    "0430": "get_meteo_data",
-    "1030": "get_meteo_data",
-    "1630": "get_meteo_data",
-    "2230": "get_meteo_data",
-    "1255": "get_day_ahead_prices",
-    "1355": "get_day_ahead_prices",
-    "1455": "get_day_ahead_prices",
-    "1554": "get_day_ahead_prices",
-    "1655": "get_day_ahead_prices",
-    "xx00": "calc_optimum",
-    "2359": "clean_data"
+
+    "schedule": [
+      {"time": "0430", "action": "get_meteo_data"},
+      {"time": "1030", "action": "get_meteo_data"},
+      {"time": "1630", "action": "get_meteo_data"},
+      {"time": "2230", "action": "get_meteo_data"},
+      {"time": "1255", "action": "get_day_ahead_prices"},
+      {"time": "1355", "action": "get_day_ahead_prices"},
+      {"time": "1455", "action": "get_day_ahead_prices"},
+      {"time": "1554", "action": "get_day_ahead_prices"},
+      {"time": "1655", "action": "get_day_ahead_prices"},
+      {"time": "xx00", "action": "calc_optimum"},
+      {"time": "2359", "action": "clean_data"}
+    ]
   }
 }
