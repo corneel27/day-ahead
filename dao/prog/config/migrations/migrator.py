@@ -71,7 +71,7 @@ def migrate_config(
             # Just update version number if no migration defined
             config_data["config_version"] = next_version
         else:
-            logger.info(f"Migrating from v{current_version} to v{next_version}")
+            logger.info(f"Migrating configuration from v{current_version} to v{next_version}")
             migration_func = MIGRATIONS[migration_key]
             if migration_key == (2, 3) and ignored_settings is not None:
                 config_data = migration_func(config_data, ignored_settings=ignored_settings)
