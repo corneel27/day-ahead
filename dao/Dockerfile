@@ -49,9 +49,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     postgresql-client sqlite3 wget nano git ca-certificates \
     python3 python3-venv
 
-# The compiler toolchain for use_self_compiled_miplib is installed on demand
-# by prog/build_miplib.sh, so it is not part of the image
-
 # Copy software for add-on
 RUN mkdir /root/dao
 COPY --from=builder /root/dao/webserver/app/static/build /root/dao/webserver/app/static/build
