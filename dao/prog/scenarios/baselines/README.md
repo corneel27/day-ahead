@@ -12,9 +12,8 @@ checked, and [`docs/writing-scenarios.md`](../../../../docs/writing-scenarios.md
   failure), so first-time setup is not all-red.
 - On a regression the runner prints the old value, the new value and the
   delta; a human decides whether to re-bless.
-- Regenerate whenever the solver / `mip` / `cbcbox` version changes or
-  `options_example.json` changes shape — a baseline is only meaningful
-  against a known solver on a known model.
+- Regenerate when the Python-MIP or HiGHS version changes or when
+  `options_example.json` changes shape.
 
 Not every scenario has one: only those whose `expect` sets
 `objective_within_baseline`.

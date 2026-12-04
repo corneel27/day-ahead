@@ -146,10 +146,6 @@ fi
 export VITE_DEV=1
 export FLASK_PORT="$FLASK_PORT"
 
-# In case of manual mip install, these paths are used by the MIP solver.
-#export PMIP_CBC_LIBRARY="${DAO_DIR}/prog/miplib/lib/libCbc.so"
-#export LD_LIBRARY_PATH="${DAO_DIR}/prog/miplib/lib/${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-
 cd "$WEBSERVER_DIR"
 
 cleanup() {
