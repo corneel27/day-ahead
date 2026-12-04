@@ -41,6 +41,8 @@ fi
 
 export PYTHONPATH="/root:/root/dao:/root/dao/lib:/root/dao/prog"
 cd /root/dao/prog
+# Finish configuration migration before the watchdog starts the services.
+python3 check_config.py ../data/options.yaml || exit $?
 python3 check_db.py || bashio::log.info "check_db.py failed"
 
 if [ -d /config/miplib/lib ]; then
