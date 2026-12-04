@@ -861,7 +861,7 @@ The system models boiler as a thermal battery:
 | `entity_instant_start` | [EntityId](#entityid) (optional) | No | `null` | HA entity for instant start |
 | `cop` | [FlexFloat](#flexfloat) | No | `3.0` | Coefficient of Performance (Unit: `ratio`) _Must be > 0, use 1.0 for resistive, 2.5-4.0 for heat pump_ |
 | `cop_temperature_curve` | list[[CopTemperaturePoint](#coptemperaturepoint)] | No | `[]` | COP factor per outdoor temperature _Sorted by temperature (ascending), factors > 0_ |
-| `cooling rate` | [FlexFloat](#flexfloat) | Yes | — | Cooling rate in degrees per hour (Unit: `°C/h`) _Must be >= 0, typically 0.5-2.0°C/h_ |
+| `cooling_rate` | [FlexFloat](#flexfloat) | Yes | — | Cooling rate in degrees per hour (Unit: `°C/h`) _Must be >= 0, typically 0.5-2.0°C/h_ |
 | `volume` | number | No | `200.0` | Water volume in liters (Unit: `L`) _Must be > 0, typically 100-300L_ |
 | `heating_allowed_below` | [FlexFloat](#flexfloat) | Yes | — | Temperature below which heating is allowed (Unit: `°C`) _Above setpoint minus hysteresis and at or below setpoint_ |
 | `elec_power` | number | No | `1000.0` | Electrical power in watts (Unit: `W`) _Must be > 0, typically 1000-3000W_ |
@@ -905,7 +905,7 @@ Coefficient of Performance if using heat pump water heater. For resistive heatin
 
 Optional: how the COP changes with the outdoor temperature. Each point gives a factor on all stage COPs at an outdoor temperature; between points the factor is interpolated linearly, outside them the nearest point's factor is used. The stage COPs are then the COPs at the temperature where the factor is 1.0 (e.g. 7 °C). For every interval the factor at the forecast temperature (meteo) is used, so the heat pump is planned in the warmer hours when the higher COP outweighs the price. Empty: the stage COPs are used for every temperature.
 
-**`cooling rate`**
+**`cooling_rate`**
 
 Rate at which water temperature drops when not heating, in °C per hour. Depends on insulation quality. Typical: 0.5-2.0°C/h for well-insulated boilers.
 
