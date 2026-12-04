@@ -9,23 +9,15 @@ that `No secrets file found` lines and absolute-path prefixes are removed.
 
 ## 1. Environment
 
-The suite needs the real solver stack: `mip`, `cbcbox`, `pandas`, `pydantic`,
-`freezegun`, and others. No venv is bundled, so build one:
+The scenario suite uses Python-MIP with HiGHS. After installing the system
+packages listed in the [development setup](../DEVELOP.md#install-and-configure-on-linuxwsl),
+install the application dependencies and pytest in a virtual environment:
 
 ```bash
 python3 -m venv .venv-scenarios
 .venv-scenarios/bin/python -m pip install --upgrade pip
-.venv-scenarios/bin/python -m pip install \
-  "mip==1.17.6" "cbcbox==2.929" pandas pydantic pydantic-settings pytz requests \
-  hassapi python-dateutil freezegun sqlalchemy sqlalchemy-utils ephem \
-  beautifulsoup4 matplotlib scikit-learn knmi-py entsoe-py nordpool xgboost
+.venv-scenarios/bin/python -m pip install -r dao/requirements.txt -r requirements-test.txt
 ```
-
-**`cbcbox` must be exactly `2.929`.** Version `2.935` aborts with SIGABRT
-(glibc heap corruption) on this model. The `mip` version and everything else
-are the same, so the `cbcbox` patch version alone causes it.
-`dao/requirements.txt` already pins `2.929`. If you see
-`ERROR while running Cbc. Signal SIGABRT caught`, run `pip show cbcbox` first.
 
 **Or use the add-on container.** The DAO image already has this stack in its
 venv, and its `.bashrc` sets `PYTHONPATH`. Open a shell in the running
@@ -164,8 +156,8 @@ $ python -m dao.prog.da_debug scenario-run price-negative-window heatpump-cold-d
 2/2 passed.
 ```
 
-Solve time and node count are CBC's own search statistics. They vary a little
-between runs and machines. The **objective** must be reproducible, and it is.
+Solve time and node count can vary across solver versions, runs, and machines.
+Tier C compares the objective against its baseline within the configured tolerance.
 
 A failing case check names the exact number it saw. The next output comes
 from raising `min_kwh` of `price-negative-window` to an unreachable `999.0`
@@ -183,11 +175,9 @@ needs a look: ['price-negative-window']
 
 Flags:
 
-- `--threads N`: passes `N` to the solver (`mip.Model.threads`; `-1` uses all
-  cores). The default is `1`. A blessed baseline only means something if a
-  re-run gives the same objective, and multi-threaded CBC does not guarantee
-  that.
-- `--log`: writes the combined Python and CBC log to
+- `--threads N` sets the number of HiGHS solver threads. The default is `1`
+  for reproducible baselines. Use `0` or `-1` for automatic thread selection.
+- `--log` writes the combined Python and solver log to
   `<data-dir>/scenario_reports/<id>.log` and prints the path. Use it to find
   out why a scenario fails (for example, day_ahead.py's own Dutch reasoning
   lines).
@@ -312,7 +302,7 @@ $ pytest dao/tests/prog/test_scenarios.py -q                       # no solver n
 ............ssssssssssssssssssssssssssssssssssssss                    [100%]
 12 passed, 38 skipped in 0.07s
 
-$ DAO_RUN_SCENARIOS=1 pytest dao/tests/prog/test_scenarios.py -q   # full solve, needs mip/cbcbox
+$ DAO_RUN_SCENARIOS=1 pytest dao/tests/prog/test_scenarios.py -q   # full solve, needs Python-MIP and HiGHS
 ..................................................                    [100%]
 50 passed in 124.91s
 ```
@@ -329,9 +319,8 @@ Both jobs run on `[push, pull_request]`:
   `scenario-validate` never uses a DataFrame. The job then runs
   `scenario-validate` and the solver-free pytest units. It takes under a
   minute.
-- **`scenarios`** installs `dao/requirements.txt`, which pins
-  `cbcbox==2.929`. **Do not loosen this pin in CI.** The job then runs
-  `scenario-run --report`, with `timeout-minutes: 15` as a guard against a
+- **`scenarios`** installs the solver dependencies pinned in `dao/requirements.txt`,
+  then runs `scenario-run --report`, with `timeout-minutes: 15` as a guard against a
   stuck solve. This job is the gate. It applies the same `PASS`-or-`SKIP`
   check as pytest's `test_scenario`, and it does more than report. CI
   publishes the Markdown report to the job summary. It uploads the whole
