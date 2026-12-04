@@ -582,6 +582,29 @@ def _install_model_capture(patches: _PatchList, target) -> None:
     patches.set(mip.Model, "optimize", _wrapped_optimize)
 
 
+# Onthoudt per variabele-index het bestand en de regel waar add_var() werd aangeroepen, zodat een kolom die niet in de registry staat toch terug te vinden is in day_ahead.py.
+def _install_add_var_capture(patches: _PatchList, target) -> None:
+    """Wraps ``mip.Model.add_var`` so ``target._creation_site`` maps each
+    new ``Var.idx`` to ``"file.py:line"`` of the caller. Indices restart at
+    0 per model, so with more than one model in a run the later model's
+    entries overwrite the earlier ones — same "last model wins" rule as
+    ``_install_model_capture``."""
+    if mip is None:
+        return
+    original_add_var = mip.Model.add_var
+
+    # Maakt de variabele echt aan en legt daarna de aanroeplocatie vast.
+    def _wrapped_add_var(model_self, *args, **kwargs):
+        v = original_add_var(model_self, *args, **kwargs)
+        frame = sys._getframe(1)
+        target._creation_site[v.idx] = (
+            f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}"
+        )
+        return v
+
+    patches.set(mip.Model, "add_var", _wrapped_add_var)
+
+
 # Zet een opgelost model om naar een result-dict, gedeeld door RecordingIO en ReplayIO zodat beide dezelfde vorm opleveren om te diffen.
 def _build_result_dict(model, cbc_log_chunks: list[str], extra_meta: dict) -> dict | None:
     if model is None:
@@ -674,6 +697,7 @@ class RecordingIO:
         self._solar_calls: dict[str, list[dict]] = {}
         self._captured_at = dt.datetime.now()
         self._model = None  # last mip.Model.optimize() was called on
+        self._creation_site: dict[int, str] = {}  # Var.idx -> "file.py:line"
         self._cbc_log_chunks: list[str] = []
         self.snapshot_path: Path | None = None
         self.result_path: Path | None = None
@@ -888,6 +912,7 @@ class RecordingIO:
             )
 
         _install_model_capture(self._patches, self)
+        _install_add_var_capture(self._patches, self)
 
         # Leest de startwaarden opnieuw op het moment van de solve; dit zijn
         # precies de waarden waarmee het model is opgebouwd.
@@ -1213,6 +1238,7 @@ class ReplayIO:
         self._freeze = None  # freezegun handle, set in _install_patches
         self._restore_tz = None  # set when _install_patches changes the process TZ
         self._model = None  # last mip.Model.optimize() was called on
+        self._creation_site: dict[int, str] = {}  # Var.idx -> "file.py:line"
         self._cbc_log_chunks: list[str] = []
 
         meta = self._snapshot.get("meta", {})
@@ -1395,6 +1421,7 @@ class ReplayIO:
                 "wordt niet vastgelegd"
             )
         _install_model_capture(self._patches, self)
+        _install_add_var_capture(self._patches, self)
 
         original_init = DaBase.__init__
 
@@ -1640,9 +1667,11 @@ class VarRegistry:
     invisible to the usual Var-only walk — so they're pulled out by name
     instead and carried alongside rather than merged into by_idx."""
 
-    def __init__(self, by_idx: dict, samples: dict):
+    def __init__(self, by_idx: dict, samples: dict, scalars: dict | None = None):
         self.by_idx = by_idx
         self.samples = samples
+        # named float locals (see _SCALAR_LOCALS), as the model used them
+        self.scalars = scalars or {}
 
     def items(self):
         return self.by_idx.items()
@@ -1673,6 +1702,15 @@ _SAMPLE_LOCALS = (
     "dc_to_ac_samples",
 )
 
+# calc_optimum() scalar locals that only appear as constants inside
+# constraints, so no Var carries them. Kept by name, as the model used them
+# (after any correction in day_ahead.py), for the scenario checks.
+_SCALAR_LOCALS = (
+    "boiler_stook_grens",
+    "boiler_min_temp",
+    "boiler_max_temp",
+)
+
 
 # Bouwt {var.idx: (containernaam, indextuple)} uit calc_optimum()'s eigen
 # locals() vlak vóór model.optimize(); loopt alleen door lists/tuples, dus
@@ -1699,8 +1737,13 @@ def build_var_registry(local_vars: dict) -> VarRegistry:
     """
     by_idx: dict[int, tuple[str, tuple]] = {}
     samples: dict[str, list] = {}
+    scalars = {
+        name: float(local_vars[name])
+        for name in _SCALAR_LOCALS
+        if isinstance(local_vars.get(name), (int, float))
+    }
     if mip is None:
-        return VarRegistry(by_idx, samples)
+        return VarRegistry(by_idx, samples, scalars)
 
     # Loopt recursief door een (geneste) list/tuple en registreert elke
     # Var-leaf onder zijn containernaam en indexpad.
@@ -1720,7 +1763,7 @@ def build_var_registry(local_vars: dict) -> VarRegistry:
         elif isinstance(value, (list, tuple)):
             _walk(name, value, ())
 
-    return VarRegistry(by_idx, samples)
+    return VarRegistry(by_idx, samples, scalars)
 
 
 # Declaratieve as-indeling, eenheid en korte omschrijving per containernaam.
@@ -1767,8 +1810,15 @@ SHAPES: dict[str, tuple[tuple[str, ...], str, str]] = {
     "cycle_cost": (("b",), "€", "accumulated battery cycling cost"),
     "penalty_cost": (("b",), "€", "accumulated low-SoC penalty"),
     # boiler (single, not indexed by asset)
+    # boiler_on/boiler_st: single-start model; boiler_heat/boiler_start/
+    # boiler_finish/boiler_partial: multi-start model (PR #1082)
     "boiler_on": (("u",), "bool", "boiler heating this interval"),
     "boiler_st": (("u",), "bool", "boiler heating starts this interval"),
+    "boiler_heat": (("u",), "bool", "boiler heating this interval"),
+    "boiler_start": (("u",), "bool", "boiler heating cycle starts this interval"),
+    "boiler_finish": (("u",), "bool", "boiler reaches its setpoint this interval"),
+    "boiler_partial": (("u",), "kWh", "boiler consumption in a cycle's last interval"),
+    "boiler_end_value": ((), "€", "value of the boiler's stored heat at horizon end"),
     "boiler_temp": (("u_boundary",), "°C", "boiler temperature"),
     "c_b": (("u",), "kWh", "boiler consumption"),
     # ev — note stage_* is [e][ecs][u] (stage before interval), while every
@@ -1869,6 +1919,11 @@ FAMILY: dict[str, str] = {
     "penalty_cost": "battery",
     "boiler_on": "boiler",
     "boiler_st": "boiler",
+    "boiler_heat": "boiler",
+    "boiler_start": "boiler",
+    "boiler_finish": "boiler",
+    "boiler_partial": "boiler",
+    "boiler_end_value": "boiler",
     "boiler_temp": "boiler",
     "c_b": "boiler",
     "stage_consumption": "ev",
@@ -3448,7 +3503,9 @@ def _max_known_interval(registry_by_idx: dict) -> int:
 # interval je opvraagt. Hergebruikt dezelfde inverse index als
 # dump_interval's binding-constraints-check, alleen nu over het hele model
 # in plaats van gefilterd op één u.
-def _find_dangling_int_columns(model, registry_by_idx: dict) -> dict:
+def _find_dangling_int_columns(
+    model, registry_by_idx: dict, creation_site: dict[int, str]
+) -> dict:
     inv = _inverse_var_constraint_index(model)
     dangling: dict[str, list[dict]] = {"I": [], "B": []}
     for v in model.vars:
@@ -3462,19 +3519,22 @@ def _find_dangling_int_columns(model, registry_by_idx: dict) -> dict:
                 "idx": v.idx,
                 "label": label_for_var(v, registry_by_idx),
                 "container": entry[0] if entry else None,
+                "site": creation_site.get(v.idx),
             }
         )
     return dangling
 
 
-# Groepeert een lijst dangling-vermeldingen per containernaam, met een
-# kleine steekproef van labels per groep — een platte lijst van
-# duizenden losse namen (zoals stage_on bij een echte config) is niet
-# leesbaar, een telling per container wel.
+# Telt de ongebruikte variabelen per groep (naam + regel van aanmaak), met
+# een paar namen als voorbeeld. Zo blijft de uitvoer leesbaar, en komen
+# variabelen zonder naam niet allemaal op één regel terecht.
 def _group_dangling(entries: list[dict]) -> dict[str, list[str]]:
     groups: dict[str, list[str]] = {}
     for e in entries:
-        groups.setdefault(e["container"] or "(unregistered)", []).append(e["label"])
+        key = e["container"] or "(unregistered)"
+        if e["site"]:
+            key = f"{key} from {e['site']}"
+        groups.setdefault(key, []).append(e["label"])
     return groups
 
 
@@ -3517,7 +3577,7 @@ def cmd_dangling(args: argparse.Namespace, data_dir: Path) -> int:
     if not registry:
         raise UsageError("no variable registry was captured")
 
-    dangling = _find_dangling_int_columns(model, registry.by_idx)
+    dangling = _find_dangling_int_columns(model, registry.by_idx, replay._creation_site)
     integer_count = sum(1 for v in model.vars if v.var_type == "I")
     binary_count = sum(1 for v in model.vars if v.var_type == "B")
 
@@ -3529,8 +3589,8 @@ def cmd_dangling(args: argparse.Namespace, data_dir: Path) -> int:
         "dangling_binary": dangling["B"],
     }
 
-    # Toont de dangling-kolommen gegroepeerd per container, met een
-    # steekproef van labels per groep.
+    # Toont de dangling-kolommen gegroepeerd per container en
+    # aanmaaklocatie.
     def render(d):
         print(
             f"integer variables: {d['integer_count']}  "
@@ -3547,12 +3607,12 @@ def cmd_dangling(args: argparse.Namespace, data_dir: Path) -> int:
             groups = _group_dangling(entries)
             print(
                 f"dangling {kind_label} columns ({len(entries)} total, "
-                f"{len(groups)} container(s)):"
+                f"{len(groups)} group(s)):"
             )
-            for container, labels in sorted(groups.items()):
+            for group, labels in sorted(groups.items()):
                 sample = ", ".join(labels[:3])
                 more = f", +{len(labels) - 3} more" if len(labels) > 3 else ""
-                print(f"  {container}: {len(labels)}  ({sample}{more})")
+                print(f"  {group}: {len(labels)}  ({sample}{more})")
         if not d["dangling_integer"] and not d["dangling_binary"]:
             print("no dangling integer/binary columns found")
         if d["dangling_integer"]:
@@ -4125,7 +4185,10 @@ def cmd_selftest(args: argparse.Namespace, data_dir: Path) -> int:
         c = model.add_var(var_type=CONTINUOUS)
         model += c == used_int + used_bin
         registry = build_var_registry(locals())
-        dangling = _find_dangling_int_columns(model, registry.by_idx)
+        site = "day_ahead.py:123"
+        dangling = _find_dangling_int_columns(
+            model, registry.by_idx, {dangling_int.idx: site}
+        )
         dangling_int_labels = {e["label"] for e in dangling["I"]}
         if "dangling_int" not in dangling_int_labels:
             raise AssertionError("failed to detect a genuinely dangling INTEGER var")
@@ -4133,6 +4196,8 @@ def cmd_selftest(args: argparse.Namespace, data_dir: Path) -> int:
             raise AssertionError("false positive: used_int is referenced in a constraint")
         if any(e["label"] == "used_bin" for e in dangling["B"]):
             raise AssertionError("false positive: used_bin is referenced in a constraint")
+        if list(_group_dangling(dangling["I"])) != [f"dangling_int from {site}"]:
+            raise AssertionError("creation site missing from the dangling group")
 
     for name, fn in [
         ("dataframe_roundtrip", _dataframe_roundtrip),

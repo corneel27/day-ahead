@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ..base import EntityId, FlexFloat
+from ..base import CopTemperaturePoint, EntityId, FlexFloat
 
 
 class BoilerDisabled(BaseModel):
@@ -107,6 +107,21 @@ class BoilerEnabled(BaseModel):
             "x-validation-hint": "Must be > 0, use 1.0 for resistive, 2.5-4.0 for heat pump",
         },
     )
+    cop_temperature_curve: list[CopTemperaturePoint] = Field(
+        default=[],
+        description="COP factor per outdoor temperature",
+        json_schema_extra={
+            "x-help": "Optional: how the COP changes with the outdoor temperature. "
+            "Each point gives a factor on all stage COPs at an outdoor temperature; "
+            "between points the factor is interpolated linearly, outside them the nearest point's factor is used. "
+            "The stage COPs are then the COPs at the temperature where the factor is 1.0 (e.g. 7 °C). "
+            "For every interval the factor at the forecast temperature (meteo) is used, "
+            "so the heat pump is planned in the warmer hours when the higher COP outweighs the price. "
+            "Empty: the stage COPs are used for every temperature.",
+            "x-ui-section": "Power Stages",
+            "x-validation-hint": "Sorted by temperature (ascending), factors > 0",
+        },
+    )
     cooling_rate: FlexFloat = Field(
         alias="cooling rate",
         description="Cooling rate in degrees per hour",
@@ -202,6 +217,17 @@ class BoilerEnabled(BaseModel):
         if self.activate_entity is None and self.switch_entity is None:
             raise ValueError(
                 'Boiler must have "activate entity" or "switch entity" to be configured'
+            )
+        """
+        Validate cop-temperature
+        The COP temperature curve must be sorted by temperature.
+        """
+        temperatures = [point.temperature for point in self.cop_temperature_curve]
+        if len(set(temperatures)) != len(temperatures) or temperatures != sorted(
+                temperatures
+        ):
+            raise ValueError(
+                "cop_temperature_curve must be sorted by temperature (ascending), without duplicates"
             )
         return self
 
