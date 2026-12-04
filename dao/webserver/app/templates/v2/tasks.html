@@ -12,7 +12,7 @@
                         aria-expanded="false">
                     Pick action
                 </button>
-                <div class="menu">
+                <div class="menu" style="width: max-content; white-space: nowrap">
                     {% for key, value in tasks.items() %}
                         <button type="submit" name="task" value="{{key}}"
                                 class="menu-item">

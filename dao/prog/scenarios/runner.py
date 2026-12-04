@@ -171,7 +171,7 @@ def run_scenario(
         return ScenarioResult(scenario.id, scenario.description, STATUS_ERROR,
                               failures=[f"snapshot build failed: {ex}"], threads=threads)
 
-    max_gap_raw = (config.get("max_gap") or {}).get("value", 0.005)
+    max_gap_raw = (config.get("optimize", {}).get("max_gap") or {}).get("value", 0.005)
     try:
         max_gap = float(max_gap_raw)
     except (TypeError, ValueError):
@@ -208,7 +208,7 @@ def run_scenario(
         if keep_png:
             os.chdir(module_dir)
 
-        tmp_opts = Path(tempfile.mkdtemp(prefix="dao-scenario-")) / "options.json"
+        tmp_opts = Path(tempfile.mkdtemp(prefix="dao-scenario-")) / "options.yaml"
         tmp_opts.write_text("{}")
 
         with da_debug.ReplayIO(snapshot, solver_threads=threads, png=keep_png) as replay:

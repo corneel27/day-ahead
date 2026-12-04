@@ -61,9 +61,8 @@ class SchedulerConfig(BaseModel):
         default = 10,
         ge=0,
         le=60,
-        description="Number of seconds the task is started before schedule-time (due to time in task start overhead)",
+        description="Number of seconds the task is started before schedule-time to compensate for task run time",
         json_schema_extra={
-            "x-help": "Number of seconds the task is scheduled before schedule-time (due to time in task start overhead)",
             "x-unit": "s",
             "x-ui-section": "Scheduler",
             "x-validation-hint": "Must be >= 0 and <=60, typically 10 seconds",
@@ -73,6 +72,7 @@ class SchedulerConfig(BaseModel):
         default_factory=list,
         description="Scheduled task entries",
         json_schema_extra={
+            "x-ui-widget": "schedule-table",
             "x-help": "Define when tasks should run. Add entries with time patterns (e.g., '0435', 'xx00') and actions.",
             "x-ui-section": "Scheduler",
             "x-order": 2,
@@ -80,7 +80,7 @@ class SchedulerConfig(BaseModel):
     )
     model_config = ConfigDict(
         json_schema_extra={
-            "x-ui-group": "DAO",
+            "x-ui-group": "Scheduler",
             "x-order": 18,
             "x-icon": "clock-outline",
             "x-help": """# Scheduler Configuration

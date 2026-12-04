@@ -36,10 +36,10 @@ sudo docker exec -it dao bash
 python -m dao.prog.da_debug scenario-run
 ```
 The suite then runs the code in the container, so make sure the container is up to
-date with the changes you want to test. The scenarios read `options_example.json`
+date with the changes you want to test. The scenarios read `options_example.yaml`
 from `/config/dao_data`, which the add-on copies only on first install. If Tier C
 fails unexpectedly, copy in the current version with
-`cp /tmp/daodata/options_example.json /config/dao_data/`.
+`cp /tmp/daodata/options_example.yaml /config/dao_data/`.
 
 Every command below assumes:
 
@@ -115,7 +115,7 @@ usage-error: "unknown scenario id(s): ['nope']"
 ### `scenario-validate`
 
 Checks that the corpus loads (unique ids, every field well-formed) and that
-`base_states.json` parses. It also checks that `options_example.json` (and
+`base_states.json` parses. It also checks that `options_example.yaml` (and
 `options_2ev.json`, if any scenario asks for it) builds through the real
 `ConfigurationLoader`. It does **not** solve. CI runs this fast,
 dependency-light gate on every push.
@@ -138,7 +138,7 @@ It fails in two ways, with different exit codes:
   ```
 
 - **The corpus loads, but something behind it is broken.** Either
-  `base_states.json` is not valid JSON, or `options_example.json` fails schema
+  `base_states.json` is not valid JSON, or `options_example.yaml` fails schema
   validation. The command prints a `PROBLEM` line and `validate: FAIL`, and
   exits **1** (`EXIT_ASSERTION_FAILED`):
 

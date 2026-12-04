@@ -16,7 +16,7 @@ class ReportConfig(BaseModel):
         alias="entities grid consumption",
         description="HA entities for grid consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring grid consumption (import). Used for actual vs optimized comparison and reporting.",
+            "x-help": "Measures grid import for comparison with the optimized schedule.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -27,7 +27,7 @@ class ReportConfig(BaseModel):
         alias="entities grid production",
         description="HA entities for grid production",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring grid production (export/feed-in). Used for production reporting and solar surplus calculation.",
+            "x-help": "Measures grid export for reporting and solar surplus calculations.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -38,7 +38,7 @@ class ReportConfig(BaseModel):
         alias="entities solar production ac",
         description="HA entities for AC solar production",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities for AC-coupled solar production. After inverter, directly to AC side. Separate from DC-coupled solar.",
+            "x-help": "Measures solar production on the AC side of the inverter, separately from DC-coupled solar.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -49,7 +49,7 @@ class ReportConfig(BaseModel):
         alias="entities solar production dc",
         description="HA entities for DC solar production",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities for DC-coupled solar production. Before inverter, directly to battery DC bus. Separate from AC-coupled solar.",
+            "x-help": "Measures solar production on the battery's DC bus, before the inverter.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -60,7 +60,7 @@ class ReportConfig(BaseModel):
         alias="entities ev consumption",
         description="HA entities for EV consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring EV charging consumption. Used for EV-specific energy reporting and cost allocation.",
+            "x-help": "Measures EV charging energy for reporting and cost allocation.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -71,7 +71,7 @@ class ReportConfig(BaseModel):
         alias="entities wp consumption",
         description="HA entities for heat pump (warmtepomp) consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring heat pump consumption. Used for heating-specific energy reporting and COP calculation.",
+            "x-help": "Measures heat pump energy for reporting and COP calculations.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -82,7 +82,7 @@ class ReportConfig(BaseModel):
         alias="entities boiler consumption",
         description="HA entities for boiler consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring hot water boiler consumption. Used for boiler-specific energy reporting.",
+            "x-help": "Measures energy used to heat water.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -93,7 +93,7 @@ class ReportConfig(BaseModel):
         alias="entities battery consumption",
         description="HA entities for battery consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring battery charging (consumption). Used for battery efficiency and cycling cost calculation.",
+            "x-help": "Measures battery charging energy for efficiency and cycling cost calculations.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -104,7 +104,7 @@ class ReportConfig(BaseModel):
         alias="entities battery production",
         description="HA entities for battery production",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring battery discharging (production). Used for battery efficiency and round-trip calculation.",
+            "x-help": "Measures battery discharge energy for efficiency and round-trip calculations.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -115,7 +115,7 @@ class ReportConfig(BaseModel):
         alias="entities machine consumption",
         description="HA entities for machine consumption",
         json_schema_extra={
-            "x-help": "List of Home Assistant sensor entities measuring appliance/machine consumption (washing machine, dishwasher, etc.). Used for machine-specific reporting.",
+            "x-help": "Measures appliance energy, such as washing machine or dishwasher consumption.",
             "x-unit": "kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -126,7 +126,7 @@ class ReportConfig(BaseModel):
         alias="entity co2-intensity",
         description="HA entity for CO2 intensity",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor for grid CO2 intensity (gCO2/kWh). Used to calculate and report carbon footprint of electricity usage.",
+            "x-help": "Used to calculate the carbon footprint of electricity consumption in gCO2/kWh.",
             "x-unit": "gCO2/kWh",
             "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
@@ -142,7 +142,7 @@ class ReportConfig(BaseModel):
         default=None,
         description="Additional sensors configuration",
         json_schema_extra={
-            "x-help": "Optional: Additional custom sensor configurations. Advanced use for extending reporting capabilities beyond standard entities.",
+            "x-help": "Additional custom sensor configurations. Advanced use for extending reporting capabilities beyond standard entities.",
             "x-ui-section": "General",
         },
     )

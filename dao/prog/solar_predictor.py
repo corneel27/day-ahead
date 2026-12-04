@@ -69,7 +69,7 @@ class SolarPredictor(DaBase):
         self.latitude = self.ha_context.latitude
         self.longitude = self.ha_context.longitude
         self.tilt = 45
-        self.azimut = 180
+        self.azimuth = 180
         self.random_state = random_state
         self.model = None
         self.feature_columns = [
@@ -112,7 +112,7 @@ class SolarPredictor(DaBase):
 
         aoi = pvlib.irradiance.aoi(
             self.tilt,
-            self.azimut,
+            self.azimuth,
             solar_zenith=90 - solpos['apparent_elevation'],
             solar_azimuth=solpos['azimuth']
         )
@@ -562,7 +562,7 @@ class SolarPredictor(DaBase):
         logging.info(f"Training samples: {len(X_train)}")
         logging.info(f"Testing samples: {len(X_test)}")
 
-        _xgboost_cfg = self.config.xgboost
+        _xgboost_cfg = self.config.dao.xgboost
         tune_hyperparameters = _xgboost_cfg.tune_hyperparameters
         logging.info(f"Tune hyperparameters: {tune_hyperparameters}")
         # Model training
@@ -1077,7 +1077,7 @@ class SolarPredictor(DaBase):
     ):
         self.solar_name = solar_option.name.replace(" ", "_").replace("-", "_")
         self.tilt = solar_option.effective_tilt
-        self.azimut = solar_option.effective_orientation + 180
+        self.azimuth = solar_option.effective_azimuth
         self.solar_capacity = solar_option.total_capacity
         self.solar_entities = solar_option.entities_sensors
         start_date = solar_option.ml_training_start_date
@@ -1138,7 +1138,7 @@ class SolarPredictor(DaBase):
 
         self.solar_name = solar_option.name.replace(" ", "_").replace("-", "_")
         self.tilt = solar_option.effective_tilt
-        self.azimut = solar_option.effective_orientation + 180
+        self.azimuth = solar_option.effective_azimuth
         self.solar_capacity = solar_option.total_capacity
         file_name = "../data/prediction/models/" + self.solar_name + ".pkl"
         if os.path.isfile(file_name):

@@ -15,7 +15,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     cwd: fileURLToPath(new URL('../..', import.meta.url)),
-    command: '.venv/bin/python tests/frontend_fixture.py',
+    command: `${process.env.DAO_TEST_PYTHON || '.venv/bin/python'} tests/frontend_fixture.py`,
     url: 'http://127.0.0.1:8765/v2/tasks',
     reuseExistingServer: false,
     timeout: 30_000,

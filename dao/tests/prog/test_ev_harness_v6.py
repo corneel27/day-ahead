@@ -199,7 +199,7 @@ SETUP REQUIRED FROM YOU
    for the fallback path, and adjust it to match your actual config class
    if needed (I could not see da_base.py / the config schema from here).
 4. If 5.1 still shows SETUP_MISMATCH after this update: `entity_instant_start`
-   is genuinely unconfigured for the Golf in your options.json. Either add
+   is genuinely unconfigured for the Golf in your options.yaml. Either add
    it there, or retarget that case at the Tesla (change target="tesla").
 
 Run:

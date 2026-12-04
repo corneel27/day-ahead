@@ -27,6 +27,14 @@ This guide explains how to maintain and extend the Pydantic-based configuration 
 
 ## Overview
 
+Configuration can be stored in `options.yaml` (or `options.yml`) as well as
+the legacy `options.json`. When both exist, YAML takes precedence. YAML files
+use the same versioned models and migrations as JSON files. Quote secret
+references, for example `password: "!secret database_password"`, so they are
+read as strings. Use `secrets.yaml` for secret values. The loader also accepts
+`secrets.yml` and falls back to legacy `secrets.json`. Saving YAML
+rewrites the document and does not preserve comments.
+
 The configuration system consists of:
 - **Pydantic Models**: Type-safe configuration models in `dao/prog/config/versions/`
 - **Migrations**: Version migration logic in `dao/prog/config/migrations/`
@@ -710,7 +718,7 @@ Use `SecretStr` (defined in `dao/prog/config/models/base.py`) for **any field th
 
 ### Why Not `str`?
 
-A plain `str` field accepts `"!secret key_name"` as a literal string — it is never looked up in `secrets.json`. `SecretStr` parses the `!secret` prefix and performs the lookup at runtime.
+A plain `str` field accepts `"!secret key_name"` as a literal string — it is never looked up in `secrets.yaml`. `SecretStr` parses the `!secret` prefix and performs the lookup at runtime.
 
 ### Field Declaration
 
@@ -723,7 +731,7 @@ class MyServiceV0(BaseModel):
     api_key: SecretStr = Field(
         description="API key for My Service (use !secret for security)",
         json_schema_extra={
-            "x-help": "Store in secrets.json. Use: !secret my_service_api_key",
+            "x-help": "Store in secrets.yaml. Use: !secret my_service_api_key",
             "x-ui-section": "Integration",
         },
     )
@@ -737,7 +745,7 @@ Do **not** use `SecretStr | str` or `str | SecretStr` union types. `SecretStr` a
 
 | Config value | Stored as `secret_key` | `resolve()` returns |
 |---|---|---|
-| `"!secret my_key"` | `"my_key"` | Value looked up from `secrets.json` |
+| `"!secret my_key"` | `"my_key"` | Value looked up from `secrets.yaml` |
 | `"plain_text_value"` | `"plain_text_value"` | The literal string itself (fallback) |
 
 ### Resolving at the Call Site
@@ -765,7 +773,7 @@ api_key: str | None = (
 
 ### Serialization
 
-`SecretStr` is a plain `str` subclass with no custom serializer. `model_dump()` returns the raw stored string — `"!secret key_name"` for references, or the literal value for plain-text passwords — exactly as it appears in `options.json`. This means round-tripping through `model_dump()` / `model_validate()` preserves the original config representation. The resolved (plain-text) value is never stored inside `SecretStr`, so serialization can never leak it.
+`SecretStr` is a plain `str` subclass with no custom serializer. `model_dump()` returns the raw stored string — `"!secret key_name"` for references, or the literal value for plain-text passwords — exactly as it appears in `options.yaml`. This means round-tripping through `model_dump()` / `model_validate()` preserves the original config representation. The resolved (plain-text) value is never stored inside `SecretStr`, so serialization can never leak it.
 
 ---
 
@@ -1153,9 +1161,9 @@ def test_load_example_config():
     from pathlib import Path
     from dao.prog.config.loader import ConfigurationLoader
     
-    loader = ConfigurationLoader(Path("dao/data/options.json"))
+    loader = ConfigurationLoader(Path("dao/data/options_example.yaml"))
     config = loader.load_and_validate()
-    assert config.config_version == 0
+    assert config.config_version == 3
     assert len(config.battery) > 0
 ```
 

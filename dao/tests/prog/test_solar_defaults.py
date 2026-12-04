@@ -1,11 +1,35 @@
 """KNMI request defaults must not leak mutations between calls."""
 
 import datetime as dt
+import math
 from unittest.mock import Mock
 
 import pandas as pd
+import pytest
 
+from dao.lib.da_meteo import Meteo
 from dao.prog import solar_predictor
+from dao.prog.config.models.devices.solar import SolarConfig, SolarString
+
+
+@pytest.mark.parametrize(("azimuth", "orientation"), [(0, -180), (90, -90), (180, 0), (270, 90), (360, 180)])
+def test_panel_irradiance_preserves_compass_direction(azimuth, orientation):
+    meteo = Meteo.__new__(Meteo)
+    meteo.solar_rad = Mock()
+    panel = SolarString(tilt=30, azimuth=azimuth, capacity=2, yield_factor=0.01)
+
+    meteo.calc_solar_rad(panel, 123, 250)
+
+    meteo.solar_rad.assert_called_once_with(123.0, 250, math.radians(30), math.radians(orientation))
+
+
+def test_effective_azimuth_accounts_for_wraparound_at_north():
+    solar = SolarConfig(name="Roof", strings=[
+        SolarString(tilt=30, azimuth=350, capacity=2, yield_factor=0.01),
+        SolarString(tilt=30, azimuth=10, capacity=2, yield_factor=0.01),
+    ])
+
+    assert solar.effective_azimuth == pytest.approx(0)
 
 
 def test_knmi_default_variables_are_fresh_per_call(monkeypatch):

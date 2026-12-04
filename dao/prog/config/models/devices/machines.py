@@ -78,7 +78,7 @@ class MachineConfig(BaseModel):
         alias="entity selected program",
         description="HA entity for selected program",
         json_schema_extra={
-            "x-help": "Home Assistant entity to select which program to run. Must match program names defined in 'programs' list.",
+            "x-help": "Used to select which program to run. Must match program names defined in 'programs' list.",
             "x-ui-section": "Machine Specifications",
             "x-ui-widget-filter": "input_select,select",
         },
@@ -87,7 +87,7 @@ class MachineConfig(BaseModel):
         alias="entity calculated start",
         description="HA entity for calculated optimal start time",
         json_schema_extra={
-            "x-help": "Home Assistant entity where system writes the calculated optimal start time. User/automation can use this to trigger machine.",
+            "x-help": "Receives the calculated optimal start time. User/automation can use this to trigger machine.",
             "x-ui-section": "Machine Specifications",
             "x-ui-widget-filter": "input_datetime,datetime",
         },
@@ -96,7 +96,7 @@ class MachineConfig(BaseModel):
         alias="entity calculated end",
         description="HA entity for calculated end time",
         json_schema_extra={
-            "x-help": "Home Assistant entity where system writes the calculated program end time. Useful for notifications and planning.",
+            "x-help": "Receives the calculated program end time. Useful for notifications and planning.",
             "x-ui-section": "Machine Specifications",
             "x-ui-widget-filter": "input_datetime,datetime",
         },
@@ -106,7 +106,7 @@ class MachineConfig(BaseModel):
         alias="entity instant start",
         description="HA entity for instant start",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to force immediate start, bypassing optimization. Useful for urgent wash cycles.",
+            "x-help": "Used to force immediate start, bypassing optimization. Useful for urgent wash cycles.",
             "x-ui-section": "Machine Specifications",
             "x-ui-widget-filter": "input_boolean,switch,button",
         },

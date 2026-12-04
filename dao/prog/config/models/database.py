@@ -2,15 +2,50 @@
 Database configuration models.
 """
 
-from typing import Literal
+from __future__ import annotations
+
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .base import SecretStr
 
+_SERVER_DEFAULTS = {
+    "server": {"mysql": "core-mariadb"},
+    "port": {"mysql": 3306, "postgresql": 5432},
+}
+
+
+def _apply_database_defaults(config: HADatabaseConfig | DatabaseConfig) -> None:
+    """Apply the same engine defaults the configuration form displays."""
+    defaults = {}
+    for field, by_engine in config.defaults_by_field.items():
+        other = config.default_requires_empty.get(field)
+        if (
+            config.engine in by_engine
+            and getattr(config, field) is None
+            and (other is None or getattr(config, other) is None)
+        ):
+            defaults[field] = by_engine[config.engine]
+    for field, value in defaults.items():
+        setattr(config, field, value)
+
+    if config.engine in ("mysql", "postgresql"):
+        for field in ("server", "username", "password"):
+            if getattr(config, field) is None:
+                raise ValueError(f"'{field}' is required when engine is '{config.engine}'")
+
 
 class HADatabaseConfig(BaseModel):
     """Home Assistant database connection configuration."""
+
+    defaults_by_field: ClassVar[dict[str, dict[str, str | int]]] = {
+        **_SERVER_DEFAULTS,
+        "username": {"mysql": "homeassistant"},
+        "db_path": {"sqlite": "/homeassistant"},
+        "database": {"sqlite": "home-assistant_v2.db", "mysql": "homeassistant", "postgresql": "homeassistant"},
+    }
+    default_requires_empty: ClassVar[dict[str, str]] = {}
 
     engine: Literal["mysql", "sqlite", "postgresql"] = Field(
         default="sqlite",
@@ -22,11 +57,10 @@ class HADatabaseConfig(BaseModel):
     )
     server: str | None = Field(
         default=None,
-        description="Database server hostname (required for mysql/postgresql)",
+        description="Database server hostname",
         json_schema_extra={
-            "x-help": "Hostname or IP address of database server. Required for MySQL/PostgreSQL, not used for SQLite. Examples: 'localhost', '192.168.1.100', 'mysql.local'.",
+            "x-help": "Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname. SQLite uses a local file.",
             "x-ui-section": "Homeassistant DB",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -45,7 +79,6 @@ class HADatabaseConfig(BaseModel):
             "x-help": "Database server port. If not specified, defaults to 3306 for MySQL or 5432 for PostgreSQL. Not used for SQLite.",
             "x-unit": "port",
             "x-ui-section": "Homeassistant DB",
-            "x-validation-hint": "1-65535, defaults: mysql=3306, postgresql=5432",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -59,7 +92,6 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database path for SQLite",
         json_schema_extra={
-            "x-help": "Directory path for SQLite database file.",
             "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "HIDE",
@@ -74,7 +106,7 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database name",
         json_schema_extra={
-            "x-help": "Name of the Home Assistant database. Default 'homeassistant' matches standard HA installation.",
+            "x-help": "SQLite filename or server database name. Defaults to 'home-assistant_v2.db' for SQLite and 'homeassistant' for MySQL/PostgreSQL.",
             "x-ui-section": "Homeassistant DB",
         },
     )
@@ -82,7 +114,7 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database username",
         json_schema_extra={
-            "x-help": "Username for database authentication. Default 'homeassistant' matches standard HA installation.",
+            "x-help": "Username for database authentication. MySQL defaults to 'homeassistant'. PostgreSQL requires a username.",
             "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "SHOW",
@@ -97,7 +129,7 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database password (can use !secret)",
         json_schema_extra={
-            "x-help": "Database password. Use secrets.json with '!secret password_key' pattern for security. Never store passwords directly in config.",
+            "x-help": "Database password. Use secrets.yaml with '!secret password_key' pattern for security. Never store passwords directly in config.",
             "x-ui-section": "Homeassistant DB",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
@@ -120,44 +152,16 @@ class HADatabaseConfig(BaseModel):
             "title": "Home Assistant Database",
             "if": {
                 "required": ["engine"],
-                "properties": {"engine": {"enum": ["mysql", "postgresql"]}},
+                "properties": {"engine": {"const": "postgresql"}},
             },
-            "then": {"required": ["server", "port", "username"]},
+            "then": {"required": ["server", "username"]},
         },
     )
 
     @model_validator(mode="after")
-    def validate_engine_requirements(self) -> "HADatabaseConfig":
+    def validate_engine_requirements(self) -> HADatabaseConfig:
         """Validate engine-specific requirements and set defaults."""
-        if self.engine in ("mysql", "postgresql"):
-            if self.server is None:
-                if self.engine == "mysql":
-                    self.server = "core-mariadb"
-                else:
-                    raise ValueError(
-                        f"'server' is required when engine is '{self.engine}'"
-                    )
-            if self.username is None:
-                if self.engine == "mysql":
-                    self.username = "homeassistant"
-                else:
-                    raise ValueError(
-                        f"'username' is required when engine is '{self.engine}'"
-                    )
-            if self.password is None:
-                raise ValueError(
-                    f"'password' is required when engine is '{self.engine}'"
-                )
-            if self.port is None:
-                self.port = 3306 if self.engine == "mysql" else 5432
-        elif self.engine == "sqlite" and self.db_path is None:
-            self.db_path = "/homeassistant"
-
-        if self.database is None:
-            self.database = (
-                "home-assistant_v2.db" if self.engine == "sqlite" else "homeassistant"
-            )
-
+        _apply_database_defaults(self)
         return self
 
 
@@ -167,6 +171,14 @@ class DatabaseConfig(BaseModel):
 
     Can be either SQLite, MySQL/MariaDB, or PostgreSQL.
     """
+
+    defaults_by_field: ClassVar[dict[str, dict[str, str | int]]] = {
+        **_SERVER_DEFAULTS,
+        "username": {"mysql": "day_ahead"},
+        "db_path": {"sqlite": "../data"},
+        "database": {"sqlite": "day_ahead.db", "mysql": "day_ahead", "postgresql": "day_ahead"},
+    }
+    default_requires_empty: ClassVar[dict[str, str]] = {"db_path": "database"}
 
     engine: Literal["sqlite", "mysql", "postgresql"] = Field(
         default="sqlite",
@@ -182,9 +194,8 @@ class DatabaseConfig(BaseModel):
         default=None,
         description="Database path for SQLite (e.g., '../data')",
         json_schema_extra={
-            "x-help": "Directory path for SQLite database file. Relative to add-on root. Example: '../data' stores in persistent data folder. Only for SQLite.",
+            "x-help": "Directory for the SQLite database file, relative to the add-on root. DAO uses '../data' when both the directory and database name are left empty.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "Required for SQLite (or use database field)",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -198,7 +209,7 @@ class DatabaseConfig(BaseModel):
         default=None,
         description="Database filename for SQLite or database name for MySQL",
         json_schema_extra={
-            "x-help": "For SQLite: filename (e.g., 'day_ahead.db'). For MySQL/PostgreSQL: database name. At least one of db_path or database required for SQLite.",
+            "x-help": "SQLite filename or server database name. Defaults to 'day_ahead.db' for SQLite and 'day_ahead' for MySQL/PostgreSQL.",
             "x-ui-section": "DAO Database",
             "x-validation-hint": "Filename for SQLite, database name for MySQL/PostgreSQL",
         },
@@ -207,11 +218,10 @@ class DatabaseConfig(BaseModel):
     # MySQL fields
     server: str | None = Field(
         default=None,
-        description="MySQL server hostname (required for mysql)",
+        description="Database server hostname",
         json_schema_extra={
-            "x-help": "Hostname or IP of MySQL/PostgreSQL server. Required for server-based engines. Examples: 'localhost', '192.168.1.100'.",
+            "x-help": "Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -225,11 +235,11 @@ class DatabaseConfig(BaseModel):
         default=None,
         ge=1,
         le=65535,
-        description="MySQL/PostgreSQL server port (required for mysql/postgresql)",
+        description="MySQL/PostgreSQL server port",
         json_schema_extra={
-            "x-help": "Database server port. Required for MySQL/PostgreSQL. Standard ports: 3306 (MySQL), 5432 (PostgreSQL).",
+            "x-help": "Database server port. Defaults to 3306 for MySQL and 5432 for PostgreSQL.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "1-65535, required for mysql/postgresql",
+            "x-validation-hint": "1-65535",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -241,11 +251,10 @@ class DatabaseConfig(BaseModel):
     )
     username: str | None = Field(
         default=None,
-        description="MySQL username (required for mysql)",
+        description="MySQL/PostgreSQL username",
         json_schema_extra={
-            "x-help": "Database username for authentication. Required for MySQL/PostgreSQL.",
+            "x-help": "Username for database authentication. MySQL defaults to 'day_ahead'. PostgreSQL requires a username.",
             "x-ui-section": "DAO Database",
-            "x-validation-hint": "Required for mysql/postgresql engines",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -259,7 +268,7 @@ class DatabaseConfig(BaseModel):
         default=None,
         description="MySQL password (can use !secret)",
         json_schema_extra={
-            "x-help": "Database password. Use secrets.json with '!secret password_key' for security. Never store passwords directly in config.",
+            "x-help": "Database password. Use secrets.yaml with '!secret password_key' for security. Never store passwords directly in config.",
             "x-ui-section": "DAO Database",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
@@ -276,7 +285,7 @@ class DatabaseConfig(BaseModel):
         alias="time_zone",
         description="Database timezone",
         json_schema_extra={
-            "x-help": "Optional: Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
+            "x-help": "Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
             "x-ui-section": "DAO Database",
         },
     )
@@ -298,7 +307,7 @@ Database for storing Day Ahead optimizer calculations, schedules, and results.
 ### SQLite (Recommended for most users)
 - **Pros**: No server setup, simple, included with Home Assistant
 - **Cons**: Single-user, not suitable for multiple HA instances
-- **Config**: Specify db_path and/or database filename
+- **Config**: Leave both the path and filename empty to use `../data/day_ahead.db`
 
 ### MySQL/MariaDB
 - **Pros**: Multi-user, robust, good performance
@@ -312,18 +321,16 @@ Database for storing Day Ahead optimizer calculations, schedules, and results.
 
 ## Security
 
-**Never store passwords in options.json!**
+**Never store passwords in options.yaml!**
 
-Use secrets.json:
-```json
-{
-  "db_password": "actual_password_here"
-}
+Use secrets.yaml:
+```yaml
+db_password: actual_password_here
 ```
 
-Then in options.json:
-```json
-"password": "!secret db_password"
+Then in options.yaml:
+```yaml
+password: '!secret db_password'
 ```
 
 ## Tips
@@ -339,34 +346,7 @@ Then in options.json:
     )
 
     @model_validator(mode="after")
-    def validate_engine_requirements(self) -> "DatabaseConfig":
+    def validate_engine_requirements(self) -> DatabaseConfig:
         """Validate engine-specific requirements and set defaults."""
-        if self.engine in ("mysql", "postgresql"):
-            if self.server is None:
-                if self.engine == "mysql":
-                    self.server = "core-mariadb"
-                else:
-                    raise ValueError(
-                        f"'server' is required when engine is '{self.engine}'"
-                    )
-            if self.username is None:
-                if self.engine == "mysql":
-                    self.username = "day_ahead"
-                else:
-                    raise ValueError(
-                        f"'username' is required when engine is '{self.engine}'"
-                    )
-            if self.password is None:
-                raise ValueError(
-                    f"'password' is required when engine is '{self.engine}'"
-                )
-            if self.port is None:
-                self.port = 3306 if self.engine == "mysql" else 5432
-
-        elif self.engine == "sqlite" and self.db_path is None and self.database is None:
-            self.db_path = "../data"
-
-        if self.database is None:
-            self.database = "day_ahead.db" if self.engine == "sqlite" else "day_ahead"
-
+        _apply_database_defaults(self)
         return self

@@ -2,11 +2,64 @@
 Home Assistant connection configuration models.
 """
 
+import os
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .base import SecretStr
+from .database import HADatabaseConfig
+
+SUPERVISOR_ORIGIN = "http://supervisor"
+
+
+class HomeAssistantAccessTokenError(ValueError):
+    """The Home Assistant connection has no usable access token."""
+
+
+class HomeAssistantConfigV3(BaseModel):
+    """Home Assistant connection expressed as an HTTP origin."""
+
+    address: str = Field(default=SUPERVISOR_ORIGIN, description="Home Assistant address (scheme://host:port)", json_schema_extra={"x-ui-section": "Homeassistant", "x-help": "For example http://homeassistant.local:8123."})
+    hasstoken: SecretStr | None = Field(default=None, alias="token", description="Home Assistant access token (can use !secret). Required for custom addresses.", json_schema_extra={"x-ui-section": "Homeassistant"})
+    db: HADatabaseConfig = Field(default_factory=HADatabaseConfig, description="Home Assistant database connection")
+    model_config = ConfigDict(extra="allow", populate_by_name=True, loc_by_alias=False, json_schema_extra={"x-ui-group": "HASS", "x-icon": "home-assistant", "x-order": 20})
+
+    @field_validator("address")
+    @classmethod
+    def validate_address(cls, value: str) -> str:
+        try:
+            parts = urlsplit(value)
+            port = parts.port
+            if (parts.scheme not in ("http", "https") or not parts.hostname
+                    or parts.username is not None or parts.password is not None
+                    or parts.path not in ("", "/") or parts.query or parts.fragment
+                    or any(c.isspace() for c in value) or port == 0):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("Address must be an http or https URL with a valid host and port") from exc
+        host = parts.hostname
+        if ":" in host:
+            host = f"[{host}]"
+        suffix = f":{port}" if port and port != (80 if parts.scheme == "http" else 443) else ""
+        return f"{parts.scheme}://{host}{suffix}"
+
+    def resolve_connection(self, secrets: dict[str, str]) -> tuple[str, str]:
+        """Return the hassapi base URL and the credential for that origin."""
+        supervisor = self.address == SUPERVISOR_ORIGIN
+        configured = self.hasstoken
+        if not configured:
+            if not supervisor:
+                raise HomeAssistantAccessTokenError("A custom Home Assistant address requires an explicit access token.")
+            token = os.environ.get("SUPERVISOR_TOKEN")
+        elif configured.is_secret_reference():
+            token = secrets.get(configured.get_secret_key())
+        else:
+            token = configured
+        if not isinstance(token, str) or not token.strip():
+            raise HomeAssistantAccessTokenError("Home Assistant access token is not configured or its secret is missing.")
+        return self.address + ("/core/" if supervisor else "/"), token
 
 
 class HomeAssistantConfig(BaseModel):
@@ -21,6 +74,7 @@ class HomeAssistantConfig(BaseModel):
             "x-ui-section": "Homeassistant",
         },
     )
+
     ip_port: int | None = Field(
         default=None,
         alias="ip port",
@@ -88,13 +142,13 @@ Only needed if:
 3. Click "Create Token"
 4. Name it "Day Ahead Optimizer"
 5. Copy token immediately (shown once!)
-6. Store in secrets.json:
-   ```json
-   {"ha_token": "your_token_here"}
+6. Store in secrets.yaml:
+   ```yaml
+   ha_api_token: "your_token_here"
    ```
 7. Reference in config:
-   ```json
-   "token": "!secret ha_token"
+   ```yaml
+   token: '!secret ha_api_token'
    ```
 
 ## Troubleshooting

@@ -1,0 +1,167 @@
+homeassistant:
+  db:
+    engine: sqlite
+    database: home-assistant_v2.db
+    db_path: /homeassistant
+prices:
+  source_day_ahead: nordpool
+  last_invoice: '2026-09-01'
+  tax_refund: 'True'
+  tariffs:
+    - from: '2026-01-01'
+      consumption:
+        tax: 0.09157
+        supplier_surcharge: 0.020496
+        vat_percentage: 21.0
+        multiplier: 1.0
+      production:
+        tax: 0.09157
+        supplier_surcharge: 0.0
+        vat_percentage: 21.0
+        multiplier: 1.0
+    - from: '2027-01-01'
+      consumption:
+        tax: 0.088
+        supplier_surcharge: 0.02
+        vat_percentage: 21.0
+        multiplier: 1.0
+      production:
+        tax: 0.00
+        supplier_surcharge: 0.0
+        vat_percentage: 21.0
+        multiplier: 1.0
+baseload:
+  fixed:
+    - 0.14
+    - 0.38
+    - 0.26
+    - 0.42
+    - 0.15
+    - 0.12
+    - 0.13
+    - 0.15
+    - 0.23
+    - 0.26
+    - 0.31
+    - 0.32
+    - 0.31
+    - 0.23
+    - 0.26
+    - 0.21
+    - 0.21
+    - 0.54
+    - 0.26
+    - 0.26
+    - 0.22
+    - 0.19
+    - 0.18
+    - 0.16
+  calc: 'False'
+  calc_period_days: 56
+notifications: {}
+grid:
+  max_power: 17
+boiler:
+  boiler_present: false
+  entity_actual_temp: sensor.boiler_gemeten
+  entity_setpoint: sensor.boiler_ingesteld
+  entity_hysterese: sensor.hysterese_hot_water
+  cop: 2.9
+  cooling_rate: 0.4
+  volume: 180
+  heating_allowed_below: 44
+  elec_power: 1500
+  activate_service: press
+  activate_entity: input_button.hw_trigger
+heating:
+  heater_present: false
+  degree_days_factor: 3.6
+  stages:
+    - max_power: 225
+      cop: 7.1
+    - max_power: 300
+      cop: 7.0
+    - max_power: 400
+      cop: 6.5
+    - max_power: 500
+      cop: 6.0
+    - max_power: 600
+      cop: 5.5
+    - max_power: 750
+      cop: 5.0
+    - max_power: 1000
+      cop: 4.5
+    - max_power: 1250
+      cop: 4.0
+  entity_adjust_heating_curve: input_number.stooklijn_verschuiving_day_ahead
+  adjustment_factor: 0.04
+battery: []
+solar: []
+electric_vehicle: []
+machines: []
+tibber:
+  api_token: '!secret tibber_api_token'
+report:
+  entities_grid_consumption:
+    - sensor.grid_consumption_low
+    - sensor.grid_consumption_high
+  entities_grid_production:
+    - sensor.grid_production_low
+    - sensor.grid_production_high
+  entities_solar_production_ac:
+    - sensor.solaredge_woning_ac_energy_kwh
+  entities_solar_production_dc: []
+  entities_ev_consumption:
+    - sensor.laadpunt_total_energy
+  entities_wp_consumption: []
+  entities_boiler_consumption: []
+  entities_machine_consumption: []
+  entities_battery_consumption:
+    - sensor.ess_grid_consumption
+  entities_battery_production:
+    - sensor.ess_grid_production
+scheduler:
+  active: false
+  schedule:
+    - time: '0430'
+      action: get_meteo_data
+    - time: '1030'
+      action: get_meteo_data
+    - time: '1630'
+      action: get_meteo_data
+    - time: '2230'
+      action: get_meteo_data
+    - time: '1255'
+      action: get_day_ahead_prices
+    - time: '1355'
+      action: get_day_ahead_prices
+    - time: '1455'
+      action: get_day_ahead_prices
+    - time: '1554'
+      action: get_day_ahead_prices
+    - time: '1655'
+      action: get_day_ahead_prices
+    - time: xx00
+      action: calc_optimum
+    - time: '2359'
+      action: clean_data
+config_version: 3
+meteo:
+  api_key: '!secret meteoserver-key'
+optimize:
+  strategy: minimize cost
+dao:
+  db:
+    engine: sqlite
+    db_path: ../data
+  log_level: info
+  graphics:
+    style: Solarize_Light2
+    battery_balance: 'True'
+    prices_consumption: 'True'
+    prices_production: 'False'
+    prices_spot: 'True'
+    average_consumption: 'True'
+    backend: ''
+  keep_history_days: 7
+  dashboard_port: 5000

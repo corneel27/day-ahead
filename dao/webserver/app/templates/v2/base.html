@@ -83,6 +83,10 @@
             })
         })()
     </script>
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
+    <link rel="manifest" href="/static/site.webmanifest">
     {{ vite_tags|safe }}
 </head>
 <body class="d-flex flex-column min-vh-100">
@@ -111,6 +115,7 @@
                         <div class="menu">
                             {{ menu_item('v2.config', 'Config') }}
                             {{ menu_item('v2.secrets', 'Secrets') }}
+                            {{ menu_item('v2.config_ui', 'Config UI (beta)') }}
                         </div>
                     </li>
                     <li class="nav-item">

@@ -13,7 +13,7 @@ checked, and [`docs/writing-scenarios.md`](../../../../docs/writing-scenarios.md
 - On a regression the runner prints the old value, the new value and the
   delta; a human decides whether to re-bless.
 - Regenerate whenever the solver / `mip` / `cbcbox` version changes or
-  `options_example.json` changes shape — a baseline is only meaningful
+  `options_example.yaml` changes shape — a baseline is only meaningful
   against a known solver on a known model.
 
 Not every scenario has one: only those whose `expect` sets
