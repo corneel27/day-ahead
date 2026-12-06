@@ -47,6 +47,45 @@ h1 {
   min-height: calc(80vh);
 }
 
+@include bootstrap.media-breakpoint-up(md) {
+  .chart-log-navigation-container {
+    overflow-x: auto;
+
+    > form {
+      width: 590px;
+    }
+  }
+}
+
+@include bootstrap.media-breakpoint-down(md) {
+  .chart-log-navigation {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    reading-flow: grid-rows;
+    row-gap: 0.5rem;
+    margin-bottom: 0.5rem;
+
+    > a {
+      grid-row: 1;
+      padding-inline: 0.25rem;
+    }
+
+    > .form-control {
+      grid-row: 2;
+      grid-column: span 5;
+      width: 100%;
+      border-start-start-radius: var(--btn-input-border-radius);
+      border-end-start-radius: var(--btn-input-border-radius);
+    }
+
+    > button {
+      grid-row: 2;
+      border-start-end-radius: var(--btn-input-border-radius);
+      border-end-end-radius: var(--btn-input-border-radius);
+    }
+  }
+}
+
 #tab-report-data {
   .spinner {
     display: none;

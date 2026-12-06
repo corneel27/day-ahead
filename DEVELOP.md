@@ -160,7 +160,7 @@ Do not mix those environments in one development session. Keep the legacy route 
 
 ### Manual installation troubleshooting
 
-If MariaDB Connector/C or mysqlclient cannot build, check the compiler, pkg-config and MariaDB development libraries. Use the pinned `mip` and `cbcbox` from `dao/requirements.txt`; the old manual `mip==1.16rc0` workaround and custom solver-library overrides are obsolete for the supported setup.
+If MariaDB Connector/C or mysqlclient cannot build, check the compiler, pkg-config and MariaDB development libraries. Install the pinned Python-MIP and HiGHS dependencies from `dao/requirements.txt`.
 
 Do not remove dependencies or override Python compatibility to force installation. Use the Dev Container and report the failing setup step, operating system and Python/Node versions.
 

@@ -12,6 +12,7 @@ from requests import get, post
 from requests.exceptions import RequestException
 
 from dao.lib.db_manager import DBmanagerObj
+from dao.prog.utils import HTTP_TIMEOUT
 
 
 class DaPrices:
@@ -257,7 +258,7 @@ class DaPrices:
             "content-type": "application/json",
         }
         try:
-            resp = post(url, headers=headers, data=query, timeout=30)
+            resp = post(url, headers=headers, data=query, timeout=HTTP_TIMEOUT)
             resp.raise_for_status()
         except RequestException as ex:
             status = ex.response.status_code if ex.response is not None else None
@@ -321,7 +322,7 @@ class DaPrices:
             + "&endTimestamp="
             + endstr
         )
-        resp = get(url)
+        resp = get(url, timeout=HTTP_TIMEOUT)
         logging.debug(resp.text)
         json_object = json.loads(resp.text)
         df = pd.DataFrame.from_records(json_object)
@@ -550,7 +551,7 @@ class DaPrices:
         api_url = api_url.replace("<region>", self.country)
         if key is not None:
             api_url = api_url.replace("<key>", key)
-        resp = get(api_url)
+        resp = get(api_url, timeout=HTTP_TIMEOUT)
         if resp.status_code != 200:
             logging.error(
                 f"No data from {source} off predict prices, "

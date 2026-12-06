@@ -5,13 +5,11 @@
 <h1>Logs</h1>
 
 <div class="row">
-    <div class="overflow-x-auto col-12 lg:col-8 xl:col-7 2xl:col-6">
-        <div class="col-8 sm:col-7 md:col-4 lg:col-4 xl:col-3" style="min-width:590px;">
-            <form action="{{url_for('v2.log')}}" method="get">
-                {% set kind = "log" %}
-                {% include "v2/chart-log-navigation.html" %}
-            </form>
-        </div>
+    <div class="chart-log-navigation-container col-12 lg:col-8 xl:col-7 2xl:col-6">
+        <form action="{{url_for('v2.log')}}" method="get">
+            {% set kind = "log" %}
+            {% include "v2/chart-log-navigation.html" %}
+        </form>
     </div>
     <div class="col-4 lg:col-2">
         <a class="btn-subtle theme-primary col" href="{{url_for('v2.chart', ts=show_ts)}}" title="try to find the chart of this run">
@@ -38,7 +36,7 @@
     class="line-numbers flex-grow-1"
     style="overflow:auto;"
 >
-    <textarea name="config" data-code-input-fallback>{{ logdata }}</textarea>
+    <textarea name="config" data-code-input-fallback readonly>{{ logdata }}</textarea>
 </code-input>
 
 {% endblock %}

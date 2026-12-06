@@ -1,4 +1,4 @@
-<div class="input-group"
+<div class="input-group chart-log-navigation"
      hx-get="{{ url_for('v2.navigation', kind=kind, filename=filename) }}"
      hx-trigger="every 5s" hx-swap="none" hx-push-url="false">
     <a id="navigation-first" hx-swap-oob="outerHTML" class="btn-subtle theme-secondary {{ 'disabled' if show_index <= 0 else '' }}"
@@ -15,9 +15,9 @@
     </a>
     <input type="datetime-local" name="ts" value="{{show_ts}}"
            class="form-control m-0 col-3"
-           aria-label="Timestamp for chart">
-    <button class="btn-subtle theme-secondary" id="button-addon2" type="submit"><i class="bi bi-search"
-                                                                                   style="font-size:100%"></i>
+           aria-label="Timestamp">
+    <button class="btn-subtle theme-secondary" id="button-addon2" type="submit" aria-label="Go to timestamp">
+        <i class="bi bi-search" style="font-size:100%"></i>
     </button>
     <a id="navigation-next" hx-swap-oob="outerHTML" class="btn-subtle theme-secondary {{ 'disabled' if show_index == last_index  else '' }}"
        href="{{url_for('v2.' + kind, i=next_index)}}">
