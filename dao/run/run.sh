@@ -43,21 +43,4 @@ export PYTHONPATH="/root:/root/dao:/root/dao/lib:/root/dao/prog"
 cd /root/dao/prog
 python3 check_db.py || bashio::log.info "check_db.py failed"
 
-if [ -d /config/miplib/lib ]; then
-  bashio::log.info "Copying saved miplib-binaries"
-  cp -a /config/miplib miplib
-elif bashio::config.true 'use_self_compiled_miplib'; then
-  bashio::log.info "Building new miplib-binaries"
-  chmod a+x build_miplib.sh
-  ./build_miplib.sh
-fi
-
-if [ -d miplib/lib ]; then
-  export PMIP_CBC_LIBRARY="/root/dao/prog/miplib/lib/libCbc.so"
-  export LD_LIBRARY_PATH="/root/dao/prog/miplib/lib"
-  echo 'export PMIP_CBC_LIBRARY="/root/dao/prog/miplib/lib/libCbc.so"' >> ~/.bashrc
-  echo 'export LD_LIBRARY_PATH="/root/dao/prog/miplib/lib/"' >> ~/.bashrc
-fi
-
-cd /root/dao/prog
 exec bash ./watchdog.sh

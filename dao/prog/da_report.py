@@ -41,6 +41,12 @@ def calc_r2(serie_x: pd.Series, serie_y: pd.Series) -> float:
     return r2_score(serie_x, serie_y)
 
 
+def normalize_co2_sensors(value):
+    if isinstance(value, str):
+        return [value] if value else []
+    return value if isinstance(value, list) else []
+
+
 class Report(DaBase):
     periodes = {}
 
@@ -62,7 +68,9 @@ class Report(DaBase):
         self.battery_consumption_sensors = _r.entities_battery_consumption if _r else []
         self.solar_production_ac_sensors = _r.entities_solar_production_ac if _r else []
         _co2 = _r.co2_intensity_sensor if _r else []
-        self.co2_intensity_sensor = [_co2] if type(_co2) is str else _co2 if type(_co2) is list else []
+        self.co2_intensity_sensor = normalize_co2_sensors(_co2)
+        if len(self.co2_intensity_sensor) > 1:
+            logging.warning("Multiple CO2 intensity sensors are summed; configure one sensor to avoid incorrect emissions")
         self.ev_consumption_sensors = _r.entities_ev_consumption if _r else []
         self.wp_consumption_sensors = _r.entities_wp_consumption if _r else []
         self.boiler_consumption_sensors = _r.entities_boiler_consumption if _r else []
@@ -891,6 +899,34 @@ class Report(DaBase):
                 result = datetime.datetime.strptime(result, "%Y-%m-%d %H:%M:%S")
         return result
 
+    @staticmethod
+    def statistics_delta(t1, t2):
+        """
+        Builds the energy used between two consecutive HA statistics rows
+        :param t1: alias of the statistics row of the previous hour
+        :param t2: alias of the statistics row of the hour itself
+        :return: tuple (delta, valid): delta is the SQL expression of the
+            increase of the meter, never negative; valid is the SQL condition
+            that selects row pairs for which delta can be calculated.
+            The "sum" column is used when both rows have it, because HA keeps it
+            growing across meter resets (state_class total_increasing, or total
+            with last_reset). Otherwise the "state" column is used.
+        """
+        state_valid = t1.c.state.isnot(None) & t2.c.state.isnot(None)
+        state_delta = case(
+            (t2.c.state > t1.c.state, t2.c.state - t1.c.state), else_=0
+        )
+        if "sum" not in t1.c:
+            return state_delta, state_valid
+        sum_valid = t1.c.sum.isnot(None) & t2.c.sum.isnot(None)
+        delta = case(
+            (sum_valid & (t2.c.sum > t1.c.sum), t2.c.sum - t1.c.sum),
+            (sum_valid, 0),
+            (t2.c.state > t1.c.state, t2.c.state - t1.c.state),
+            else_=0,
+        )
+        return delta, sum_valid | state_valid
+
     def get_sensor_data(
             self,
             sensor: str,
@@ -974,6 +1010,7 @@ class Report(DaBase):
         start_ts_param2 = tot.strftime("%Y-%m-%d %H:%M:%S")  # '2024-05-23 00:00:00'
         if sensor_type == "quantity":
             t2 = statistics.alias("t2")
+            delta, valid = self.statistics_delta(t1, t2)
             if agg == "maand":
                 column = self.db_ha.month(t2.c.start_ts).label("maand")
                 column2 = func.min(self.db_ha.month_start(t2.c.start_ts)).label("tijd")
@@ -990,9 +1027,7 @@ class Report(DaBase):
                     column2,
                     self.db_ha.from_unixtime(t2.c.start_ts).label("tot"),
                     t2.c.start_ts.label("utc"),
-                    case(
-                        (t2.c.state > t1.c.state, t2.c.state - t1.c.state), else_=0
-                    ).label(col_name),
+                    delta.label(col_name),
                     v1.c.unit_of_measurement.label("dim"),
                 ]
             else:
@@ -1001,11 +1036,7 @@ class Report(DaBase):
                     column2,
                     func.max(self.db_ha.from_unixtime(t2.c.start_ts)).label("tot"),
                     t2.c.start_ts.label("utc"),
-                    func.sum(
-                        case(
-                            (t2.c.state > t1.c.state, t2.c.state - t1.c.state), else_=0
-                        )
-                    ).label(col_name),
+                    func.sum(delta).label(col_name),
                     v1.c.unit_of_measurement.label("dim"),
                 ]
 
@@ -1020,8 +1051,7 @@ class Report(DaBase):
                 )
                 .where(
                     (v1.c.statistic_id == sensor)
-                    & (t1.c.state.isnot(None))
-                    & (t2.c.state.isnot(None))
+                    & valid
                     & (
                             t1.c.start_ts
                             >= self.db_ha.unix_timestamp(start_ts_param1) - 3600
@@ -1083,14 +1113,7 @@ class Report(DaBase):
         # fill 0 for missing records
         if (agg == "uur") and (sensor_type == "quantity"):
             columns = list(df_raw.columns.values)
-            df_insert = pd.DataFrame(columns=columns)
-            """
-            # vanaf hier voor de test:
-            df_raw.reset_index(drop=True, inplace=True)
-            df_raw.drop([0, 1, 4, 5, 6, 13], inplace=True)
-            df_raw.index = df_raw["tijd"]
-            # tot hier voor de test
-            """
+            missing_rows = []
             row = None
 
             border = self.get_time_border_ha_record(sensor, latest=False)
@@ -1107,7 +1130,7 @@ class Report(DaBase):
                         0,
                         row.dim,
                     ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
+                    missing_rows.append(new_row_values)
                     new_tijd += datetime.timedelta(hours=1)
                 prev_time = row.tijd
             now = datetime.datetime.now()
@@ -1123,10 +1146,11 @@ class Report(DaBase):
                         0,
                         row.dim,
                     ]
-                    df_insert.loc[len(df_insert.index)] = new_row_values
+                    missing_rows.append(new_row_values)
                     new_tijd += datetime.timedelta(hours=1)
 
-            if len(df_insert) > 0:
+            if missing_rows:
+                df_insert = pd.DataFrame(missing_rows, columns=columns)
                 df_insert.index = df_insert["tijd"]
                 df_raw = pd.concat([df_raw, df_insert])
                 df_raw.sort_index(inplace=True)
@@ -2009,17 +2033,16 @@ class Report(DaBase):
                         table="prognoses",
                     )
                     self.add_col_df(df_column, result, key)
-            elif calc_dict["series"][key]["source"] == "prices":
-                if key not in result.columns:
-                    df_prices = self.get_price_data(vanaf, tot)
-                    df_prices.reset_index(drop=True, inplace=True)
-                    result.reset_index(drop=True, inplace=True)
-                    # df_prices.rename(columns={'time': 'tijd'}, inplace=True)
-                    # df_prices["tijd"] = pd.to_datetime(df_prices["tijd"])
-                    # df_prices.index = df_prices["tijd"]
-                    result["da_cons"] = df_prices["da_cons"]
-                    result["da_prod"] = df_prices["da_prod"]
-                    result.index = result["tijd"]
+            elif calc_dict["series"][key]["source"] == "prices" and key not in result.columns:
+                df_prices = self.get_price_data(vanaf, tot)
+                df_prices.reset_index(drop=True, inplace=True)
+                result.reset_index(drop=True, inplace=True)
+                # df_prices.rename(columns={'time': 'tijd'}, inplace=True)
+                # df_prices["tijd"] = pd.to_datetime(df_prices["tijd"])
+                # df_prices.index = df_prices["tijd"]
+                result["da_cons"] = df_prices["da_cons"]
+                result["da_prod"] = df_prices["da_prod"]
+                result.index = result["tijd"]
         return result
 
     def get_grid_data(
@@ -2762,12 +2785,13 @@ class Report(DaBase):
         start_ts_param1 = vanaf.strftime("%Y-%m-%d %H:%M:%S")  # '2024-01-01 00:00:00'
         tot_ts_param1 = tot.strftime("%Y-%m-%d %H:%M:%S")
 
+        delta, valid = self.statistics_delta(t1, t2)
+
         # Build the query to retrieve raw data
         query = (
             select(
                 t2.c.start_ts.label("tijd"),
-                t1.c.state.label("state_t1"),
-                t2.c.state.label("state_t2"),
+                delta.label("delta"),
                 statistics_meta.c.unit_of_measurement.label("dim"),
             )
             .select_from(
@@ -2779,8 +2803,7 @@ class Report(DaBase):
             )
             .where(
                 (statistics_meta.c.statistic_id == sensor)
-                & (t1.c.state.isnot(None))
-                & (t2.c.state.isnot(None))
+                & valid
                 & (t1.c.start_ts >= self.db_ha.unix_timestamp(start_ts_param1) - 3600)
                 & (t1.c.start_ts < self.db_ha.unix_timestamp(tot_ts_param1) - 3600)
             )
@@ -2804,9 +2827,7 @@ class Report(DaBase):
             )
             # Calculate the value
             df_raw[col_name] = df_raw.apply(
-                lambda row: round(
-                    max(row["state_t2"] - row["state_t1"], 0) * factor, 3
-                ),
+                lambda row: round(row["delta"] * factor, 3),
                 axis=1,
             )
             df_raw["weekdag"] = df_raw.apply(
@@ -3211,7 +3232,7 @@ class Report(DaBase):
             ]
             row = ["R²", "", r2_radiation, "", r2_dao, r2_ml]
             result.loc[result.shape[0]] = row
-            result.fillna("", inplace=True)
+            result = result.astype(object).fillna("")
 
         return result
 
@@ -3239,7 +3260,7 @@ class Report(DaBase):
         count = 0
         df = sensor_data.iloc[::-1]
         for row in df.itertuples():
-            if row.hp > 0:
+            if row.hp > 0.05:    # Standby usage of <50 W is not considered an indication that the pump is running
                 count += 1
             else:
                 break
@@ -3603,14 +3624,25 @@ class Report(DaBase):
             .cte("filtered_statistics")
         )
 
+        # HA stores energy statistics in the sensor's own unit; the report
+        # works in kWh.
+        unit_factor = case(
+            (statistics_meta.c.unit_of_measurement == "Wh", 0.001),
+            (statistics_meta.c.unit_of_measurement == "MWh", 1000.0),
+            else_=1.0,
+        )
+
         sensor_values_cte = (
             select(
                 intervals_cte.c.ts_start.label("ts"),
                 sensors_cte.c.code.label("code"),
                 sensors_cte.c.sensor.label("sensor"),
                 (
-                    func.max(filtered_statistics.c.sum)
-                    - func.min(filtered_statistics.c.sum)
+                    (
+                        func.max(filtered_statistics.c.sum)
+                        - func.min(filtered_statistics.c.sum)
+                    )
+                    * unit_factor
                 ).label("sensor_value"),
             )
             .select_from(
@@ -3635,6 +3667,7 @@ class Report(DaBase):
                 intervals_cte.c.ts_start,
                 sensors_cte.c.code,
                 sensors_cte.c.sensor,
+                statistics_meta.c.unit_of_measurement,
             )
             .cte("sensor_values")
         )

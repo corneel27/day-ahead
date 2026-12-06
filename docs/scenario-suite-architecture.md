@@ -28,8 +28,8 @@ overrides, and a list of expectations. A runner turns the JSON into a fully
 synthetic snapshot, a plain Python dict with the same shape as the ones that
 `capture` produces from a real run, and replays it through the real, unmodified
 `day_ahead.py` solve. Every database call, Home Assistant call and wall-clock read
-is patched out. The solver itself is never mocked. The actual `mip`/CBC solve runs
-on the actual constraint model every time.
+is patched out. Python-MIP builds the constraint model and HiGHS solves it on
+every run.
 
 To write a scenario, see [`writing-scenarios.md`](writing-scenarios.md). To run the suite, see
 [`testing.md`](testing.md). This page describes the machinery underneath both.
@@ -139,8 +139,8 @@ One scenario, from JSON file to result:
 5. **`runner.run_scenario()`** opens `da_debug.ReplayIO(snapshot,
    solver_threads=1)` and adds one patch on top of `ReplayIO`'s own (§5). It then
    builds the real `DaCalc` and calls `calc_optimum(_start_dt=start)` inside a
-   captured root logger. This is the actual solve, with the same MIP model and the
-   same `mip`/CBC as a production run.
+   captured root logger. This uses the same MIP model and HiGHS solver as a
+   production run.
 6. **Assertions** run against the result: the Tier A invariants always, then the
    setup checks whose precondition holds, then the Tier B case checks from
    `expect`, then the Tier C objective baseline (§6). The result is one
