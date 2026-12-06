@@ -6,6 +6,7 @@ import logging
 import types
 from dataclasses import dataclass
 from typing import Annotated, Any, Union, get_args, get_origin
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from pydantic.fields import FieldInfo
@@ -357,7 +358,8 @@ def normalize_v3_config(
     ha = result.get("homeassistant")
     if isinstance(ha, dict):
         old_keys = ("ip_address", "ip_port", "protocol_api")
-        if any(key in ha for key in old_keys):
+        legacy_connection = any(key in ha for key in old_keys)
+        if legacy_connection:
             if "address" in ha:
                 raise ValueError("Home Assistant address conflicts with legacy connection fields")
             host = ha.pop("ip_address", "supervisor")
@@ -371,6 +373,18 @@ def normalize_v3_config(
 
             if isinstance(ha["address"], str):
                 ha["address"] = HomeAssistantConfigV3.validate_address(ha["address"])
+                if prefer_v2_keys and legacy_connection:
+                    origin = urlsplit(ha["address"])
+                    token = ha.get("hasstoken")
+                    token_missing = token is None or (isinstance(token, str) and not token.strip())
+                    if origin.hostname == "supervisor" and origin.port is not None and token_missing:
+                        raise ValueError(
+                            "Cannot migrate the legacy Home Assistant Supervisor connection with "
+                            f"non-default ip port {origin.port} and no access token. "
+                            "Remove 'ip port' and set 'protocol api' to 'http' for Supervisor access, "
+                            "or configure an explicit Home Assistant token in 'homeassistant.token' "
+                            "for the direct connection."
+                        )
     prices = result.get("prices")
     if isinstance(prices, dict):
         from ..models.pricing import migrate_legacy_tariffs

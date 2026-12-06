@@ -18,6 +18,52 @@ from dao.prog.config.models.devices.boiler import BoilerDisabled, BoilerEnabled
 EXAMPLE = Path(__file__).resolve().parents[2] / "data/options_example.yaml"
 
 
+@pytest.mark.parametrize(("filename", "homeassistant"), [
+    ("options.json", {"host": "supervisor", "ip port": 8123}),
+    ("options.yaml", {"ip_port": "8123", "hasstoken": " "}),
+    ("options.json", {"host": "Supervisor", "ip port": 8443, "protocol api": "https", "token": None}),
+])
+def test_migration_rejects_supervisor_port_without_token_before_writing_yaml(
+    tmp_path, prices, filename, homeassistant,
+):
+    source = tmp_path / filename
+    data = {"config_version": 2, "prices": prices, "homeassistant": homeassistant}
+    original = json.dumps(data)
+    source.write_text(original, encoding="utf-8")
+    target = tmp_path / "options.yaml"
+
+    with pytest.raises(ValueError, match="non-default ip port .* and no access token") as error:
+        ConfigurationLoader(source).load_and_validate()
+
+    assert "Remove 'ip port'" in str(error.value)
+    assert "configure an explicit Home Assistant token" in str(error.value)
+    assert source.read_text(encoding="utf-8") == original
+    assert target.exists() == (target == source)
+
+
+@pytest.mark.parametrize(("port", "token", "expected_address"), [
+    (80, None, "http://supervisor"),
+    (8123, "sample-token", "http://supervisor:8123"),
+    (8123, "!secret ha_token", "http://supervisor:8123"),
+])
+def test_migration_preserves_supervisor_connection_settings(tmp_path, prices, port, token, expected_address):
+    source = tmp_path / "options.json"
+    data = {
+        "config_version": 2,
+        "prices": prices,
+        "homeassistant": {"host": "supervisor", "ip port": port, "token": token},
+    }
+    source.write_text(json.dumps(data), encoding="utf-8")
+
+    config = ConfigurationLoader(source).load_and_validate()
+
+    assert config.homeassistant.address == expected_address
+    assert config.homeassistant.hasstoken == token
+    target = tmp_path / "options.yaml"
+    with target.open(encoding="utf-8") as file:
+        assert read_configuration(file, target)["homeassistant"]["address"] == expected_address
+
+
 @pytest.mark.parametrize("boiler_enabled", [False, True])
 def test_full_configuration_file_roundtrip_preserves_private_and_unknown_values(tmp_path, boiler_enabled):
     with EXAMPLE.open(encoding="utf-8") as f:
