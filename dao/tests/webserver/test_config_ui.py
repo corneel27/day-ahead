@@ -2,6 +2,7 @@
 Tests for Config UI, schema-based forms, and routes.
 """
 
+import fcntl
 import importlib
 import json
 import logging
@@ -435,7 +436,7 @@ class TestConfigUIRoutes:
         assert b"mode change failed" in response.data
         assert options.read_text(encoding="utf-8") == original
         assert stat.S_IMODE(options.stat().st_mode) == 0o640
-        assert set(tmp_path.iterdir()) == {options}
+        assert set(tmp_path.iterdir()) == {options, tmp_path / ".options.lock"}
 
     def test_config_ui_post_validation_error_does_not_save(self, client, monkeypatch, tmp_path, sample_config):
         options_file = tmp_path / "options.json"
@@ -550,16 +551,47 @@ class TestConfigUIRoutes:
         assert saved["report"]["entities_grid_consumption"] == ["sensor.grid", "sensor.backup"]
 
 
-def test_failed_atomic_save_keeps_original_file(client, monkeypatch, tmp_path, sample_config):
+def test_raw_editor_preserves_submitted_yaml_and_mode(client, monkeypatch, tmp_path):
+    options = tmp_path / "options.yaml"
+    original = EXAMPLE.read_text(encoding="utf-8")
+    options.write_text(original, encoding="utf-8")
+    options.chmod(0o640)
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+    content = "# Instellingen voor één woning\n" + original
+
+    response = client.post("/v2/config", data={"config": content})
+
+    assert b"Config updated successfully" in response.data
+    assert options.read_text(encoding="utf-8") == content
+    assert stat.S_IMODE(options.stat().st_mode) == 0o640
+
+
+@pytest.mark.parametrize("editor", ["config", "config-ui"])
+def test_failed_atomic_save_keeps_original_file(client, monkeypatch, tmp_path, sample_config, editor):
     options = tmp_path / "options.json"
     original = json.dumps(sample_config)
     options.write_text(original)
+    lock_path = tmp_path / ".options.lock"
     monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
-    with patch.object(v2_routes.os, "replace", side_effect=OSError("write failed")):
-        response = client.post("/v2/config-ui", data={})
-    assert "Could not load or save configuration" in response.get_data(as_text=True)
+    sample_config["dao"]["log_level"] = "debug"
+    updated = json.dumps(sample_config)
+    data = {"config": updated} if editor == "config" else {json.dumps(["dao", "log_level"]): "debug"}
+
+    def fail_replace(source, target):
+        assert target == options
+        assert source.parent == options.parent
+        assert json.loads(source.read_text(encoding="utf-8"))["dao"]["log_level"] == "debug"
+        assert options.read_text() == original
+        with lock_path.open() as lock, pytest.raises(BlockingIOError):
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        raise OSError("replace failed")
+
+    with patch("dao.prog.config.loader.os.replace", side_effect=fail_replace):
+        response = client.post(f"/v2/{editor}", data=data)
+
+    assert b"replace failed" in response.data
     assert options.read_text() == original
-    assert set(tmp_path.iterdir()) == {options}
+    assert set(tmp_path.iterdir()) == {options, lock_path}
 
 
 @pytest.mark.parametrize("version", [None, 2, 4, "3"])
@@ -575,7 +607,7 @@ def test_editors_show_version_error_without_migration(client, monkeypatch, tmp_p
         assert "requires configuration version 3" in html
         assert 'id="config-form"' not in html
     assert options.read_text() == original
-    assert set(tmp_path.iterdir()) == {options}
+    assert set(tmp_path.iterdir()) == {options, tmp_path / ".options.lock"}
 
 
 @pytest.mark.parametrize("pricing", [None, {}, {"tariffs": []}])

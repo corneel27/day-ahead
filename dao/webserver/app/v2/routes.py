@@ -3,9 +3,9 @@ import fnmatch
 import json
 import os
 import re
-import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from io import StringIO
 from pathlib import Path
 from subprocess import DEVNULL, Popen
@@ -31,10 +31,10 @@ from werkzeug.security import safe_join
 from dao.prog.config.loader import (
     ConfigurationLoader,
     ConfigValidationError,
+    atomic_configuration_writer,
     configuration_lock,
     configuration_path,
     migration_comments,
-    preserve_configuration_metadata,
     read_configuration,
     read_v3_configuration,
     secrets_file_path,
@@ -750,18 +750,30 @@ def reportsv2():
 
 @v2.route("/config", methods=["GET", "POST"])
 def config():
-    path = configuration_path(Path(app_datapath) / "options.yaml")
+    options_path = Path(app_datapath) / "options.yaml"
+    saving = request.method == "POST"
     error = None
     success = None
 
     content = ""
     try:
-        content = request.form["config"] if request.method == "POST" else path.read_text(encoding="utf-8")
-        options = read_v3_configuration(StringIO(content), path)
-        ConfigurationV3.model_validate(options)
-        if request.method == "POST":
-            path.write_text(content, encoding="utf-8")
-            success = "Config updated successfully"
+        if saving:
+            content = request.form["config"]
+        with configuration_lock(options_path) if saving else nullcontext():
+            path = configuration_path(options_path)
+            if not saving:
+                content = path.read_text(encoding="utf-8")
+            options = read_v3_configuration(StringIO(content), path)
+            ConfigurationV3.model_validate(options)
+            if saving:
+                target = path.resolve()
+                try:
+                    source_stat = target.stat()
+                except FileNotFoundError:
+                    source_stat = None
+                with atomic_configuration_writer(target, source_stat) as file:
+                    file.write(content)
+                success = "Config updated successfully"
     except ValidationError as exc:
         error = str(ConfigValidationError(exc))
     except (OSError, ValueError, yaml.YAMLError) as exc:
@@ -846,40 +858,34 @@ def config_ui_entities():
 
 @v2.route("/config-ui", methods=["GET", "POST"])
 def config_ui():
-    path = configuration_path(Path(app_datapath) / "options.yaml")
+    options_path = Path(app_datapath) / "options.yaml"
+    saving = request.method == "POST"
     error = None
     success = None
     values = None
 
     try:
-        with path.open(encoding="utf-8") as file:
-            values = normalize_v3_config(read_v3_configuration(file, path))
-            source_stat = os.fstat(file.fileno())
+        with configuration_lock(options_path) if saving else nullcontext():
+            path = configuration_path(options_path)
+            with path.open(encoding="utf-8") as file:
+                values = normalize_v3_config(read_v3_configuration(file, path))
+                source_stat = os.fstat(file.fileno())
 
-        if request.method == "POST":
-            sections = build_form_sections(ConfigurationV3, values)
-            updated = apply_form_values(values, sections, request.form)
-            values = updated
-            validated = ConfigurationV3.model_validate(updated)
-            if "homeassistant" in updated and "address" in updated["homeassistant"]:
-                updated["homeassistant"]["address"] = validated.homeassistant.address
-            # Replace only after the complete validated document is written.
-            temporary_path = None
-            try:
+            if saving:
+                sections = build_form_sections(ConfigurationV3, values)
+                updated = apply_form_values(values, sections, request.form)
+                values = updated
+                validated = ConfigurationV3.model_validate(updated)
+                if "homeassistant" in updated and "address" in updated["homeassistant"]:
+                    updated["homeassistant"]["address"] = validated.homeassistant.address
                 comments = migration_comments(path)
-                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
-                    temporary_path = Path(file.name)
+                with atomic_configuration_writer(path, source_stat) as file:
                     write_configuration(updated, file, path)
                     file.write(comments)
                     file.write("\n")
-                    preserve_configuration_metadata(file, source_stat)
-                os.replace(temporary_path, path)
-            finally:
-                if temporary_path is not None:
-                    temporary_path.unlink(missing_ok=True)
-            success = "Config updated successfully"
-        else:
-            ConfigurationV3.model_validate(values)
+                success = "Config updated successfully"
+            else:
+                ConfigurationV3.model_validate(values)
     except ValidationError as exc:
         error = str(ConfigValidationError(exc))
     except (OSError, ValueError, yaml.YAMLError) as exc:

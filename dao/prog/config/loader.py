@@ -178,18 +178,26 @@ def configuration_lock(path: Path):
         yield
 
 
-def write_secrets_file(path: Path, content: str) -> None:
-    """Atomically replace the local secrets file with owner-only permissions."""
+@contextmanager
+def atomic_configuration_writer(path: Path, source_stat: os.stat_result | None = None):
+    """Replace the file only after the complete document has been written."""
     temporary_path = None
     try:
-        # NamedTemporaryFile creates the file with mode 0600 before any writes.
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
             temporary_path = Path(file.name)
-            file.write(content)
+            yield file
+            if source_stat is not None:
+                preserve_configuration_metadata(file, source_stat)
         os.replace(temporary_path, path)
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+
+
+def write_secrets_file(path: Path, content: str) -> None:
+    """Atomically replace the local secrets file with owner-only permissions."""
+    with atomic_configuration_writer(path) as file:
+        file.write(content)
 
 
 def _restore_colliding_keys(value):
