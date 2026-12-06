@@ -7,12 +7,14 @@ import importlib
 import json
 import logging
 import os
+import re
 import stat
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 from pydantic import BaseModel, Field
+from ruamel.yaml import YAML
 
 from dao.prog.config.loader import (
     ConfigurationLoader,
@@ -363,7 +365,9 @@ class TestConfigUIRoutes:
         html = response.get_data(as_text=True)
         assert "Config updated successfully" in html
 
-        saved = json.loads(options_file.read_text())
+        text = options_file.read_text(encoding="utf-8")
+        assert text.endswith("}\n")
+        saved = json.loads(text)
         assert saved["config_version"] == 3
         assert saved["homeassistant"]["address"] == "http://homeassistant.local:8123"
         assert "host" not in saved["homeassistant"]
@@ -415,7 +419,7 @@ class TestConfigUIRoutes:
         assert b"Config updated successfully" in response.data
         with options.open(encoding="utf-8") as file:
             assert read_configuration(file, options)["dao"]["log_level"] == "debug"
-        assert options.read_text(encoding="utf-8").endswith(comments + "\n")
+        assert options.read_text(encoding="utf-8").endswith(comments)
         saved_stat = options.stat()
         assert stat.S_IMODE(saved_stat.st_mode) == 0o664
         if effective_uid == 0:
@@ -564,6 +568,66 @@ def test_raw_editor_preserves_submitted_yaml_and_mode(client, monkeypatch, tmp_p
     assert b"Config updated successfully" in response.data
     assert options.read_text(encoding="utf-8") == content
     assert stat.S_IMODE(options.stat().st_mode) == 0o640
+
+
+def test_config_ui_preserves_yaml_comments_on_repeated_saves(client, monkeypatch, tmp_path):
+    options = tmp_path / "options.yml"
+    original = EXAMPLE.read_text(encoding="utf-8")
+    before_schedule, after_schedule = original.split("\nscheduler:\n")
+    schedule, dao = after_schedule.split("\ndao:\n")
+    footer = "\n# Ignored v2 setting at root:\n# old_setting: true\n"
+    original = (
+        "# My installation\n" + before_schedule + "\ndao:\n"
+        + dao.replace("  log_level: info", "  # Logging\n  log_level: info # my log level")
+        + "scheduler:\n" + schedule.replace("time: '0544'", "time: 0430 # morning run")
+        + "\n" + footer
+    )
+    options.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+
+    with options.open(encoding="utf-8") as file:
+        rows = read_configuration(file, options)["scheduler"]["schedule"]
+    reordered = rows[1:] + rows[:1]
+    log_key = json.dumps(["dao", "log_level"])
+    schedule_key = json.dumps(["scheduler", "schedule"])
+    response = client.post("/v2/config-ui", data={
+        log_key: "debug",
+        schedule_key: json.dumps(reordered),
+    })
+    assert b"Config updated successfully" in response.data
+
+    for level in ("debug", "info"):
+        response = client.post("/v2/config-ui", data={log_key: level})
+        assert b"Config updated successfully" in response.data
+        saved = options.read_text(encoding="utf-8")
+        assert saved.startswith("# My installation\n")
+        assert re.search(rf"  # Logging\n  log_level: {level} +# my log level\n", saved)
+        assert "    - time: 0430 # morning run\n      action: get_meteo_data" in saved
+        assert saved.count("# Ignored v2 setting at root:") == 1
+        assert saved.endswith(footer)
+        with options.open(encoding="utf-8") as file:
+            config = read_configuration(file, options)
+        assert config["scheduler"]["schedule"] == reordered
+
+
+def test_config_ui_rejects_yaml_rewrite_that_changes_other_values(client, monkeypatch, tmp_path):
+    options = tmp_path / "options.yaml"
+    original = EXAMPLE.read_text(encoding="utf-8")
+    options.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+
+    dump = YAML.dump
+
+    def dump_wrong_values(self, document, stream):
+        document["dao"]["dashboard_port"] += 1
+        return dump(self, document, stream)
+
+    with patch("dao.webserver.app.v2.config_yaml.YAML.dump", dump_wrong_values):
+        response = client.post("/v2/config-ui", data={json.dumps(["dao", "log_level"]): "debug"})
+
+    assert b"The YAML rewrite would change configuration values" in response.data
+    assert options.read_text(encoding="utf-8") == original
+    assert set(tmp_path.iterdir()) == {options, tmp_path / ".options.lock"}
 
 
 @pytest.mark.parametrize("editor", ["config", "config-ui"])

@@ -34,7 +34,6 @@ from dao.prog.config.loader import (
     atomic_configuration_writer,
     configuration_lock,
     configuration_path,
-    migration_comments,
     read_configuration,
     read_v3_configuration,
     secrets_file_path,
@@ -51,6 +50,7 @@ from dao.prog.da_report import Report
 from dao.prog.version import __version__
 
 from .config_form import apply_form_values, build_form_sections
+from .config_yaml import render_config_yaml
 
 v2 = Blueprint("v2", __name__)
 
@@ -868,8 +868,10 @@ def config_ui():
         with configuration_lock(options_path) if saving else nullcontext():
             path = configuration_path(options_path)
             with path.open(encoding="utf-8") as file:
-                values = normalize_v3_config(read_v3_configuration(file, path))
+                content = file.read()
+                original = read_v3_configuration(StringIO(content), path)
                 source_stat = os.fstat(file.fileno())
+            values = normalize_v3_config(original)
 
             if saving:
                 sections = build_form_sections(ConfigurationV3, values)
@@ -878,11 +880,12 @@ def config_ui():
                 validated = ConfigurationV3.model_validate(updated)
                 if "homeassistant" in updated and "address" in updated["homeassistant"]:
                     updated["homeassistant"]["address"] = validated.homeassistant.address
-                comments = migration_comments(path)
                 with atomic_configuration_writer(path, source_stat) as file:
-                    write_configuration(updated, file, path)
-                    file.write(comments)
-                    file.write("\n")
+                    if path.suffix.lower() in (".yaml", ".yml"):
+                        file.write(render_config_yaml(path, content, original, updated))
+                    else:
+                        write_configuration(updated, file, path)
+                        file.write("\n")
                 success = "Config updated successfully"
             else:
                 ConfigurationV3.model_validate(values)
