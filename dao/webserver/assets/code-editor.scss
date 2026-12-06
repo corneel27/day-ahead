@@ -4,7 +4,7 @@ code-input {
   width: 100%;
   min-height: 15rem;
 
-  font-family: var(--bs-font-mono);
+  font-family: var(--font-mono, monospace);
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--bs-fg-body);
