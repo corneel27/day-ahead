@@ -87,12 +87,6 @@ class SnapshotMiss(BaseException):
     different model. Catch it by name."""
 
 
-class RecordedReadError(RuntimeError):
-    """Replays a read that also failed during capture (for example an HA
-    entity that returned 404). calc_optimum() handles it the same way it
-    handled the original error, so the replay takes the same fallback."""
-
-
 # ---------------------------------------------------------------------------
 # Config sanitisation / reconstruction
 # ---------------------------------------------------------------------------
@@ -1386,6 +1380,8 @@ class ReplayIO:
 
     # Zet alle class- en module-patches voor deze replaysessie neer: config, reads, writes en de klok.
     def _install_patches(self) -> None:
+        from hassapi.exceptions import ClientError
+
         DaBase, Report, _DBmanagerObj, SolarPredictor, Meteo, da_base_module = _import_targets()
 
         if self._config_dict is None:
@@ -1445,7 +1441,7 @@ class ReplayIO:
         def _replay_get_state(instance, entity_id, *args, **kwargs):
             self._reads.add(entity_id)
             if entity_id not in self._ha_states and entity_id in self._ha_state_errors:
-                raise RecordedReadError(
+                raise ClientError(
                     f"ReplayIO ({self._source}): read of '{entity_id}' failed "
                     f"during capture: {self._ha_state_errors[entity_id]}"
                 )
