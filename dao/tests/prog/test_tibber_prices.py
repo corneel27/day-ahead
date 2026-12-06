@@ -10,6 +10,7 @@ import requests
 
 from dao.lib import da_prices
 from dao.lib.da_prices import DaPrices
+from dao.prog.utils import HTTP_TIMEOUT
 
 START = dt.datetime(2026, 11, 11, tzinfo=dt.UTC)
 
@@ -139,5 +140,5 @@ def test_valid_prices_are_saved(prices, fetch, interval, resolution):
         {"time": int(START.timestamp()) - 3600, "code": "da", "value": 0.2},
     ]
     fetch.assert_called_once()
-    assert fetch.call_args.kwargs["timeout"] == 30
+    assert fetch.call_args.kwargs["timeout"] == HTTP_TIMEOUT
     assert f"resolution: {resolution}" in json.loads(fetch.call_args.kwargs["data"])["query"]
