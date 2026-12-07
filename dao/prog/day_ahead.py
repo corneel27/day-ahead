@@ -26,6 +26,7 @@ from utils import (
 )
 
 from dao.prog.config.models.base import cop_temperature_factor
+from dao.prog.config.models.devices.battery import BatteryConfig
 from dao.prog.da_base import HA_API_ERRORS, DaBase, try_ha_write
 from dao.prog.da_report import Report
 from dao.prog.ev_schedule import format_ev_charge_schedule
@@ -4368,10 +4369,9 @@ class DaCalc(DaBase):
                 stop_omvormer = None
             if stop_omvormer is not None and stop_inverter_id is None:
                 stop_omvormer = None
-            if stop_omvormer is None:
-                stop_str = "2000-01-01 00:00:00"
-            else:
-                stop_str = stop_omvormer.strftime("%Y-%m-%d %H:%M")
+            stop_str = (
+                stop_omvormer.strftime("%Y-%m-%d %H:%M") if stop_omvormer else None
+            )
             df_accu[b].rename(
                 columns={
                     "dc->": "to_battery",
@@ -4397,57 +4397,28 @@ class DaCalc(DaBase):
                     f"Netto vermogen naar(+)/uit(-) batterij {bat_name} "
                     f"zou zijn: {netto_vermogen_bat} W"
                 )
-                if stop_omvormer:
+                if stop_str is not None:
                     logging.info(f"tot: {stop_str}")
             else:
-                feedin_written = self.set_entity_value(
-                    "entity set power feedin",
-                    self.battery_options[b],
-                    netto_vermogen_bat,
+                self._dispatch_battery(
+                    self.battery_options[b], netto_vermogen_bat, new_state, stop_str
                 )
-                stop_written = True
-                if stop_omvormer is not None:
-                    stop_written = try_ha_write(
-                        self.call_service,
-                        stop_inverter_id,
-                        service="set_datetime",
-                        datetime=stop_str,
-                    )
-                mode_written = (
-                    (feedin_written and stop_written) or new_state == battery_state_off_value
-                ) and self.set_entity_option(
-                    "entity set operating mode", self.battery_options[b], new_state
-                )
-                if feedin_written and stop_written and mode_written:
-                    tot_str = f" tot: {stop_str}" if stop_omvormer else ""
-                    logging.info(
-                        f"Netto vermogen naar(+)/uit(-) omvormer {bat_name}: "
-                        f"{netto_vermogen_bat} W{tot_str}"
-                    )
-                if (
-                    stop_inverter_id is not None
-                    and stop_omvormer is None
-                    and feedin_written
-                    and mode_written
-                ):
-                    try_ha_write(
-                        self.call_service,
-                        stop_inverter_id,
-                        service="set_datetime",
-                        datetime=stop_str,
-                    )
+
                 if self.set_entity_value(
                     "entity from battery", self.battery_options[b], from_battery
                 ):
                     logging.info(f"Vermogen uit batterij: {from_battery}W")
+
                 if self.set_entity_value(
                     "entity from pv", self.battery_options[b], from_pv
                 ):
                     logging.info(f"Vermogen dat binnenkomt van pv: {from_pv}W")
+
                 if self.set_entity_value(
                     "entity from ac", self.battery_options[b], from_ac
                 ):
                     logging.info(f"Vermogen dat binnenkomt van ac: {from_ac}W")
+
                 if self.set_entity_value(
                     "entity calculated soc", self.battery_options[b], calculated_soc
                 ):
@@ -4536,7 +4507,6 @@ class DaCalc(DaBase):
         ##################################################
         if self.hp_present: # and self.hp_enabled:  Also switch when hp_enabled has been disabled when required heat has been generated
             entity_hp_switch = self.heating_options.entity_hp_switch
-            start_heatpump = False
             if entity_hp_switch is None:
                 if self.hp_adjustment == "on/off":
                     logging.warning(
@@ -4547,15 +4517,18 @@ class DaCalc(DaBase):
                 switch_state = self._get_dispatch_state(entity_hp_switch)
                 # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
                 hp_should_run = hp_on[0].x > 0.5
-                start_heatpump = hp_should_run and switch_state == "off"
-                if not hp_should_run and switch_state == "on":
+                if hp_should_run and switch_state == "off":
+                    if self.debug:
+                        logging.info("Warmtepomp zou zijn ingeschakeld")
+                    elif try_ha_write(self.turn_on, entity_hp_switch):
+                        logging.info("Warmtepomp ingeschakeld")
+                elif not hp_should_run and switch_state == "on":
                     if self.debug:
                         logging.info("Warmtepomp zou zijn uitgeschakeld")
                     elif try_ha_write(self.turn_off, entity_hp_switch):
                         logging.info("Warmtepomp uitgeschakeld")
             #  power, als entity er is altijd doorzetten
             entity_hp_power = self.heating_options.entity_hp_power
-            power_written = True
             if entity_hp_power is not None and self.hp_adjustment != "on/off":
                 #  elektrisch vermogen in kW
                 hp_power = c_hp[0].x / hour_fraction[0]
@@ -4564,15 +4537,8 @@ class DaCalc(DaBase):
                         f"Elektrisch vermogen warmtepomp zou zijn ingesteld "
                         f"op {hp_power:<0.0f} kW"
                     )
-                else:
-                    power_written = try_ha_write(self.set_value, entity_hp_power, value=hp_power)
-                    if power_written:
-                        logging.info("Elektrisch vermogen warmtepomp ingesteld op %.3f kW", hp_power)
-            if start_heatpump:
-                if self.debug:
-                    logging.info("Warmtepomp zou zijn ingeschakeld")
-                elif power_written and try_ha_write(self.turn_on, entity_hp_switch):
-                    logging.info("Warmtepomp ingeschakeld")
+                elif try_ha_write(self.set_value, entity_hp_power, value=hp_power):
+                    logging.info("Elektrisch vermogen warmtepomp ingesteld op %.3f kW", hp_power)
 
         if self.hp_present:
             #  curve adjustment
@@ -5369,6 +5335,41 @@ class DaCalc(DaBase):
         except HA_API_ERRORS as ex:
             logging.error("Home Assistant get_state mislukt voor %s: %s", entity_id, ex)
             return None
+
+    def _dispatch_battery(
+        self,
+        battery: BatteryConfig,
+        power: int,
+        mode: str | None,
+        stop_time: str | None,
+    ) -> None:
+        stop_entity = battery.entity_stop_inverter
+        # A running inverter can apply a new setpoint immediately.
+        stop_written = stop_time is None or (
+            stop_entity is not None
+            and try_ha_write(
+                self.call_service, stop_entity, service="set_datetime", datetime=stop_time
+            )
+        )
+        if not stop_written or not self.set_entity_value(
+            "entity set power feedin", battery, power
+        ):
+            off_mode = battery.entity_set_operating_mode_off
+            if off_mode is not None:
+                self.set_entity_option("entity set operating mode", battery, off_mode)
+            return
+
+        if self.set_entity_option("entity set operating mode", battery, mode):
+            until = f" tot: {stop_time}" if stop_time is not None else ""
+            logging.info(
+                "Netto vermogen naar(+)/uit(-) omvormer %s: %d W%s",
+                battery.name, power, until,
+            )
+            if stop_entity is not None and stop_time is None:
+                try_ha_write(
+                    self.call_service, stop_entity, service="set_datetime",
+                    datetime="2000-01-01 00:00:00",
+                )
 
     def _dispatch_ev(
         self,

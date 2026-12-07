@@ -9,6 +9,7 @@ from hassapi.exceptions import BadRequest
 from hassapi.models import StateList
 from requests.exceptions import ConnectTimeout
 
+from dao.prog.config.models.devices.battery import BatteryConfig
 from dao.prog.da_base import DaBase, HAStateMismatch, NotificationHandler, try_ha_write
 from dao.prog.day_ahead import DaCalc
 
@@ -31,6 +32,53 @@ def test_write_does_not_hide_programming_errors():
 
     with pytest.raises(TypeError, match="unexpected argument"):
         try_ha_write(write, "input_number.power", value=1)
+
+
+@pytest.mark.parametrize(
+    ("timed", "rejected_service", "expected_services", "expected_mode"),
+    [
+        (False, "set_value", ["set_value", "select_option"], "Uit"),
+        (True, "set_datetime", ["set_datetime", "select_option"], "Uit"),
+        (True, None, ["set_datetime", "set_value", "select_option"], "Aan"),
+        (False, None, ["set_value", "select_option", "set_datetime"], "Aan"),
+    ],
+    ids=["rejected-power", "rejected-timer", "timed-success", "untimed-success"],
+)
+def test_battery_dispatch_orders_writes_and_falls_back_to_off(
+    timed, rejected_service, expected_services, expected_mode, caplog,
+):
+    battery = BatteryConfig.model_construct(
+        name="Battery",
+        entity_set_power_feedin="number.feedin_grid",
+        entity_set_operating_mode="select.ess_operating_mode",
+        entity_stop_inverter="input_datetime.stop_inverter",
+    )
+    calc = DaCalc.__new__(DaCalc)
+    power = 12_000
+    stop_time = "2026-01-14 08:15" if timed else None
+    writes = []
+
+    def call_service(service, entity_id, **data):
+        writes.append((service, entity_id, data))
+        if service == rejected_service:
+            raise BadRequest("write rejected")
+        return StateList()
+
+    calc.call_service = call_service
+    calc.get_state = Mock(return_value=SimpleNamespace(state=str(power)))
+
+    calc._dispatch_battery(battery, power, "Aan", stop_time)
+
+    expected_writes = {
+        "set_value": ("number.feedin_grid", {"value": power}),
+        "select_option": ("select.ess_operating_mode", {"option": expected_mode}),
+        "set_datetime": (
+            "input_datetime.stop_inverter", {"datetime": stop_time or "2000-01-01 00:00:00"}
+        ),
+    }
+    assert writes == [(service, *expected_writes[service]) for service in expected_services]
+    if rejected_service is not None:
+        assert "write rejected" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -91,6 +139,72 @@ def test_notification_write_failure_does_not_trigger_another_notification(caplog
 
     hass.set_value.assert_called_once()
     assert "message too long" in caplog.text
+
+
+@pytest.mark.skipif(
+    os.environ.get("DAO_RUN_SCENARIOS", "").strip().lower() in ("", "0", "false"),
+    reason="requires the scenario solver",
+)
+@pytest.mark.parametrize("reject_write", [True, False], ids=["api-error", "stale-readback"])
+def test_heat_pump_starts_before_power_write_failure(monkeypatch, caplog, reject_write):
+    from dao.prog.da_debug import ReplayIO
+    from dao.prog.scenarios import load
+    from dao.prog.scenarios.build_snapshot import build_config, build_snapshot
+    from dao.prog.scenarios.runner import _solar_patch
+
+    (scenario,) = load(["heatpump-cold-day-runs"])
+    config = build_config(scenario)
+    hp_switch = "switch.heat_pump"
+    hp_power = "number.heat_pump_power"
+    hp_demand = "input_select.heat_pump_demand"
+    config["heating"].update(
+        adjustment="power",
+        entity_hp_switch=hp_switch,
+        entity_hp_power=hp_power,
+        entity_hp_heat_demand=hp_demand,
+    )
+    snapshot = build_snapshot(scenario, config=config)
+    states = snapshot["ha_states"]
+    states.update({hp_switch: "off", hp_power: "0", hp_demand: "max"})
+    writes = []
+    set_value = DaBase.set_value
+
+    def call_service(service, entity_id, **data):
+        if entity_id == hp_switch:
+            writes.append((service, entity_id))
+            states[hp_switch] = service.removeprefix("turn_")
+        elif entity_id == hp_power:
+            writes.append((service, entity_id))
+            assert data["value"] > 0
+            if reject_write:
+                raise BadRequest("power rejected")
+        elif service == "set_value":
+            states[entity_id] = str(data["value"])
+        return StateList()
+
+    monkeypatch.setattr("requests.post", Mock(side_effect=AssertionError("unexpected HA request")))
+    with ReplayIO(snapshot, solver_threads=1) as replay, monkeypatch.context() as patch:
+        patch.setattr(DaBase, "calc_solar_predictions", _solar_patch(scenario))
+        calc = DaCalc()
+        calc.debug = False
+        patch.setattr(calc, "set_value", set_value.__get__(calc))
+        patch.setattr(calc, "call_service", call_service)
+        patch.setattr(calc, "set_state", Mock())
+        patch.setattr(calc, "save_df", Mock())
+
+        assert calc.run_task_function("calc_optimum", logfile=False) == 0
+        assert replay._model.num_solutions > 0
+        calc.save_df.assert_called()
+
+    assert writes == [("turn_on", hp_switch), ("set_value", hp_power)]
+    assert states[hp_switch] == "on"
+    expected_error = "power rejected" if reject_write else "teruggelezen '0'"
+    assert any(
+        f"Home Assistant set_value mislukt voor {hp_power}" in record.getMessage()
+        and expected_error in record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.ERROR
+    )
 
 
 @pytest.mark.skipif(
