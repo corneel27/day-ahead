@@ -22,12 +22,12 @@ from utils import (
     calc_adjustment_heatcurve,
     calc_uur_index,
     convert_timestr,
-    error_handling,
     interpolate,
 )
 
 from dao.prog.config.models.base import cop_temperature_factor
-from dao.prog.da_base import DaBase
+from dao.prog.config.models.devices.battery import BatteryConfig
+from dao.prog.da_base import HA_API_ERRORS, DaBase, try_ha_write
 from dao.prog.da_report import Report
 from dao.prog.ev_schedule import format_ev_charge_schedule
 
@@ -2453,7 +2453,7 @@ class DaCalc(DaBase):
                             "Geen entity om gem. temperatuur te exporteren"
                         )
                     else:
-                        self.set_value(entity_avg_temp, round(avg_temp, 1))
+                        try_ha_write(self.set_value, entity_avg_temp, value=round(avg_temp, 1))
                     logging.info(
                         f"Voorspelde gemiddelde buiten temperatuur: {avg_temp:.1f} °C"
                     )
@@ -4014,711 +4014,610 @@ class DaCalc(DaBase):
         #############################################
         # boiler
         ############################################
-        try:
-            if self.boiler_present and self.boiler_enabled:
-                # 1e-4 kWh: een continue 0 kan als rekenruis (bv. 1e-16) terugkomen
-                if float(c_b[0].x) > 1e-4:
-                    if self.debug:
-                        logging.info("Boiler opwarmen zou zijn geactiveerd")
-                    else:
-                        boiler_activate_entity = self.boiler_options.activate_entity
-                        boiler_switch_entity = self.boiler_options.switch_entity
-                        if (
-                            boiler_activate_entity is None
-                            and boiler_switch_entity is None
-                        ):
-                            logging.warning(
-                                "Er zijn geen entities gedefinieerd voor het opwarmen van de boiler"
-                            )
-                        if boiler_activate_entity:
-                            self.call_service(
-                                self.boiler_options.activate_service,
-                                boiler_activate_entity,
-                            )
-                        if boiler_switch_entity:
-                            self.turn_on(boiler_switch_entity)
-                        # "input_button.hw_trigger")
-                        logging.info("Boiler opwarmen geactiveerd")
+        if self.boiler_present and self.boiler_enabled:
+            # 1e-4 kWh: een continue 0 kan als rekenruis (bv. 1e-16) terugkomen
+            if float(c_b[0].x) > 1e-4:
+                if self.debug:
+                    logging.info("Boiler opwarmen zou zijn geactiveerd")
                 else:
-                    logging.info("Boiler opwarmen niet geactiveerd")
-                boiler_st_index = -1
-                for u in range(U):
-                    # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
-                    if boiler_start[u].x > 0.5:
-                        boiler_st_index = u
-                        break
-                if boiler_st_index >= 0:
-                    j = boiler_st_index
-                    while j < U and (boiler_finish[j].x)< 0.5:
-                        j+=1
-                    num_int = j - boiler_st_index +1
-                    boiler_start_opwarmen = tijd[boiler_st_index]
-                    logging.info(
-                        f"Boiler opwarmen ingepland vanaf: {boiler_start_opwarmen} "
-                        f"met {num_int} interval(len)"
-                    )
-
-                # toe- afname waarde energie boiler kWh - euro
-                boiler_opslag_el = (boiler_temp[U].x - boiler_temp[0].x) * (
-                    boiler_spec_heat / (3600 * boiler_cop)
-                )
-                boiler_opslag_fin = boiler_opslag_el * p_avg
-                logging.info(
-                    f"Boiler temperatuur {boiler_temp[U].x:.1f} °C, "
-                    f" waardering: {boiler_opslag_el:.3f} kWh = {boiler_opslag_fin:.2f} euro"
-                )
-            ###########################################
-            # grid
-            ###########################################
-            grid_balance = abs(c_l[0].x - c_t[0].x) <= 0.01
-            balance_state = "on" if grid_balance else "off"
-            if self.debug:
-                logging.info(f"Grid balanceren zou zijn: {balance_state}")
+                    boiler_activate_entity = self.boiler_options.activate_entity
+                    boiler_switch_entity = self.boiler_options.switch_entity
+                    if (
+                        boiler_activate_entity is None
+                        and boiler_switch_entity is None
+                    ):
+                        logging.warning(
+                            "Er zijn geen entities gedefinieerd voor het opwarmen van de boiler"
+                        )
+                    if boiler_activate_entity and try_ha_write(
+                        self.call_service,
+                        boiler_activate_entity,
+                        service=self.boiler_options.activate_service,
+                    ):
+                        logging.info("Boiler opwarmen geactiveerd via %s", boiler_activate_entity)
+                    if boiler_switch_entity and try_ha_write(self.turn_on, boiler_switch_entity):
+                        logging.info("Boiler opwarmen geactiveerd via %s", boiler_switch_entity)
             else:
-                self.set_entity_state("entity balance switch", self.grid, balance_state)
-                logging.info(f"Grid balanceren: {balance_state}")
-            grid_set_point = round(1000 * (c_l[0].x - c_t[0].x) / hour_fraction[0], 0)
-            logging.info(f"Grid set point: {grid_set_point} W")
-            if not self.debug:
-                # export the ess grid setpoint in W
-                self.set_entity_value(
-                    "entity_grid_setpoint",
-                    self.grid,
-                    grid_set_point,
+                logging.info("Boiler opwarmen niet geactiveerd")
+            boiler_st_index = -1
+            for u in range(U):
+                # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
+                if boiler_start[u].x > 0.5:
+                    boiler_st_index = u
+                    break
+            if boiler_st_index >= 0:
+                j = boiler_st_index
+                while j < U and (boiler_finish[j].x)< 0.5:
+                    j+=1
+                num_int = j - boiler_st_index +1
+                boiler_start_opwarmen = tijd[boiler_st_index]
+                logging.info(
+                    f"Boiler opwarmen ingepland vanaf: {boiler_start_opwarmen} "
+                    f"met {num_int} interval(len)"
                 )
-            #####################################
 
-            ###########################################
-            # ev
-            ##########################################
-            """
-            # build the first line (hour + amps)
-            amps = "    ".join(f"{ev_charge_stages[e][cs]['ampere']:4.1f}A" for cs in range(ECS[e]))
-            line1 = f"uur   {amps}"
-            logging.info(line1)
-            
-            # build the second header line
-            line2 = "    cons   power    on    off   part  bound"
-            logging.info(line2)
-            
-            # if you had subsequent columns per stop, build them the same way:
-            # cols = "    ".join(str(value) for value in some_list)
-            # logging.info(f"{some_label}   {cols}")            
-            """
-            for e in range(EV):
-                if (
-                    (ready_u[e] < U)
-                    and (self.log_level <= logging.INFO)
-                ):
-                    logging.info(
-                        f"Inzet-factor laden {self.ev_options[e].name} per stop"
-                    )
-                    amps = "         ".join(
-                        f"{ev_charge_stages[e][cs]['ampere']:4.1f}A"
+            # toe- afname waarde energie boiler kWh - euro
+            boiler_opslag_el = (boiler_temp[U].x - boiler_temp[0].x) * (
+                boiler_spec_heat / (3600 * boiler_cop)
+            )
+            boiler_opslag_fin = boiler_opslag_el * p_avg
+            logging.info(
+                f"Boiler temperatuur {boiler_temp[U].x:.1f} °C, "
+                f" waardering: {boiler_opslag_el:.3f} kWh = {boiler_opslag_fin:.2f} euro"
+            )
+        ###########################################
+        # grid
+        ###########################################
+        grid_balance = abs(c_l[0].x - c_t[0].x) <= 0.01
+        balance_state = "on" if grid_balance else "off"
+        if self.debug:
+            logging.info(f"Grid balanceren zou zijn: {balance_state}")
+        elif self.set_entity_state("entity balance switch", self.grid, balance_state):
+            logging.info(f"Grid balanceren: {balance_state}")
+        grid_set_point = round(1000 * (c_l[0].x - c_t[0].x) / hour_fraction[0], 0)
+        logging.info(f"Grid set point: {grid_set_point} W")
+        if not self.debug:
+            # export the ess grid setpoint in W
+            self.set_entity_value(
+                "entity_grid_setpoint",
+                self.grid,
+                grid_set_point,
+            )
+        #####################################
+
+        ###########################################
+        # ev
+        ##########################################
+        for e in range(EV):
+            if (
+                (ready_u[e] < U)
+                and (self.log_level <= logging.INFO)
+            ):
+                logging.info(
+                    f"Inzet-factor laden {self.ev_options[e].name} per stop"
+                )
+                amps = "         ".join(
+                    f"{ev_charge_stages[e][cs]['ampere']:4.1f}A"
+                    for cs in range(ECS[e])
+                )
+                line1 = f"  uur        {amps}   cons   power     on   off  part bound    soc   delta    cost"
+                logging.info(line1)
+
+                for u in range(ready_u[e] + 1):
+                    line2 = f"{uur[u]}  "
+                    stages = "   ".join(
+                        f"{stage_factor[e][cs][u].x:.4f}({stage_on[e][cs][u].x})"
                         for cs in range(ECS[e])
                     )
-                    line1 = f"  uur        {amps}   cons   power     on   off  part bound    soc   delta    cost"
-                    logging.info(line1)
+                    line2 += stages + (
+                        f"  {c_ev[e][u].x:.3f}  {p_ev[e][u].x:.3f} "
+                        f"   {ev_is_on[e][u].x}"
+                        f"   {ev_is_off[e][u].x}"
+                        f"   {ev_is_partial[e][u].x}"
+                        f"   {ev_boundary_stop[e][u].x}"
+                        f"   {ev_soc_kwh[e][u].x:.3f}"
+                        f"   {ev_delta_soc[e][u].x:.3f}"
+                        f"   {low_soc_penalty_int[e][u].x:.3f}"
+                    )
+                    logging.info(line2)
 
-                    for u in range(ready_u[e] + 1):
-                        line2 = f"{uur[u]}  "
-                        stages = "   ".join(
-                            f"{stage_factor[e][cs][u].x:.4f}({stage_on[e][cs][u].x})"
-                            for cs in range(ECS[e])
-                        )
-                        line2 += stages + (
-                            f"  {c_ev[e][u].x:.3f}  {p_ev[e][u].x:.3f} "
-                            f"   {ev_is_on[e][u].x}"
-                            f"   {ev_is_off[e][u].x}"
-                            f"   {ev_is_partial[e][u].x}"
-                            f"   {ev_boundary_stop[e][u].x}"
-                            f"   {ev_soc_kwh[e][u].x:.3f}"
-                            f"   {ev_delta_soc[e][u].x:.3f}"
-                            f"   {low_soc_penalty_int[e][u].x:.3f}"
-                        )
-                        logging.info(line2)
-
-                start_ev_laden = stop_ev_laden = None
-                for u in range(U):
-                    # 1e-4 kWh: een continue 0 kan als rekenruis (bv. 1e-14) terugkomen
-                    if c_ev[e][u].x > 1e-4:
-                        if start_ev_laden is None:
-                            start_ev_laden = tijd[u]
-                    else:
-                        if start_ev_laden is not None and c_ev[e][u - 1].x > 1e-4:
-                            stop_ev_laden = tijd[u]
-                if start_ev_laden is not None:
-                    if stop_ev_laden is None:
-                        stop_ev_laden = tijd[U - 1] + dt.timedelta(
-                            seconds=self.interval_s
-                        )
+            start_ev_laden = stop_ev_laden = None
+            for u in range(U):
+                # 1e-4 kWh: een continue 0 kan als rekenruis (bv. 1e-14) terugkomen
+                if c_ev[e][u].x > 1e-4:
+                    if start_ev_laden is None:
+                        start_ev_laden = tijd[u]
+                else:
+                    if start_ev_laden is not None and c_ev[e][u - 1].x > 1e-4:
+                        stop_ev_laden = tijd[u]
+            if start_ev_laden is not None:
+                if stop_ev_laden is None:
+                    stop_ev_laden = tijd[U - 1] + dt.timedelta(
+                        seconds=self.interval_s
+                    )
+                logging.info(
+                    f"{self.ev_options[e].name} wordt geladen tussen "
+                    f"{start_ev_laden} en {stop_ev_laden}"
+                )
+            else:
+                logging.info(
+                    f"Laden van {self.ev_options[e].name} is niet ingepland"
+                )
+            logging.info(f"Aantal partial stops: {ev_partial_sum[e].x:2.0f}")
+            logging.info(f"Aantal boundary stops: {ev_boundary_sum[e].x:2.0f}")
+            logging.info(f"Aantal start/stops: {ev_start_stops_sum[e].x:2.0f}")
+            logging.info(f"Penalty per start/stop: {ev_switch_cost[e]:4.3f}")
+            logging.info(f"Totale switch kosten: {switch_cost[e].x:4.2f}")
+            entity_charging_schedule = self.ev_options[e].entity_charging_schedule
+            if entity_charging_schedule is not None:
+                schedule_intervals = (
+                    ready_u[e] + 1 if ready_u[e] < U else 0
+                )
+                charging_schedule = format_ev_charge_schedule(
+                    timestamps=tijd[:schedule_intervals],
+                    stage_energy=[
+                        [stage_consumption[e][cs][u].x for cs in range(ECS[e])]
+                        for u in range(schedule_intervals)
+                    ],
+                    stage_powers=[
+                        ev_charge_stages[e][cs]["power"]
+                        for cs in range(ECS[e])
+                    ],
+                    stage_amperes=[
+                        ev_charge_stages[e][cs]["ampere"]
+                        for cs in range(ECS[e])
+                    ],
+                    calculation_start=start_dt,
+                )
+                logging.info(
+                    f"Laadschema {self.ev_options[e].name}: {charging_schedule}"
+                )
+                if self.debug:
                     logging.info(
-                        f"{self.ev_options[e].name} wordt geladen tussen "
-                        f"{start_ev_laden} en {stop_ev_laden}"
+                        f"Laadschema voor {self.ev_options[e].name} zou naar "
+                        f"'{entity_charging_schedule}' zijn geschreven"
                     )
                 else:
-                    logging.info(
-                        f"Laden van {self.ev_options[e].name} is niet ingepland"
-                    )
-                logging.info(f"Aantal partial stops: {ev_partial_sum[e].x:2.0f}")
-                logging.info(f"Aantal boundary stops: {ev_boundary_sum[e].x:2.0f}")
-                logging.info(f"Aantal start/stops: {ev_start_stops_sum[e].x:2.0f}")
-                logging.info(f"Penalty per start/stop: {ev_switch_cost[e]:4.3f}")
-                logging.info(f"Totale switch kosten: {switch_cost[e].x:4.2f}")
-                entity_charging_schedule = self.ev_options[e].entity_charging_schedule
-                if entity_charging_schedule is not None:
-                    schedule_intervals = (
-                        ready_u[e] + 1 if ready_u[e] < U else 0
-                    )
-                    charging_schedule = format_ev_charge_schedule(
-                        timestamps=tijd[:schedule_intervals],
-                        stage_energy=[
-                            [stage_consumption[e][cs][u].x for cs in range(ECS[e])]
-                            for u in range(schedule_intervals)
-                        ],
-                        stage_powers=[
-                            ev_charge_stages[e][cs]["power"]
-                            for cs in range(ECS[e])
-                        ],
-                        stage_amperes=[
-                            ev_charge_stages[e][cs]["ampere"]
-                            for cs in range(ECS[e])
-                        ],
-                        calculation_start=start_dt,
-                    )
-                    logging.info(
-                        f"Laadschema {self.ev_options[e].name}: {charging_schedule}"
-                    )
-                    if self.debug:
-                        logging.info(
-                            f"Laadschema voor {self.ev_options[e].name} zou naar "
-                            f"'{entity_charging_schedule}' zijn geschreven"
-                        )
-                    else:
-                        self.set_value(entity_charging_schedule, charging_schedule)
-                entity_charge_switch = self.ev_options[e].charge_switch
-                entity_charging_ampere = self.ev_options[e].entity_set_charging_ampere
-                if ev_instant_charge[e]:
-                    entity_stop_laden = None
-                else:
-                    entity_stop_laden = self.ev_options[e].entity_stop_charging
-                old_switch_state = self.get_state(entity_charge_switch).state
-                old_ampere_state = self.get_state(entity_charging_ampere).state
-                new_ampere_state = 0
-                new_switch_state = "off"
-                new_state_stop_laden = None  # "2000-01-01 00:00:00"
+                    try_ha_write(self.set_value, entity_charging_schedule, value=charging_schedule)
+            entity_charge_switch = self.ev_options[e].charge_switch
+            entity_charging_ampere = self.ev_options[e].entity_set_charging_ampere
+            if ev_instant_charge[e]:
+                entity_stop_laden = None
+            else:
+                entity_stop_laden = self.ev_options[e].entity_stop_charging
+            old_switch_state = self._get_dispatch_state(entity_charge_switch)
+            old_ampere_state = self._get_dispatch_state(entity_charging_ampere)
+            new_ampere_state = 0
+            new_switch_state = "off"
+            new_state_stop_laden = None  # "2000-01-01 00:00:00"
 
-                line = "  ".join(
-                    f"{stage_factor[e][cs][0].x:.2f}" for cs in range(ECS[e])[1:]
+            line = "  ".join(
+                f"{stage_factor[e][cs][0].x:.2f}" for cs in range(ECS[e])[1:]
+            )
+            logging.debug(line)
+            # na de exclusiviteits-constraint hoort er maar een laadstap
+            # actief te zijn. we nemen de stap met het grootste aandeel,
+            # niet de eerste. hele kleine waarden zijn rekenruis van de
+            # solver en negeren we.
+            stage_tol = 1e-4
+            active_stages = [
+                cs
+                for cs in range(ECS[e])[1:]
+                if stage_factor[e][cs][0].x > stage_tol
+            ]
+            if len(active_stages) > 1:
+                logging.warning(
+                    f"Meer dan een laadstap actief voor "
+                    f"{self.ev_options[e].name}: {active_stages}. "
+                    f"De stap met het grootste aandeel wordt gebruikt."
                 )
-                logging.debug(line)
-                # na de exclusiviteits-constraint hoort er maar een laadstap
-                # actief te zijn. we nemen de stap met het grootste aandeel,
-                # niet de eerste. hele kleine waarden zijn rekenruis van de
-                # solver en negeren we.
-                stage_tol = 1e-4
-                active_stages = [
-                    cs
-                    for cs in range(ECS[e])[1:]
-                    if stage_factor[e][cs][0].x > stage_tol
-                ]
-                if len(active_stages) > 1:
-                    logging.warning(
-                        f"Meer dan een laadstap actief voor "
-                        f"{self.ev_options[e].name}: {active_stages}. "
-                        f"De stap met het grootste aandeel wordt gebruikt."
+            if len(active_stages) > 0:
+                cs = max(
+                    active_stages, key=lambda k: stage_factor[e][k][0].x
+                )
+                stage_fraction = stage_factor[e][cs][0].x
+                new_ampere_state = ev_charge_stages[e][cs]["ampere"]
+                if new_ampere_state > 0:
+                    new_switch_state = "on"
+                if (stage_fraction < 1) and (
+                    energy_needed[e] > (ev_accu_in[e][0].x + 0.01)
+                ):
+                    # stage_fraction is een deel van dit interval, niet van
+                    # een heel uur. daarom maal hour_fraction[0].
+                    new_ts = (
+                        start_dt.timestamp()
+                        + stage_fraction * hour_fraction[0] * 3600
                     )
-                if len(active_stages) > 0:
-                    cs = max(
-                        active_stages, key=lambda k: stage_factor[e][k][0].x
-                    )
-                    stage_fraction = stage_factor[e][cs][0].x
-                    new_ampere_state = ev_charge_stages[e][cs]["ampere"]
-                    if new_ampere_state > 0:
-                        new_switch_state = "on"
-                    if (stage_fraction < 1) and (
-                        energy_needed[e] > (ev_accu_in[e][0].x + 0.01)
-                    ):
-                        # stage_fraction is een deel van dit interval, niet van
-                        # een heel uur. daarom maal hour_fraction[0].
-                        new_ts = (
-                            start_dt.timestamp()
-                            + stage_fraction * hour_fraction[0] * 3600
-                        )
-                        stop_laden = dt.datetime.fromtimestamp(int(new_ts))
-                        new_state_stop_laden = stop_laden.strftime("%Y-%m-%d %H:%M")
-                ev_name = self.ev_options[e].name
-                logging.info(f"Berekeningsuitkomst voor opladen van {ev_name}:")
-                logging.info(
-                    f"- aantal ampere {new_ampere_state}A (was {old_ampere_state}A)"
+                    stop_laden = dt.datetime.fromtimestamp(int(new_ts))
+                    new_state_stop_laden = stop_laden.strftime("%Y-%m-%d %H:%M")
+            ev_name = self.ev_options[e].name
+            logging.info(f"Berekeningsuitkomst voor opladen van {ev_name}:")
+            logging.info(
+                f"- aantal ampere {new_ampere_state}A (was {old_ampere_state}A)"
+            )
+            logging.info(
+                f"- stand schakelaar '{new_switch_state}' (was '{old_switch_state}')"
+            )
+            if entity_stop_laden is not None and new_state_stop_laden is not None:
+                logging.info(f"- stop laden op {new_state_stop_laden}")
+            logging.info(f"- positie: {ev_position[e]}")
+            logging.info(f"- ingeplugd: {ev_plugged_in[e]}")
+            if float(new_ampere_state) > 0.0:
+                if ev_position[e] != "home":
+                    logging.warning(f"Laden van {ev_name} kan niet worden aangezet, want "
+                                f"deze is niet thuis")
+                if not ev_plugged_in[e]:
+                    logging.warning(f"Laden van {ev_name} kan niet worden aangezet, want "
+                                f"deze is niet ingeplugged")
+            if ev_position[e] == "home" and ev_plugged_in[e]:
+                self._dispatch_ev(
+                    ev_name,
+                    entity_charge_switch,
+                    entity_charging_ampere,
+                    old_switch_state,
+                    new_ampere_state,
+                    entity_stop_laden,
+                    new_state_stop_laden,
                 )
-                logging.info(
-                    f"- stand schakelaar '{new_switch_state}' (was '{old_switch_state}')"
-                )
-                if entity_stop_laden is not None and new_state_stop_laden is not None:
-                    logging.info(f"- stop laden op {new_state_stop_laden}")
-                logging.info(f"- positie: {ev_position[e]}")
-                logging.info(f"- ingeplugd: {ev_plugged_in[e]}")
-                if float(new_ampere_state) > 0.0:
-                    if ev_position[e] != "home":
-                        logging.warning(f"Laden van {ev_name} kan niet worden aangezet, want "
-                                    f"deze is niet thuis")
-                    if not ev_plugged_in[e]:
-                        logging.warning(f"Laden van {ev_name} kan niet worden aangezet, want "
-                                    f"deze is niet ingeplugged")
-                if ev_position[e] == "home" and ev_plugged_in[e]:
-                    if float(new_ampere_state) > 0.0:
-                        if old_switch_state == "off":
-                            if self.debug:
-                                logging.info(
-                                    f"Laden van {ev_name} zou zijn aangezet "
-                                    f"met {new_ampere_state} ampere"
-                                )
-                            else:
-                                logging.info(
-                                    f"Laden van {ev_name} aangezet "
-                                    f"met {new_ampere_state} ampere via "
-                                    f"'{entity_charging_ampere}'"
-                                )
-                                self.set_value(entity_charging_ampere, new_ampere_state)
-                                self.turn_on(entity_charge_switch)
-                                if entity_stop_laden is not None and new_state_stop_laden is not None:
-                                    self.call_service(
-                                        "set_datetime",
-                                        entity_id=entity_stop_laden,
-                                        datetime=new_state_stop_laden,
-                                    )
-                        if old_switch_state == "on":
-                            if self.debug:
-                                logging.info(
-                                    f"Laden van {ev_name} zou zijn doorgegaan "
-                                    f"met {new_ampere_state} A"
-                                )
-                            else:
-                                logging.info(
-                                    f"Laden van {ev_name} is doorgegaan "
-                                    f"met {new_ampere_state} A"
-                                )
-                                self.set_value(entity_charging_ampere, new_ampere_state)
-                                if entity_stop_laden is not None and new_state_stop_laden is not None:
-                                    self.call_service(
-                                        "set_datetime",
-                                        entity_id=entity_stop_laden,
-                                        datetime=new_state_stop_laden,
-                                    )
-                    else:
-                        if old_switch_state == "on":
-                            if self.debug:
-                                logging.info(f"Laden van {ev_name} zou zijn uitgezet")
-                            else:
-                                self.set_value(entity_charging_ampere, 0)
-                                self.turn_off(entity_charge_switch)
-                                logging.info(f"Laden van {ev_name} uitgezet")
-                                if entity_stop_laden is not None and new_state_stop_laden is not None:
-                                    self.call_service(
-                                        "set_datetime",
-                                        entity_id=entity_stop_laden,
-                                        datetime=new_state_stop_laden,
-                                    )
+            else:
+                logging.info(f"{ev_name} is niet thuis of niet ingeplugd")
+            logging.info(
+                f"Evaluatie status laden {ev_name} op "
+                f""
+                f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}"
+            )
+            logging.info(
+                "- schakelaar laden: %s", self._get_dispatch_state(entity_charge_switch)
+            )
+            logging.info(
+                "- aantal ampere: %s", self._get_dispatch_state(entity_charging_ampere)
+            )
+
+        #######################################
+        # solar
+        ######################################
+        for s in range(solar_num):
+            if entity_pv_ac_switch[s] is not None:
+                entity_pv_switch = entity_pv_ac_switch[s]
+                switch_state = self._get_dispatch_state(entity_pv_switch)
+                pv_name = self.solar[s].name
+                # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
+                if (pv_ac_on_off[s][0].x > 0.5) or (solar_prod[s][0] == 0.0):
+                    if switch_state == "off":
+                        if self.debug:
+                            logging.info(f"PV {pv_name} zou zijn aangezet")
+                        elif try_ha_write(self.turn_on, entity_pv_switch):
+                            logging.info(f"PV {pv_name} aangezet")
                 else:
-                    logging.info(f"{ev_name} is niet thuis of niet ingeplugd")
-                logging.info(
-                    f"Evaluatie status laden {ev_name} op "
-                    f""
-                    f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')}"
+                    if switch_state == "on":
+                        if self.debug:
+                            logging.info(f"PV {pv_name} zou zijn uitgezet")
+                        elif try_ha_write(self.turn_off, entity_pv_switch):
+                            logging.info(f"PV {pv_name} uitgezet")
+
+        ############################################
+        # battery
+        ############################################
+        for b in range(B):
+            # vermogen aan ac kant
+            netto_vermogen_bat = int(1000 * (ac_to_dc[b][0].x - ac_from_dc[b][0].x))
+            minimum_power = int(self.battery_options[b].minimum_power)
+            battery_state_on_value = self.battery_options[
+                b
+            ].entity_set_operating_mode_on
+            battery_state_off_value = self.battery_options[
+                b
+            ].entity_set_operating_mode_off
+            bat_name = self.battery_options[b].name
+            stop_inverter_id = self.battery_options[b].entity_stop_inverter
+            if abs(netto_vermogen_bat) <= 20:
+                netto_vermogen_bat = 0
+                new_state = battery_state_off_value
+                stop_omvormer = None
+            elif grid_balance:
+                new_state = battery_state_on_value
+                stop_omvormer = None
+            elif (
+                minimum_power > 0
+                and abs(netto_vermogen_bat) < minimum_power
+                and minimum_power <= round(reduce_power_hours[b][0] * 1000)
+                    and stop_inverter_id is not None
+                and (
+                    len(reduce_power_low_soc[b]) == 0
+                    or start_soc[b]
+                    > reduce_power_low_soc[b][len(reduce_power_low_soc[b]) - 1].soc
                 )
-                logging.info(
-                    f"- schakelaar laden: {self.get_state(entity_charge_switch).state}"
+                and (
+                    len(reduce_power_high_soc[b]) == 0
+                    or start_soc[b] < reduce_power_high_soc[b][0].soc
                 )
+            ):
+                new_state = battery_state_on_value
+                new_ts = (
+                    start_dt.timestamp()
+                    + (abs(netto_vermogen_bat) / minimum_power) * self.interval_s
+                )
+                stop_omvormer = dt.datetime.fromtimestamp(int(new_ts))
+                if netto_vermogen_bat > 0:
+                    netto_vermogen_bat = minimum_power
+                else:
+                    netto_vermogen_bat = -minimum_power
+            elif ac_to_dc[b][0].x > 0.0:  # laden met optimaal vermogen
+                sum_weight_factor = 0
+                sum_power = 0  # in W
+                for cs in range(CS[b]):
+                    wf = ac_to_dc_w[b][0][cs].x
+                    if wf > 0:
+                        sum_weight_factor += wf
+                        sum_power += wf * charge_stages[b][cs]["power"]
+                if sum_power > 0:
+                    new_state = battery_state_on_value
+                    netto_vermogen_bat = round(sum_power)
+                stop_omvormer = None
+            elif ac_from_dc[b][0].x > 0.0:  # ontladen met optimaal vermogen
+                sum_weight_factor = 0
+                sum_power = 0  # in W
+                for ds in range(DS[b]):
+                    wf = ac_from_dc_w[b][0][ds].x
+                    if wf > 0:
+                        sum_weight_factor += wf
+                        sum_power += wf * discharge_stages[b][ds]["power"]
+                if sum_power > 0:
+                    new_state = battery_state_on_value
+                    netto_vermogen_bat = -round(sum_power)
+                stop_omvormer = None
+            else:
+                new_state = battery_state_on_value
+                stop_omvormer = None
+            if stop_omvormer is not None and stop_inverter_id is None:
+                stop_omvormer = None
+            stop_str = (
+                stop_omvormer.strftime("%Y-%m-%d %H:%M") if stop_omvormer else None
+            )
+            df_accu[b].rename(
+                columns={
+                    "dc->": "to_battery",
+                    "pv->dc": "from_pv",
+                    "->dc": "from_ac",
+                },
+                inplace=True,
+            )
+            first_row = df_accu[b].iloc[0]
+            from_battery = int(
+                -first_row.to_battery.kWh * 1000 / hour_fraction_first_interval
+            )
+            from_pv = int(
+                first_row.from_pv.kWh * 1000 / hour_fraction_first_interval
+            )
+            from_ac = int(
+                first_row.from_ac.kWh * 1000 / hour_fraction_first_interval
+            )
+            calculated_soc = round(soc[b][1].x, 1)
+            logging.info(f"Cycle cost {bat_name}: {cycle_cost[b].x:<0.2f} euro")
+            if self.debug:
                 logging.info(
-                    f"- aantal ampere: {self.get_state(entity_charging_ampere).state}"
+                    f"Netto vermogen naar(+)/uit(-) batterij {bat_name} "
+                    f"zou zijn: {netto_vermogen_bat} W"
+                )
+                if stop_str is not None:
+                    logging.info(f"tot: {stop_str}")
+            else:
+                self._dispatch_battery(
+                    self.battery_options[b], netto_vermogen_bat, new_state, stop_str
                 )
 
-            #######################################
-            # solar
-            ######################################
-            for s in range(solar_num):
-                if entity_pv_ac_switch[s] is not None:
-                    entity_pv_switch = entity_pv_ac_switch[s]
-                    switch_state = self.get_state(entity_pv_switch).state
-                    pv_name = self.solar[s].name
+                if self.set_entity_value(
+                    "entity from battery", self.battery_options[b], from_battery
+                ):
+                    logging.info(f"Vermogen uit batterij: {from_battery}W")
+
+                if self.set_entity_value(
+                    "entity from pv", self.battery_options[b], from_pv
+                ):
+                    logging.info(f"Vermogen dat binnenkomt van pv: {from_pv}W")
+
+                if self.set_entity_value(
+                    "entity from ac", self.battery_options[b], from_ac
+                ):
+                    logging.info(f"Vermogen dat binnenkomt van ac: {from_ac}W")
+
+                if self.set_entity_value(
+                    "entity calculated soc", self.battery_options[b], calculated_soc
+                ):
+                    logging.info(f"Waarde SoC na eerste uur: {calculated_soc}%")
+
+            for s in range(pv_dc_num[b]):
+                entity_pv_switch = self.battery_options[b].solar[s].entity_pv_switch
+                if entity_pv_switch == "":
+                    entity_pv_switch = None
+                if entity_pv_switch is not None:
+                    switch_state = self._get_dispatch_state(entity_pv_switch)
+                    pv_name = self.battery_options[b].solar[s].name
                     # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
-                    if (pv_ac_on_off[s][0].x > 0.5) or (solar_prod[s][0] == 0.0):
+                    if pv_dc_on_off[b][s][0].x > 0.5 or pv_prod_dc[b][s][0] == 0.0:
                         if switch_state == "off":
                             if self.debug:
                                 logging.info(f"PV {pv_name} zou zijn aangezet")
-                            else:
-                                self.turn_on(entity_pv_switch)
+                            elif try_ha_write(self.turn_on, entity_pv_switch):
                                 logging.info(f"PV {pv_name} aangezet")
                     else:
                         if switch_state == "on":
                             if self.debug:
                                 logging.info(f"PV {pv_name} zou zijn uitgezet")
-                            else:
-                                self.turn_off(entity_pv_switch)
+                            elif try_ha_write(self.turn_off, entity_pv_switch):
                                 logging.info(f"PV {pv_name} uitgezet")
 
-            ############################################
-            # battery
-            ############################################
-            for b in range(B):
-                # vermogen aan ac kant
-                netto_vermogen_bat = int(1000 * (ac_to_dc[b][0].x - ac_from_dc[b][0].x))
-                minimum_power = int(self.battery_options[b].minimum_power)
-                battery_state_on_value = self.battery_options[
-                    b
-                ].entity_set_operating_mode_on
-                battery_state_off_value = self.battery_options[
-                    b
-                ].entity_set_operating_mode_off
-                bat_name = self.battery_options[b].name
-                stop_inverter_id = self.battery_options[b].entity_stop_inverter
-                if abs(netto_vermogen_bat) <= 20:
-                    netto_vermogen_bat = 0
-                    new_state = battery_state_off_value
-                    stop_omvormer = None
-                elif grid_balance:
-                    new_state = battery_state_on_value
-                    stop_omvormer = None
-                elif (
-                    minimum_power > 0
-                    and abs(netto_vermogen_bat) < minimum_power
-                    and minimum_power <= round(reduce_power_hours[b][0] * 1000)
-                    and stop_inverter_id is not None
-                    and (
-                        len(reduce_power_low_soc[b]) == 0
-                        or start_soc[b]
-                        > reduce_power_low_soc[b][len(reduce_power_low_soc[b]) - 1].soc
+        ############################################
+        # battery next action (HA standby scheduling)
+        ############################################
+        for b in range(B):
+            entity_battery_next_action = self.battery_options[
+                b
+            ].entity_battery_next_action
+            if entity_battery_next_action is None:
+                continue
+            bat_name = self.battery_options[b].name
+            # same ~20W deadband as the u=0 dispatch logic above, but
+            # compared against the SoC delta (kWh).
+            # The threshold is converted to an energy-per-interval
+            # figure (not the delta to a %) to stay clear of the
+            # solver's own optimality gap noise on tiny SoC moves.
+            battery_idle_threshold_w = 20
+            found_u = None
+            found_soc_delta_kwh = None
+            for u in range(U):
+                soc_delta_kwh = (soc[b][u + 1].x - soc[b][u].x) * one_soc[b]
+                threshold_kwh = battery_idle_threshold_w / 1000 * hour_fraction[u]
+                if abs(soc_delta_kwh) > threshold_kwh:
+                    found_u = u
+                    found_soc_delta_kwh = soc_delta_kwh
+                    break
+            if found_u is not None:
+                next_action_dt = tijd[found_u]
+            else:
+                # no activity anywhere in the horizon: confirmed idle
+                # until the end of the horizon
+                next_action_dt = tijd[U - 1] + dt.timedelta(
+                    seconds=self.interval_s
+                )
+            next_action_str = next_action_dt.strftime("%Y-%m-%d %H:%M")
+            if found_u is not None:
+                logging.info(
+                    f"Volgende actie batterij {bat_name}: {next_action_str} "
+                    f"(interval {found_u}, SoC-delta {found_soc_delta_kwh:.3f} kWh)"
+                )
+            else:
+                logging.info(
+                    f"Volgende actie batterij {bat_name}: {next_action_str} "
+                    f"(einde horizon, geen activiteit gevonden)"
+                )
+            if self.debug:
+                logging.info(
+                    f"Zou zijn geschreven naar {entity_battery_next_action}: "
+                    f"{next_action_str}"
+                )
+            else:
+                try_ha_write(
+                    self.call_service,
+                    entity_battery_next_action,
+                    service="set_datetime",
+                    datetime=next_action_str,
+                )
+
+        ##################################################
+        # heatpump
+        ##################################################
+        if self.hp_present: # and self.hp_enabled:  Also switch when hp_enabled has been disabled when required heat has been generated
+            entity_hp_switch = self.heating_options.entity_hp_switch
+            if entity_hp_switch is None:
+                if self.hp_adjustment == "on/off":
+                    logging.warning(
+                        "Geen entity om warmtepomp in/uit te schakelen"
                     )
-                    and (
-                        len(reduce_power_high_soc[b]) == 0
-                        or start_soc[b] < reduce_power_high_soc[b][0].soc
-                    )
-                ):
-                    new_state = battery_state_on_value
-                    new_ts = (
-                        start_dt.timestamp()
-                        + (abs(netto_vermogen_bat) / minimum_power) * self.interval_s
-                    )
-                    stop_omvormer = dt.datetime.fromtimestamp(int(new_ts))
-                    if netto_vermogen_bat > 0:
-                        netto_vermogen_bat = minimum_power
-                    else:
-                        netto_vermogen_bat = -minimum_power
-                elif ac_to_dc[b][0].x > 0.0:  # laden met optimaal vermogen
-                    sum_weight_factor = 0
-                    sum_power = 0  # in W
-                    for cs in range(CS[b]):
-                        wf = ac_to_dc_w[b][0][cs].x
-                        if wf > 0:
-                            sum_weight_factor += wf
-                            sum_power += wf * charge_stages[b][cs]["power"]
-                    if sum_power > 0:
-                        new_state = battery_state_on_value
-                        netto_vermogen_bat = round(sum_power)
-                    stop_omvormer = None
-                elif ac_from_dc[b][0].x > 0.0:  # ontladen met optimaal vermogen
-                    sum_weight_factor = 0
-                    sum_power = 0  # in W
-                    for ds in range(DS[b]):
-                        wf = ac_from_dc_w[b][0][ds].x
-                        if wf > 0:
-                            sum_weight_factor += wf
-                            sum_power += wf * discharge_stages[b][ds]["power"]
-                    if sum_power > 0:
-                        new_state = battery_state_on_value
-                        netto_vermogen_bat = -round(sum_power)
-                    stop_omvormer = None
-                else:
-                    new_state = battery_state_on_value
-                    stop_omvormer = None
-                if stop_omvormer is not None and stop_inverter_id is None:
-                    stop_omvormer = None
-                if stop_omvormer is None:
-                    stop_str = "2000-01-01 00:00:00"
-                else:
-                    stop_str = stop_omvormer.strftime("%Y-%m-%d %H:%M")
-                df_accu[b].rename(
-                    columns={
-                        "dc->": "to_battery",
-                        "pv->dc": "from_pv",
-                        "->dc": "from_ac",
-                    },
-                    inplace=True,
-                )
-                first_row = df_accu[b].iloc[0]
-                from_battery = int(
-                    -first_row.to_battery.kWh * 1000 / hour_fraction_first_interval
-                )
-                from_pv = int(
-                    first_row.from_pv.kWh * 1000 / hour_fraction_first_interval
-                )
-                from_ac = int(
-                    first_row.from_ac.kWh * 1000 / hour_fraction_first_interval
-                )
-                calculated_soc = round(soc[b][1].x, 1)
-                logging.info(f"Cycle cost {bat_name}: {cycle_cost[b].x:<0.2f} euro")
+            else:
+                logging.debug(f"Warmtepomp entity: {entity_hp_switch}")
+                switch_state = self._get_dispatch_state(entity_hp_switch)
+                # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
+                hp_should_run = hp_on[0].x > 0.5
+                if hp_should_run and switch_state == "off":
+                    if self.debug:
+                        logging.info("Warmtepomp zou zijn ingeschakeld")
+                    elif try_ha_write(self.turn_on, entity_hp_switch):
+                        logging.info("Warmtepomp ingeschakeld")
+                elif not hp_should_run and switch_state == "on":
+                    if self.debug:
+                        logging.info("Warmtepomp zou zijn uitgeschakeld")
+                    elif try_ha_write(self.turn_off, entity_hp_switch):
+                        logging.info("Warmtepomp uitgeschakeld")
+            #  power, als entity er is altijd doorzetten
+            entity_hp_power = self.heating_options.entity_hp_power
+            if entity_hp_power is not None and self.hp_adjustment != "on/off":
+                #  elektrisch vermogen in kW
+                hp_power = c_hp[0].x / hour_fraction[0]
                 if self.debug:
                     logging.info(
-                        f"Netto vermogen naar(+)/uit(-) batterij {bat_name} "
-                        f"zou zijn: {netto_vermogen_bat} W"
+                        f"Elektrisch vermogen warmtepomp zou zijn ingesteld "
+                        f"op {hp_power:<0.0f} kW"
                     )
-                    if stop_omvormer:
-                        logging.info(f"tot: {stop_str}")
-                else:
-                    self.set_entity_value(
-                        "entity set power feedin",
-                        self.battery_options[b],
-                        netto_vermogen_bat,
-                    )
-                    self.set_entity_option(
-                        "entity set operating mode", self.battery_options[b], new_state
-                    )
-                    tot_str = f" tot: {stop_str}" if stop_omvormer else ""
-                    logging.info(
-                        f"Netto vermogen naar(+)/uit(-) omvormer {bat_name}: "
-                        f"{netto_vermogen_bat} W {tot_str}"
-                    )
-                    if stop_inverter_id is not None:
-                        self.call_service(
-                            "set_datetime",
-                            entity_id=stop_inverter_id,
-                            datetime=stop_str,
-                        )
-                    self.set_entity_value(
-                        "entity from battery", self.battery_options[b], from_battery
-                    )
-                    logging.info(f"Vermogen uit batterij: {from_battery}W")
-                    self.set_entity_value(
-                        "entity from pv", self.battery_options[b], from_pv
-                    )
-                    logging.info(f"Vermogen dat binnenkomt van pv: {from_pv}W")
-                    self.set_entity_value(
-                        "entity from ac", self.battery_options[b], from_ac
-                    )
-                    logging.info(f"Vermogen dat binnenkomt van ac: {from_ac}W")
-                    self.set_entity_value(
-                        "entity calculated soc", self.battery_options[b], calculated_soc
-                    )
-                    logging.info(f"Waarde SoC na eerste uur: {calculated_soc}%")
+                elif try_ha_write(self.set_value, entity_hp_power, value=hp_power):
+                    logging.info("Elektrisch vermogen warmtepomp ingesteld op %.3f kW", hp_power)
 
-                for s in range(pv_dc_num[b]):
-                    entity_pv_switch = self.battery_options[b].solar[s].entity_pv_switch
-                    if entity_pv_switch == "":
-                        entity_pv_switch = None
-                    if entity_pv_switch is not None:
-                        switch_state = self.get_state(entity_pv_switch).state
-                        pv_name = self.battery_options[b].solar[s].name
-                        # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
-                        if pv_dc_on_off[b][s][0].x > 0.5 or pv_prod_dc[b][s][0] == 0.0:
-                            if switch_state == "off":
-                                if self.debug:
-                                    logging.info(f"PV {pv_name} zou zijn aangezet")
-                                else:
-                                    self.turn_on(entity_pv_switch)
-                                    logging.info(f"PV {pv_name} aangezet")
-                        else:
-                            if switch_state == "on":
-                                if self.debug:
-                                    logging.info(f"PV {pv_name} zou zijn uitgezet")
-                                else:
-                                    self.turn_off(entity_pv_switch)
-                                    logging.info(f"PV {pv_name} uitgezet")
+        if self.hp_present:
+            #  curve adjustment
+            entity_curve_adjustment = (
+                self.heating_options.entity_adjust_heating_curve
+            )
+            if entity_curve_adjustment is not None:
+                self._dispatch_heating_curve(entity_curve_adjustment, pl[0], p_avg)
 
-            ############################################
-            # battery next action (HA standby scheduling)
-            ############################################
-            for b in range(B):
-                entity_battery_next_action = self.battery_options[
-                    b
-                ].entity_battery_next_action
-                if entity_battery_next_action is None:
-                    continue
-                bat_name = self.battery_options[b].name
-                # same ~20W deadband as the u=0 dispatch logic above, but
-                # compared against the SoC delta (kWh).
-                # The threshold is converted to an energy-per-interval
-                # figure (not the delta to a %) to stay clear of the
-                # solver's own optimality gap noise on tiny SoC moves.
-                battery_idle_threshold_w = 20
-                found_u = None
-                found_soc_delta_kwh = None
-                for u in range(U):
-                    soc_delta_kwh = (soc[b][u + 1].x - soc[b][u].x) * one_soc[b]
-                    threshold_kwh = battery_idle_threshold_w / 1000 * hour_fraction[u]
-                    if abs(soc_delta_kwh) > threshold_kwh:
-                        found_u = u
-                        found_soc_delta_kwh = soc_delta_kwh
-                        break
-                if found_u is not None:
-                    next_action_dt = tijd[found_u]
-                else:
-                    # no activity anywhere in the horizon: confirmed idle
-                    # until the end of the horizon
-                    next_action_dt = tijd[U - 1] + dt.timedelta(
-                        seconds=self.interval_s
-                    )
-                next_action_str = next_action_dt.strftime("%Y-%m-%d %H:%M")
-                if found_u is not None:
-                    logging.info(
-                        f"Volgende actie batterij {bat_name}: {next_action_str} "
-                        f"(interval {found_u}, SoC-delta {found_soc_delta_kwh:.3f} kWh)"
-                    )
-                else:
-                    logging.info(
-                        f"Volgende actie batterij {bat_name}: {next_action_str} "
-                        f"(einde horizon, geen activiteit gevonden)"
-                    )
-                if self.debug:
-                    logging.info(
-                        f"Zou zijn geschreven naar {entity_battery_next_action}: "
-                        f"{next_action_str}"
-                    )
-                else:
-                    self.call_service(
-                        "set_datetime",
-                        entity_id=entity_battery_next_action,
-                        datetime=next_action_str,
-                    )
-
-            ##################################################
-            # heatpump
-            ##################################################
-            if self.hp_present: # and self.hp_enabled:  Also switch when hp_enabled has been disabled when required heat has been generated
-                # als aan/uit entity er is altijd schakelen
-                entity_hp_switch = self.heating_options.entity_hp_switch
-                if entity_hp_switch is None:
-                    if self.hp_adjustment == "on/off":
-                        logging.warning(
-                            "Geen entity om warmtepomp in/uit te schakelen"
-                        )
-                else:
-                    logging.debug(f"Warmtepomp entity: {entity_hp_switch}")
-                    switch_state = self.get_state(entity_hp_switch).state
+        ########################################################################
+        # apparaten /machines
+        ########################################################################
+        for m in range(M):
+            logging.info(f"Apparaat: {ma_name[m]}")
+            logging.info(f"Programma: {program_selected[m]}")
+            if RL[m] > 0:
+                start_machine_str = ""
+                for r in range(R[m]):
                     # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
-                    if hp_on[0].x > 0.5:
-                        if switch_state == "off":
+                    if ma_start[m][r].x > 0.5:
+                        if ma_kw_dt[m][r] == start_dt:
+                            ma_start_time = (
+                                dt.datetime.now()
+                                + dt.timedelta(seconds=5)
+                            )
+                        else:
+                            ma_start_time = ma_kw_dt[m][r]
+                        start_machine_str = ma_start_time.strftime("%Y-%m-%d %H:%M")
+                        if ma_entity_plan_start[m] is not None:
                             if self.debug:
-                                logging.info("Warmtepomp zou zijn ingeschakeld")
-                            else:
-                                logging.info("Warmtepomp ingeschakeld")
-                                self.turn_on(entity_hp_switch)
-                    else:
-                        if switch_state == "on":
-                            if self.debug:
-                                logging.info("Warmtepomp zou zijn uitgeschakeld")
-                            else:
-                                logging.info("Warmtepomp uitgeschakeld")
-                                self.turn_off(entity_hp_switch)
-                #  power, als entity er is altijd doorzetten
-                entity_hp_power = self.heating_options.entity_hp_power
-                if entity_hp_power is not None and self.hp_adjustment != "on/off":
-                    #  elektrisch vermogen in kW
-                    hp_power = c_hp[0].x / hour_fraction[0]
-                    if self.debug:
-                        logging.info(
-                            f"Elektrisch vermogen warmtepomp zou zijn ingesteld "
-                            f"op {hp_power:<0.0f} kW"
-                        )
-                    else:
-                        self.set_value(entity_hp_power, hp_power)
-                        logging.info(
-                            f"Elektrisch vermogen warmtepomp ingesteld "
-                            f"op {hp_power:<0.3f} kW"
-                        )
-
-            if self.hp_present:
-                #  curve adjustment
-                entity_curve_adjustment = (
-                    self.heating_options.entity_adjust_heating_curve
-                )
-                if entity_curve_adjustment is not None:
-                    old_adjustment = float(
-                        self.get_state(entity_curve_adjustment).state
-                    )
-                    #  adjustment factor (K/%) bijv 0.4 K/10% = 0.04
-                    adjustment_factor = self.heating_options.adjustment_factor or 0.0
-                    adjustment = calc_adjustment_heatcurve(
-                        pl[0], p_avg, adjustment_factor, old_adjustment
-                    )
-                    if self.debug:
-                        logging.info(
-                            f"Aanpassing stooklijn zou zijn: {adjustment:<0.2f}"
-                        )
-                    else:
-                        logging.info(f"Aanpassing stooklijn: {adjustment:<0.2f}")
-                        self.set_value(entity_curve_adjustment, adjustment)
-
-            ########################################################################
-            # apparaten /machines
-            ########################################################################
-            for m in range(M):
-                logging.info(f"Apparaat: {ma_name[m]}")
-                logging.info(f"Programma: {program_selected[m]}")
-                if RL[m] > 0:
-                    start_machine_str = ""
-                    for r in range(R[m]):
-                        # binair: HiGHS geeft bv. 0.9999999999999999, niet exact 1
-                        if ma_start[m][r].x > 0.5:
-                            if ma_kw_dt[m][r] == start_dt:
-                                ma_start_time = (
-                                    dt.datetime.now()
-                                    + dt.timedelta(seconds=5)
+                                logging.info(
+                                    f"Zou zijn gestart op {start_machine_str}"
                                 )
+                            elif try_ha_write(
+                                self.call_service,
+                                ma_entity_plan_start[m],
+                                service="set_datetime",
+                                datetime=start_machine_str,
+                            ):
+                                logging.info(f"Start op {start_machine_str}")
                             else:
-                                ma_start_time = ma_kw_dt[m][r]
-                            start_machine_str = ma_start_time.strftime("%Y-%m-%d %H:%M")
-                            if ma_entity_plan_start[m] is not None:
-                                if self.debug:
-                                    logging.info(
-                                        f"Zou zijn gestart op {start_machine_str}"
-                                    )
-                                else:
-                                    self.call_service(
-                                        "set_datetime",
-                                        entity_id=ma_entity_plan_start[m],
-                                        datetime=start_machine_str,
-                                    )
-                                    logging.info(f"Start op {start_machine_str}")
-                            end_machine_str = (
-                                ma_kw_dt[m][r + RL[m] - 1] + dt.timedelta(seconds=900)
-                            ).strftime("%Y-%m-%d %H:%M")
-                            if ma_entity_plan_end[m] is not None:
-                                if self.debug:
-                                    logging.info(f"Zou klaar zijn op {end_machine_str}")
-                                else:
-                                    self.call_service(
-                                        "set_datetime",
-                                        entity_id=ma_entity_plan_end[m],
-                                        datetime=end_machine_str,
-                                    )
-                                    logging.info(f"Is klaar op {end_machine_str}")
-                    if start_machine_str == "":
-                        logging.info("Niet ingepland")
+                                continue
+                        end_machine_str = (
+                            ma_kw_dt[m][r + RL[m] - 1] + dt.timedelta(seconds=900)
+                        ).strftime("%Y-%m-%d %H:%M")
+                        if ma_entity_plan_end[m] is not None:
+                            if self.debug:
+                                logging.info(f"Zou klaar zijn op {end_machine_str}")
+                            elif try_ha_write(
+                                self.call_service,
+                                ma_entity_plan_end[m],
+                                service="set_datetime",
+                                datetime=end_machine_str,
+                            ):
+                                logging.info(f"Is klaar op {end_machine_str}")
+                if start_machine_str == "":
+                    logging.info("Niet ingepland")
 
-                if self.log_level == logging.DEBUG:
+            if self.log_level == logging.DEBUG:
+                logging.debug(
+                    "Per kwartier het berekende verbruik en het bijbehorende tarief"
+                )
+                for kw in range(KW[m]):
                     logging.debug(
-                        "Per kwartier het berekende verbruik en het bijbehorende tarief"
+                        f"kwartier {kw:>2} tijd: {ma_kw_dt[m][kw].strftime('%H:%M')} "
+                        f"consumption: {c_ma_kw[m][kw].x:>7.3f} "
+                        f"uur: {math.floor(kw / 4)} tarief: {pl[math.floor(kw / 4)]:.4f}"
                     )
-                    for kw in range(KW[m]):
-                        logging.debug(
-                            f"kwartier {kw:>2} tijd: {ma_kw_dt[m][kw].strftime('%H:%M')} "
-                            f"consumption: {c_ma_kw[m][kw].x:>7.3f} "
-                            f"uur: {math.floor(kw / 4)} tarief: {pl[math.floor(kw / 4)]:.4f}"
-                        )
+                logging.debug(
+                    "Per uur het berekende verbruik, "
+                    "het bijbehorende tarief en de kosten"
+                )
+                for u in range(U):
                     logging.debug(
-                        "Per uur het berekende verbruik, "
-                        "het bijbehorende tarief en de kosten"
+                        f"uur {u:>2} tijdstip {tijd[u].strftime('%H:%M')} "
+                        f"consumption: {c_ma_u[m][u].x:>7.3f} tarief: {pl[u]:.4f}"
                     )
-                    for u in range(U):
-                        logging.debug(
-                            f"uur {u:>2} tijdstip {tijd[u].strftime('%H:%M')} "
-                            f"consumption: {c_ma_u[m][u].x:>7.3f} tarief: {pl[u]:.4f}"
-                        )
-
-        except Exception as ex:
-            error_handling(ex)
-            logging.error(f"Onverwachte fout: {ex}")
 
         #############################################
         # graphs
@@ -5432,6 +5331,104 @@ class DaCalc(DaBase):
         self.notify("DAO calc afgerond", self.notification_berekening)
         return True
 
+    def _get_dispatch_state(self, entity_id: str) -> str | None:
+        try:
+            return self.get_state(entity_id).state
+        except HA_API_ERRORS as ex:
+            logging.error("Home Assistant get_state mislukt voor %s: %s", entity_id, ex)
+            return None
+
+    def _dispatch_battery(
+        self,
+        battery: BatteryConfig,
+        power: int,
+        mode: str | None,
+        stop_time: str | None,
+    ) -> None:
+        stop_entity = battery.entity_stop_inverter
+        # A running inverter can apply a new setpoint immediately.
+        stop_written = stop_time is None or (
+            stop_entity is not None
+            and try_ha_write(
+                self.call_service, stop_entity, service="set_datetime", datetime=stop_time
+            )
+        )
+        if not stop_written or not self.set_entity_value(
+            "entity set power feedin", battery, power
+        ):
+            off_mode = battery.entity_set_operating_mode_off
+            if off_mode is not None:
+                self.set_entity_option("entity set operating mode", battery, off_mode)
+            return
+
+        if self.set_entity_option("entity set operating mode", battery, mode):
+            until = f" tot: {stop_time}" if stop_time is not None else ""
+            logging.info(
+                "Netto vermogen naar(+)/uit(-) omvormer %s: %d W%s",
+                battery.name, power, until,
+            )
+            if stop_entity is not None and stop_time is None:
+                try_ha_write(
+                    self.call_service, stop_entity, service="set_datetime",
+                    datetime="2000-01-01 00:00:00",
+                )
+
+    def _dispatch_ev(
+        self,
+        name: str,
+        charge_switch: str,
+        charging_ampere: str,
+        switch_state: str | None,
+        ampere: float,
+        stop_entity: str | None,
+        stop_time: str | None,
+    ) -> None:
+        if switch_state not in ("on", "off"):
+            return
+        if ampere <= 0:
+            if switch_state == "on":
+                if self.debug:
+                    logging.info("Laden van %s zou zijn uitgezet", name)
+                else:
+                    try_ha_write(self.set_value, charging_ampere, value=0)
+                    if try_ha_write(self.turn_off, charge_switch):
+                        logging.info("Laden van %s uitgezet", name)
+            return
+
+        if self.debug:
+            action = "zijn aangezet" if switch_state == "off" else "zijn doorgegaan"
+            logging.info("Laden van %s zou %s met %s A", name, action, ampere)
+            return
+        if not try_ha_write(self.set_value, charging_ampere, value=ampere):
+            return
+        if stop_entity is not None and stop_time is not None and not try_ha_write(
+            self.call_service, stop_entity, service="set_datetime", datetime=stop_time,
+        ):
+            return
+        if switch_state == "off":
+            if try_ha_write(self.turn_on, charge_switch):
+                logging.info("Laden van %s aangezet met %s A", name, ampere)
+        else:
+            logging.info("Laden van %s is doorgegaan met %s A", name, ampere)
+
+    def _dispatch_heating_curve(self, entity_id: str, price: float, average_price: float) -> None:
+        state = self._get_dispatch_state(entity_id)
+        if state is None:
+            return
+        try:
+            old_adjustment = float(state)
+        except ValueError:
+            logging.error("Ongeldige stooklijnwaarde voor %s: %r", entity_id, state)
+            return
+        adjustment_factor = self.heating_options.adjustment_factor or 0.0
+        adjustment = calc_adjustment_heatcurve(
+            price, average_price, adjustment_factor, old_adjustment
+        )
+        if self.debug:
+            logging.info("Aanpassing stooklijn zou zijn: %.2f", adjustment)
+        elif try_ha_write(self.set_value, entity_id, value=adjustment):
+            logging.info("Aanpassing stooklijn: %.2f", adjustment)
+
     def calc_optimum_debug(self):
         self.debug = True
         self.calc_optimum()
@@ -5444,9 +5441,11 @@ class DaCalc(DaBase):
         :return: -
         """
         if self.notification_entity is not None and notification_calculation:
-            self.set_value(
+            try_ha_write(
+                self.set_value,
                 self.notification_entity,
-                message + " " + dt.datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
+                notify_on_error=False,
+                value=message + " " + dt.datetime.now().strftime("%d-%m-%Y %H:%M:%S"),
             )
 
 

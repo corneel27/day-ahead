@@ -80,15 +80,10 @@ jobs:
           python-version: '3.12'
           cache: 'pip'
 
-      - name: Install system dependencies
-        # The mariadb connector in dao/requirements.txt has no prebuilt
-        # wheel and needs MariaDB Connector/C to build; mysqlclient probes
-        # for the same lib via pkg-config. The scenario suite never touches
-        # either driver at runtime (ReplayIO patches out all DB access) but
-        # still needs the full requirements.txt to install for this job.
+      - name: Install watchdog test dependency
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmariadb-dev pkg-config inotify-tools
+          sudo apt-get install -y inotify-tools
 
       - name: Install dependencies
         run: |
@@ -115,7 +110,7 @@ jobs:
           TZ: UTC
           MPLBACKEND: Agg
           DAO_RUN_SCENARIOS: "1"
-        run: pytest dao/tests/prog/test_capture_replay_roundtrip.py -q
+        run: pytest dao/tests/prog/test_capture_replay_roundtrip.py dao/tests/prog/test_ha_write_failures.py -q
 
       - name: Run isolated regression tests
         timeout-minutes: 5
@@ -133,6 +128,7 @@ jobs:
             dao/tests/prog/test_db_connections.py \
             dao/tests/prog/test_degree_days.py \
             dao/tests/prog/test_ev_schedule.py \
+            dao/tests/prog/test_ha_write_failures.py \
             dao/tests/prog/test_ha_data_query.py \
             dao/tests/prog/test_solar_defaults.py \
             dao/tests/prog/test_scheduler_dispatch.py \
