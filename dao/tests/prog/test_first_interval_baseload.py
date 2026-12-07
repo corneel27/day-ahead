@@ -37,11 +37,10 @@ def _solver_ready() -> bool:
     reason="set DAO_RUN_SCENARIOS=1 (and install mip) to run solving tests",
 )
 def test_first_interval_baseload_counted_once(monkeypatch):
-    from dao.prog import scenarios
-    from dao.prog.scenarios import runner
-    import dao.prog.da_debug  # noqa: F401  (puts dao/prog on sys.path)
-    import dao.prog.day_ahead as day_ahead
     import da_debug
+
+    from dao.prog import day_ahead, scenarios
+    from dao.prog.scenarios import runner
 
     offset = dt.timedelta(minutes=7, seconds=30)
     original_calc = day_ahead.DaCalc.calc_optimum
