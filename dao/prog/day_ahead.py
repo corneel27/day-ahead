@@ -2872,10 +2872,22 @@ class DaCalc(DaBase):
                 # eerste blok
                 block_len.append(int(first_block_len * 3600 / self.interval_s))
                 # tussenliggende blokken
-                for _ in range(blocks_num)[1:-1]:
-                    block_len.append(int(min_run_length * 3600 / self.interval_s))
-                # laatste
-                block_len.append(int(last_block_len * 3600 / self.interval_s))
+                if horizon_extension > 0:
+                    for i in range(blocks_num)[1:-1]:
+                        #  in de periode van "fixed prices" interval is interval_s groot
+                        #  daarboven zijn het hele uren
+                        if i < (hours_fixed_price_data/U) * blocks_num:
+                            block_len.append(int(min_run_length * 3600 / self.interval_s))
+                        else:
+                            block_len.append(min_run_length)
+                    # laatste blok zijn altijd hele uren
+                    block_len.append(last_block_len)
+                else:
+                    # geen predicted uren, allemaal fixed price uren
+                    for _ in range(blocks_num)[1:-1]:
+                        block_len.append(int(min_run_length * 3600 / self.interval_s))
+                    # laatste blok
+                    block_len.append(int(last_block_len * 3600 / self.interval_s))
 
                 # constraint 1
                 # A−t ≤ (tmax−t)(1−Xt) for all t
