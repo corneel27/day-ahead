@@ -18,8 +18,10 @@ from subprocess import run
 import hassapi as hass
 import pandas as pd
 import pytz
+from hassapi.exceptions import HassapiBaseException
 from hassapi.models import StateList
 from requests import get
+from requests.exceptions import RequestException
 from sqlalchemy import Table, and_, func, select
 
 from dao.lib.da_meteo import Meteo
@@ -33,6 +35,34 @@ from dao.prog.version import __version__
 
 # maximale wachttijd in seconden voor een request aan de api van Home Assistant
 HA_TIMEOUT = 10
+HA_API_ERRORS = (HassapiBaseException, RequestException)
+
+
+class HAStateMismatch(ValueError):
+    """Home Assistant did not return the value just written."""
+
+
+HA_WRITE_ERRORS = (*HA_API_ERRORS, HAStateMismatch)
+
+
+def try_ha_write(write, entity_id: str, *, notify_on_error: bool = True, **data) -> bool:
+    """Attempt one Home Assistant write and report whether it succeeded."""
+    try:
+        write(entity_id=entity_id, **data)
+    except HA_WRITE_ERRORS as ex:
+        action = data.get("service") or getattr(write, "__name__", type(write).__name__)
+        value = data.get("value")
+        length = f" ({len(value)} tekens)" if isinstance(value, str) else ""
+        logging.error(
+            "Home Assistant %s mislukt voor %s%s: %s",
+            action,
+            entity_id,
+            length,
+            ex,
+            extra={"skip_ha_notification": not notify_on_error},
+        )
+        return False
+    return True
 
 
 @dataclass
@@ -61,12 +91,17 @@ class NotificationHandler(Handler):
         self.count = 0
 
     def emit(self, record):
-        if self.entity and record.levelno >= logging.WARNING and self.count == 0:
+        if (
+            self.entity
+            and record.levelno >= logging.WARNING
+            and self.count == 0
+            and not getattr(record, "skip_ha_notification", False)
+        ):
             if record.levelno >= logging.ERROR:
                 self.count += 1
             msg = self.format(record)
             msg = msg.partition("\n")[0]
-            self.hass.set_value(self.entity, msg)
+            try_ha_write(self.hass.set_value, self.entity, value=msg, notify_on_error=False)
 
 
 class DaBase(hass.Hass):
@@ -254,19 +289,17 @@ class DaBase(hass.Hass):
         return self.get_state(eid).state
 
     def set_value(self, entity_id: str, value: int | float | str) -> StateList:
-        try:
-            result = super().set_value(entity_id, value)
-            state = self.get_state(entity_id).state
-            if isinstance(value, (int, float)):
-                if round(float(state), 5) != round(float(value), 5):
-                    raise ValueError
-            else:
-                if state != value:
-                    raise ValueError
-        except Exception:
-            logging.error(f"Fout bij schrijven naar {entity_id}, waarde {value}")
-            # error_handling(ex)
-            raise
+        result = super().set_value(entity_id, value)
+        state = self.get_state(entity_id).state
+        if isinstance(value, (int, float)):
+            try:
+                actual = float(state)
+            except ValueError as ex:
+                raise HAStateMismatch(f"teruggelezen waarde is geen getal: {state[:80]!r}") from ex
+            if round(actual, 5) != round(float(value), 5):
+                raise HAStateMismatch(f"gevraagd {value}, teruggelezen {state[:80]!r}")
+        elif state != value:
+            raise HAStateMismatch(f"teruggelezen tekst wijkt af ({len(state)} tekens)")
         return result
 
     @staticmethod
@@ -302,9 +335,10 @@ class DaBase(hass.Hass):
 
     def set_last_activity(self):
         if self.last_activity_entity is not None:
-            self.call_service(
-                "set_datetime",
-                entity_id=self.last_activity_entity,
+            try_ha_write(
+                self.call_service,
+                self.last_activity_entity,
+                service="set_datetime",
                 datetime=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             )
 
@@ -506,20 +540,17 @@ class DaBase(hass.Hass):
             val = getattr(options, key, None)
         return val if val is not None else default
 
-    def set_entity_value(self, entity_key: str, options, value: int | float | str):
+    def set_entity_value(self, entity_key: str, options, value: int | float | str) -> bool:
         entity_id = self._get_option(entity_key, options)
-        if entity_id is not None:
-            self.set_value(entity_id, value)
+        return entity_id is None or try_ha_write(self.set_value, entity_id, value=value)
 
-    def set_entity_option(self, entity_key: str, options, value: int | float | str):
+    def set_entity_option(self, entity_key: str, options, value: str) -> bool:
         entity_id = self._get_option(entity_key, options)
-        if entity_id is not None:
-            self.select_option(entity_id, value)
+        return entity_id is None or try_ha_write(self.select_option, entity_id, option=value)
 
-    def set_entity_state(self, entity_key: str, options, value: int | float | str):
+    def set_entity_state(self, entity_key: str, options, value: int | float | str) -> bool:
         entity_id = self._get_option(entity_key, options)
-        if entity_id is not None:
-            self.set_state(entity_id, value)
+        return entity_id is None or try_ha_write(self.set_state, entity_id, state=value)
 
     def get_entity_state(self, entity_key: str, options) -> int | float | str | None:
         entity_id = self._get_option(entity_key, options)
@@ -682,6 +713,7 @@ class DaBase(hass.Hass):
         run_task = self.tasks[task]
         file_handler = None
         stream_handler = None
+        notification_handler = None
         logger = logging.getLogger()
         formatter = logging.Formatter(
             "%(asctime)s %(levelname)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
@@ -709,7 +741,7 @@ class DaBase(hass.Hass):
             logger.addHandler(stream_handler)
         if self.notification_entity is not None:
             notification_handler = NotificationHandler(
-                _hass=super(), _entity=self.notification_entity
+                _hass=self, _entity=self.notification_entity
             )
             notification_handler.setFormatter(formatter)
             logger.addHandler(notification_handler)
@@ -733,6 +765,10 @@ class DaBase(hass.Hass):
         except Exception:
             logging.exception("Er is een fout opgetreden, zie de fout-tracering")
             exit_code = 1
+        finally:
+            if notification_handler is not None:
+                logger.removeHandler(notification_handler)
+                notification_handler.close()
 
         if logfile:
             file_handler.flush()

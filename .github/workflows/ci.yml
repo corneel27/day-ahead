@@ -115,7 +115,7 @@ jobs:
           TZ: UTC
           MPLBACKEND: Agg
           DAO_RUN_SCENARIOS: "1"
-        run: pytest dao/tests/prog/test_capture_replay_roundtrip.py -q
+        run: pytest dao/tests/prog/test_capture_replay_roundtrip.py dao/tests/prog/test_ha_write_failures.py -q
 
       - name: Run isolated regression tests
         timeout-minutes: 5
@@ -138,6 +138,7 @@ jobs:
             dao/tests/prog/test_db_connections.py \
             dao/tests/prog/test_degree_days.py \
             dao/tests/prog/test_ev_schedule.py \
+            dao/tests/prog/test_ha_write_failures.py \
             dao/tests/prog/test_ha_data_query.py \
             dao/tests/prog/test_solar_defaults.py \
             dao/tests/prog/test_scheduler_dispatch.py \
