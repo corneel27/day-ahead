@@ -1110,7 +1110,7 @@ class Report(DaBase):
                 df_raw[col_name] = df_raw[col_name] * 1000
         # Print the raw DataFrame
         # Sort to prevent excessive memory usage
-        df_raw.sort_index(inplace=True)
+        df_raw = df_raw.sort_index()
         # fill 0 for missing records
         if (agg == "uur") and (sensor_type == "quantity"):
             columns = list(df_raw.columns.values)
