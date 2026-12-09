@@ -2884,7 +2884,7 @@ class DaCalc(DaBase):
                     for i in range(blocks_num)[1:-1]:
                         #  in de periode van "fixed prices" interval is interval_s groot
                         #  daarboven zijn het hele uren
-                        if i < (hours_fixed_price_data/U) * blocks_num:
+                        if i < (hours_fixed_price_data/sum(hour_fraction)) * blocks_num:
                             block_len.append(int(min_run_length * 3600 / self.interval_s))
                         else:
                             block_len.append(min_run_length)
