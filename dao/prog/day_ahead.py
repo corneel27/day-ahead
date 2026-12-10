@@ -3348,7 +3348,7 @@ class DaCalc(DaBase):
             model += (
                 c_l[u]
                 == c_t[u]
-                + b_l[u] * interval_fraction[u]
+                + b_l[u]
                 + xsum(ac_to_dc[b][u] - ac_from_dc[b][u] for b in range(B))
                 * hour_fraction[u]
                 +
