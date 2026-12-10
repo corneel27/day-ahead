@@ -27,10 +27,10 @@ class GridConfig(BaseModel):
         alias="entity balance switch",
         description="HA entity for grid balancing switch",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to enable/disable grid balancing mode. "
+            "x-help": "Used to enable/disable grid balancing mode. "
             "Used for frequency regulation participation or grid services.",
             "x-ui-section": "Power Configuration",
-            "x-ui-widget-filter": "switch",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
     entity_grid_setpoint: EntityId | None = Field(
@@ -38,7 +38,7 @@ class GridConfig(BaseModel):
         alias="entity grid setpoint",
         description="HA entity for the grid setpoint",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the average calculated power on "
+            "x-help": "Used to save the average calculated power on "
             "the grid-point. Can be used for XOM-regulation.",
             "x-ui-section": "Power Configuration",
         },

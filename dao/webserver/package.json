@@ -10,12 +10,11 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@popperjs/core": "^2.11.8",
-    "@webcoder49/code-input": "^2.10.1",
-    "bootstrap": "6.0.0-alpha.1",
+    "bootstrap": "6.0.0-alpha.2",
     "bootstrap-icons": "^1.13.2",
     "chart.js": "^4.6.2",
     "htmx.org": "^4.0.2",
-    "prismjs": "^1.30.0",
+    "monaco-editor": "^0.58.0",
     "sass": "^1.108.2",
     "vite": "^8.4.0"
   },

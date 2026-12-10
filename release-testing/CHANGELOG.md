@@ -13,6 +13,8 @@ For the optimization calculation every kWh that will be consumed is accounted ex
 executed once. Until now two or sometimes three optimizations needs te be executed.
 - complete rewrite of boiler planning, now more than one planning is possible with exended horizon
 - added temperature correction of the boiler-cop (similar to cop-correction of heatpump)
+- For Home Assistant add-on access, set `homeassistant.address` to `http://supervisor` to use the Supervisor API and its automatic token. If your add-on setup used a legacy `ip port: 8123`, omit the port from this address. For a direct Home Assistant connection, set its URL and an explicit `homeassistant.hasstoken`.
+- Multi-string solar configurations now use a capacity-weighted circular mean for their combined azimuth, correctly averaging directions across 0° north. ML retraining needed.
 
 ### Fixes
 - when the very first interval of a calculation is not one quarter or one hour the baseload in that period was wrong calculated

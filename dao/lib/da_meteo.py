@@ -14,6 +14,7 @@ from sqlalchemy import Table, and_, func, select
 
 from dao.lib.da_graph import GraphBuilder
 from dao.lib.db_manager import DBmanagerObj
+from dao.prog.config.models.devices.solar import SolarConfig, SolarString
 from dao.prog.utils import HTTP_TIMEOUT
 
 # Stookgrens in oC waarbij geen graaddagen meer worden gerekend (fallback)
@@ -32,19 +33,20 @@ class Meteo:
     ):
         self.config = config
         self.db_da = db_da
-        self.meteo_forecast_source = config.meteo_forecast_source
+        meteo_cfg = config.meteo
+        self.meteo_forecast_source = meteo_cfg.source
+        self.meteo_source = meteo_cfg.source
         if self.meteo_forecast_source == "meteoserver":
-            _secrets = secrets or {}
-            mk = config.meteoserver_key
-            self.meteoserver_key = mk.resolve(_secrets) if mk is not None else None
-            self.meteoserver_model = config.meteoserver_model
-            self.meteoserver_attempts = config.meteoserver_attempts
+            key = meteo_cfg.api_key
+            self.meteoserver_key = key.resolve(secrets or {}) if key is not None else None
+            self.meteoserver_model = meteo_cfg.model
+            self.meteoserver_attempts = meteo_cfg.attempts
         self.latitude = latitude
         self.longitude = longitude
         self.timezone = pytz.timezone(config.time_zone)
         self.solar = config.solar
         self.bat = config.battery
-        self.graphics_style = config.graphics.style
+        self.graphics_style = config.dao.graphics.style
 
     @staticmethod
     def makerefmoment(moment):
@@ -343,7 +345,7 @@ class Meteo:
         retouneert dataframe met (time, solar_rad)
         '''
         # tilt: helling t.o.v. plat vlak in graden
-        # orientation: orientatie oost = -90, zuid = 0, west = 90 in graden
+        # azimuth: kompasrichting in graden vanaf het noorden
         # zoekt de eerste de beste pv installatie op
         solar = None
         if len(self.solar) > 0:
@@ -359,13 +361,13 @@ class Meteo:
                     break
         if solar is None:
             tilt = 45
-            orientation = 0
+            azimuth = 180
         else:
             tilt = solar.tilt
-            orientation = solar.orientation
+            azimuth = solar.azimuth
         tilt = min(90, max(0, tilt))
         hcol = math.radians(tilt)
-        acol = math.radians(orientation)
+        acol = math.radians(azimuth - 180)
         global_rad["solar_rad"] = ""  # new column empty
         # make sure indexes pair with number of rows
         global_rad = global_rad.reset_index()
@@ -801,23 +803,21 @@ class Meteo:
         return result
 
     def calc_solar_rad(
-        self, solar_opt: dict, utc_time: int, global_rad: float
+        self, solar_opt: SolarConfig | SolarString, utc_time: int, global_rad: float
     ) -> float:
         """
         :param solar_opt: definitie van paneel met
             tilt: helling t.o.v. plat vlak in graden, 0 = vlak (horizontaal), 90 = verticaal
-            orienation: orientatie oost = -90, zuid = 0, west = 90 in graden
+            azimuth: kompasrichting in graden, 0 = noord, 90 = oost, 180 = zuid, 270 = west
         :param utc_time: utc tijd in seconden
         :param global_rad: globale straling in J/cm²
         :return: alle straling op paneel J/cm²
         """
-        # tilt:
-        # orientation: orientatie oost = -90, zuid = 0, west = 90 in graden
         tilt = solar_opt.tilt
         tilt = min(90, max(0, tilt))
         hcol = math.radians(tilt)
-        orientation = solar_opt.orientation
-        acol = math.radians(orientation)
+        # solar_rad uses angles relative to south.
+        acol = math.radians(solar_opt.azimuth - 180)
         q_tot = self.solar_rad(float(utc_time), global_rad, hcol, acol)
         return q_tot
 
@@ -844,7 +844,7 @@ def test_afstand_km(meteo):
 
 def main():
     from dao.prog.da_base import DaBase
-    dbase = DaBase("../data/options.json")
+    dbase = DaBase("../data/options.yaml")
     meteo = dbase.meteo
     station = meteo.which_station()
     print(station)

@@ -1,6 +1,5 @@
 """Set up the Linux application environment and the shared Ruff tools."""
 
-import json
 import subprocess
 import sys
 import venv
@@ -17,16 +16,28 @@ def run(*args: str, cwd: Path = ROOT) -> None:
 
 def prepare_preview() -> None:
     """Create separate preview files, preserving edits on subsequent setup runs."""
+    import yaml
+
+    class IndentedYAMLDumper(yaml.SafeDumper):
+        def increase_indent(self, flow=False, indentless=False):
+            return super().increase_indent(flow, False)
+
     for directory in (DATA, DATA / "images", DATA / "log"):
         directory.mkdir(parents=True, exist_ok=True)
-    options = DATA / "options.json"
-    if not options.exists():
-        content = json.loads((ROOT / "dao/data/options_example.json").read_text())
-        content["homeassistant"] = {"host": "127.0.0.1", "ip port": 8123}
-        # Example configuration has no credentials: do not copy a user's secrets.
-        options.write_text(json.dumps(content, indent=2) + "\n")
-    secrets = DATA / "secrets.json"
-    if not secrets.exists():
+    suffixes = (".yaml", ".yml", ".json")
+    options = DATA / "options.yaml"
+    old_preview = DATA / "options2.yaml"
+    if not any(options.with_suffix(suffix).exists() for suffix in suffixes):
+        if old_preview.exists():
+            content = old_preview.read_text(encoding="utf-8")
+        else:
+            example = ROOT / "dao/data/options_example.yaml"
+            values = yaml.safe_load(example.read_text(encoding="utf-8"))
+            values["homeassistant"]["address"] = "http://127.0.0.1:8123"
+            content = yaml.dump(values, Dumper=IndentedYAMLDumper, allow_unicode=True, sort_keys=False)
+        options.write_text(content, encoding="utf-8")
+    secrets = DATA / "secrets.yaml"
+    if not any(secrets.with_suffix(suffix).exists() for suffix in suffixes):
         secrets.write_text("{}\n")
 
 
@@ -43,10 +54,13 @@ def main() -> None:
     run(str(PYTHON), "-m", "pip", "check")
     run("npm", "ci", cwd=ROOT / "dao/webserver")
     run("npm", "run", "build", cwd=ROOT / "dao/webserver")
-    prepare_preview()
+    run(str(PYTHON), str(Path(__file__).resolve()), "--prepare-preview")
     run(str(PYTHON), "scripts/develop.py", "setup")
     print("Development environment is ready. Next step: press F5 with 'Day Ahead: web preview' selected to open the application.")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--prepare-preview"]:
+        prepare_preview()
+    else:
+        main()
