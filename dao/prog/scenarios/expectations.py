@@ -339,8 +339,9 @@ class BoilerCycleConsistent(Invariant):
       (interval 0 is exempt: instant start may force it there);
     - a heating interval that is not the last one of its cycle runs at full
       power (the real boiler cannot modulate);
-    - the last interval of a cycle (boiler_finish) ends at the setpoint,
-      the upper bound of boiler_temp.
+    - the last interval of a cycle (boiler_finish) ends at the upper bound
+      of boiler_temp at that boundary: the setpoint, or, while the tank is
+      still above its setpoint, the temperature it has cooled to.
 
     Only runs on the multi-start model (boiler_finish present)."""
 
@@ -352,7 +353,6 @@ class BoilerCycleConsistent(Invariant):
             return self._ok("no multi-start boiler in this model")
         tol = 1e-3
         bad = []
-        temp_ub = mv.var("boiler_temp", 0).ub
         # the heating limit the model used, after day_ahead.py capped or
         # raised it; it is only a constant in a constraint, so it comes
         # from the registry's scalar locals, not from a Var
@@ -370,8 +370,9 @@ class BoilerCycleConsistent(Invariant):
             c_b = mv.value("c_b", u)
             if finish:
                 t_end = mv.value("boiler_temp", u + 1)
-                if abs(t_end - temp_ub) > tol:
-                    bad.append(f"cycle finishes at u{u} with temp {t_end:.2f}, setpoint {temp_ub}")
+                target = mv.var("boiler_temp", u + 1).ub
+                if abs(t_end - target) > tol:
+                    bad.append(f"cycle finishes at u{u} with temp {t_end:.2f}, target {target}")
             else:
                 full = mv.var("c_b", u).ub
                 if c_b < full - tol:
