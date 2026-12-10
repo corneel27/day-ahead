@@ -1861,12 +1861,13 @@ class DaCalc(DaBase):
             max_possible = (
                 max_power[e] * hours_avail * ev_charge_stages[e][-1]["efficiency"]
             )
-            if (
-                (ready >= start_dt)
-                and (e_needed > max_possible)
-                and ev_plugged_in[e]
-                and (ev_position[e] == "home")
-            ):
+            # Charging is also planned when the EV is away or not plugged in,
+            # so the target must be capped here too. Otherwise the model must
+            # deliver more energy than fits before the deadline: INFEASIBLE.
+            # Compare with tijd[0], as the planning check below does: a deadline
+            # between the interval start and start_dt is still planned
+            # (hours_avail is 0 then).
+            if (ready > tijd[0]) and (e_needed > max_possible):
                 logging.warning(
                     f"Er is te weinig tijd om tot {wished_level[e]}% te laden"
                 )
