@@ -2694,10 +2694,10 @@ class DaCalc(DaBase):
             planned_hours = 0
             for u in range(U):
                 # alleen inplannen binnen de hp horizon
-                planned_hours += hour_fraction[u]
                 if planned_hours >= hp_plan_hours:
                     model += hp_on[u] == 0
                 else:
+                    planned_hours += hour_fraction[u]
                     # Relatie tussen aan/uit, starten en stoppen
                     if u == 0:
                         model += (
@@ -2712,7 +2712,11 @@ class DaCalc(DaBase):
                     model += hp_start[u] + hp_stop[u] <= 1
 
                     # Minimale draaitijd na iedere start
-                    elapsed = 0.0
+                    if u == 0:
+                        elapsed = run_hours
+                        model += hp_start[0] == 1
+                    else:
+                        elapsed = 0
                     for j in range(u, U):
                         elapsed += hour_fraction[j]
                         model += hp_on[j] >= hp_start[u]
