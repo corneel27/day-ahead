@@ -8,7 +8,7 @@
     "tom-select": "^2.7.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@popperjs/core": "^2.11.8",
     "@webcoder49/code-input": "^2.10.1",
     "bootstrap": "6.0.0-alpha.1",
