@@ -251,3 +251,19 @@ def test_co2_emission_and_savings_calculations():
     assert emission["emissie"].iloc[0] == pytest.approx(0.8)
     assert saving["emissie_zonder"].iloc[0] == pytest.approx(1.0)
     assert saving["saving"].iloc[0] == pytest.approx(0.2)
+
+
+def test_invalid_meteo_forecast_source_is_validation_error():
+    from dao.prog.config.versions.v0 import ConfigurationV0
+
+    with pytest.raises(ValidationError) as excinfo:
+        ConfigurationV0.model_validate({"meteo_forecast_source": "bogus"})
+    assert [e["loc"] for e in excinfo.value.errors()] == [("meteo_forecast_source",)]
+
+
+def test_meteoserver_without_key_is_validation_error():
+    from dao.prog.config.versions.v0 import ConfigurationV0
+
+    with pytest.raises(ValidationError) as excinfo:
+        ConfigurationV0.model_validate({"meteo_forecast_source": "meteoserver"})
+    assert "meteoserver_key" in str(excinfo.value)

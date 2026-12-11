@@ -446,6 +446,7 @@ class Meteo:
             "latitude": self.latitude,
             "longitude": self.longitude,
             "hourly": ["temperature_2m", "precipitation", "wind_speed_10m", "shortwave_radiation"],
+            "wind_speed_unit": "ms",
         }
         if history:
             now = datetime.datetime.now()
@@ -474,14 +475,17 @@ class Meteo:
                 inclusive="left"
             )
         }
-        # correct time is at the end of hour, switch to at the beginning
-        hourly_data["time"] = hourly_data["time"] - pd.Timedelta(hours = 1)
+        # temperature and wind are instantaneous values at the given time;
+        # precipitation and radiation are totals/means over the preceding hour,
+        # so the value at time t + 1h belongs to the hour starting at t
         hourly_data["temp"] = hourly_temperature_2m
         hourly_data["winds"] = hourly_wind_speed_10m
         hourly_data["neersl"] = hourly_precipitation
         # omrekenen van W/m2 -> J/cm2
         hourly_data["gr"] = hourly_shortwave_radiation * 0.36
         hourly_df = pd.DataFrame(data = hourly_data)
+        hourly_df[["neersl", "gr"]] = hourly_df[["neersl", "gr"]].shift(-1)
+        hourly_df = hourly_df.iloc[:-1]
         hourly_df['time'] = pd.to_datetime(hourly_df['time'], unit="s", utc=True)
         hourly_df['tijd'] = hourly_df['time'].dt.tz_convert(self.timezone)
         hourly_df["tijd_nl"] = hourly_df["tijd"].apply(lambda x: x.strftime("%Y-%m-%d %H:%M"))

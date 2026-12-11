@@ -350,7 +350,7 @@ class ConfigurationV0(DAOConfigBaseModel):
     @classmethod
     def validate_meteoserver_key(cls, v:str, info: ValidationInfo)-> str:
         # Ensure meteoserver_key is present when source is meteoserver
-        if info.data["meteo_forecast_source"] == "meteoserver" and v is None:
+        if info.data.get("meteo_forecast_source") == "meteoserver" and v is None:
             raise ValueError("When using meteoserver, you need to specify meteoserver_key")
         else:
             return v
