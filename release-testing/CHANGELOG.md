@@ -1,5 +1,14 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
+# 2026.12.0.rc2
+
+### New features and changes
+Complete rewrite of the boiler-planning with more boiler starts inside the planning horizon.
+
+### Fixes
+- Cap the EV target to what fits before the ready time also when the EV is away or not plugged in. (reported by @DaBit)
+- Correct timeshift and dimension of Openmeteo forecast (thanks @dewi-ny-je)
+- Sort raw DataFrame to prevent excessive memory usage ((thanks @Balk))
 # 2026.12.0.rc1
 
 ### New features and changes
