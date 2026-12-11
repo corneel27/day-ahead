@@ -2427,6 +2427,7 @@ class DaCalc(DaBase):
             # maximaal 48 uur vooruit plannen
             hours_avail = min(48, sum(hour_fraction))
             hp_horizon = hours_avail
+            hours_boiler_direct_opwarmen = 0
             if boiler_heated_by_heatpump:
                 intervals_boiler_direct_opwarmen = max(0,boiler_min_temp - boiler_act_temp) / (boiler_heating_rate[1]-boiler_cooling[1])
                 if boiler_instant_start:
@@ -2714,7 +2715,8 @@ class DaCalc(DaBase):
                     # Minimale draaitijd na iedere start
                     if u == 0:
                         elapsed = run_hours
-                        model += hp_start[0] == 1
+                        if 0 < elapsed < min_run_length and hours_boiler_direct_opwarmen <= 0:
+                            model += hp_start[0] == 1
                     else:
                         elapsed = 0
                     for j in range(u, U):
