@@ -186,7 +186,7 @@ def build_snapshot(scenario: Scenario, *, config: dict | None = None, ev_states:
         "prog_data_calls": prog_calls,
         "ha_states": states,
         "baseload": {str(d): list(baseload_hourly) for d in range(7)},
-        "heatpump_run_hours": _heatpump_hours_channel(scenario),
+        "heatpump_run_hours": _heatpump_hours_channel(scenario, cfg),
         "avg_temperature": _avg_temperature_channel(scenario),
         "solar_prediction_calls": {},
         "config": cfg,
@@ -204,20 +204,22 @@ def solar_quarter_series(scenario: Scenario) -> list[float]:
     return expand_to_model_grid(scenario.solar, scenario.fixed_hours, scenario.predicted_hours, label="solar")
 
 
-def _heatpump_hours_channel(scenario: Scenario) -> dict:
+def _heatpump_hours_channel(scenario: Scenario, cfg: dict) -> dict:
     # get_heatpump_run_hours is keyed by da_debug._call_key(args, kwargs);
-    # day_ahead calls it positionally. An empty dict makes ReplayIO raise a
-    # SnapshotMiss naming the exact key it wanted, but options_example's
-    # heat pump path never reaches it: entity_heat_produced isn't
-    # configured, so day_ahead.py short-circuits first. {} stays correct
-    # until a scenario configures that entity. When heatpump_hours is set
-    # we still cannot know the key ahead of time, so store it under the
-    # 0-arg key; the 1-arg (entity) key gets filled lazily on miss.
+    # day_ahead calls it positionally with heating.entity_heat_produced, and
+    # only when that entity is configured. An empty dict makes ReplayIO raise
+    # a SnapshotMiss naming the exact key it wanted.
     if not scenario.heatpump_hours:
         return {}
+    entity = (cfg.get("heating") or {}).get("entity_heat_produced")
+    if not entity:
+        raise ValueError(
+            f"[{scenario.id}] heatpump_hours needs heating.entity_heat_produced "
+            "in config_patch; without it day_ahead.py never asks for the run hours"
+        )
     from dao.prog.da_debug import _call_key
 
-    return {_call_key((), {}): float(scenario.heatpump_hours)}
+    return {_call_key((entity,), {}): float(scenario.heatpump_hours)}
 
 
 def _avg_temperature_channel(scenario: Scenario) -> dict:
