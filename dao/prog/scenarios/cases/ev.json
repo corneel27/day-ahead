@@ -144,6 +144,30 @@
     "expect": { "solved": true, "scheduled": false }
   },
   {
+    "id": "2.7",
+    "description": "Not plugged in, target out of reach before ready: 30->90%, ready +45m -> auto-adjusted",
+    "start": "2026-01-14 07:00",
+    "prices": { "cons": [0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30,
+                         0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30] },
+    "ev": {
+      "target": "golf", "plugged_in": false, "position": "home",
+      "actual_soc": 30.0, "wished_level": 90.0, "instant_charge": false, "ready": "+45m"
+    },
+    "expect": { "solved": true, "scheduled": true, "wished_level_clipped": true }
+  },
+  {
+    "id": "2.8",
+    "description": "Car away, target out of reach before ready: 30->90%, ready +45m -> auto-adjusted",
+    "start": "2026-01-14 07:00",
+    "prices": { "cons": [0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30,
+                         0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30] },
+    "ev": {
+      "target": "golf", "plugged_in": true, "position": "away",
+      "actual_soc": 30.0, "wished_level": 90.0, "instant_charge": false, "ready": "+45m"
+    },
+    "expect": { "solved": true, "scheduled": true, "wished_level_clipped": true }
+  },
+  {
     "id": "3.3",
     "description": "Day rollover: short HH:MM:SS ready time, earlier than start -> next day",
     "start": "2026-01-14 23:15",

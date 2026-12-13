@@ -169,10 +169,6 @@ def test_tier_a_stops_after_solved_fails_on_no_solution():
 def _fake_boiler_rc(*, c_b1=0.375, temp1=43.0, stook_grens=44.0, log_text=""):
     """A 3-interval multi-start boiler plan: a cycle starts at u1 at full
     power and finishes at u2, ending at the 50 C setpoint."""
-    from types import SimpleNamespace
-
-    from dao.prog.scenarios.expectations import ResultContext
-
     full = 0.375
     containers = {
         "boiler_start": [(0, 0, 1), (1, 0, 1), (0, 0, 1)],
@@ -181,6 +177,15 @@ def _fake_boiler_rc(*, c_b1=0.375, temp1=43.0, stook_grens=44.0, log_text=""):
         "c_b": [(0.0, 0, full), (c_b1, 0, full), (0.1, 0, full)],
         "boiler_temp": [(45.0, 40, 50), (temp1, 40, 50), (48.0, 40, 50), (50.0, 40, 50)],
     }
+    return _rc_from_containers(containers, stook_grens=stook_grens, log_text=log_text)
+
+
+def _rc_from_containers(containers, *, stook_grens=44.0, log_text=""):
+    """A ResultContext over fake Vars: {name: [(x, lb, ub), ...]} per interval."""
+    from types import SimpleNamespace
+
+    from dao.prog.scenarios.expectations import ResultContext
+
     model_vars, by_idx = [], {}
     for name, values in containers.items():
         for u, (x, lb, ub) in enumerate(values):
@@ -199,6 +204,24 @@ def test_boiler_cycle_consistent_accepts_a_valid_cycle():
     from dao.prog.scenarios.expectations import BoilerCycleConsistent
 
     assert BoilerCycleConsistent().check(_fake_boiler_rc()).ok
+
+
+@pytest.mark.parametrize("t_end, ok", [(54.9, True), (55.0, False), (50.0, False)])
+def test_boiler_cycle_consistent_finish_above_setpoint(t_end, ok):
+    """Instant start with the tank at 55 C and a 50 C setpoint: the forced
+    cycle finishes in interval 0 at the upper bound of boiler_temp[1], the
+    tank cooled by one interval (54.9 C), not at boiler_temp[0]'s 55 C."""
+    from dao.prog.scenarios.expectations import BoilerCycleConsistent
+
+    rc = _rc_from_containers({
+        "boiler_start": [(1, 0, 1), (0, 0, 1)],
+        "boiler_heat": [(1, 0, 1), (0, 0, 1)],
+        "boiler_finish": [(1, 0, 1), (0, 0, 1)],
+        "c_b": [(0.0, 0, 0.375), (0.0, 0, 0.375)],
+        "boiler_temp": [(55.0, 40, 55.0), (t_end, 40, 54.9), (t_end - 0.1, 40, 54.8)],
+    })
+    result = BoilerCycleConsistent().check(rc)
+    assert result.ok is ok, result.detail
 
 
 def test_boiler_cycle_consistent_uses_the_models_heating_limit():

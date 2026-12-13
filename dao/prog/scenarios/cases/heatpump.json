@@ -32,5 +32,36 @@
       "objective_within_baseline": true,
       "heatpump_runs": { "start": "00:00", "end": "00:00", "runs": false }
     }
+  },
+  {
+    "id": "heatpump-already-running-finishes-min-run",
+    "description": "Heat pump already running for 1 h with min_run_length 3 h; the first 3 h are expensive, yet it must keep running until 12:45 to finish its minimum run instead of stopping at once",
+    "start": "2026-10-12 11:00",
+    "prices": {
+      "cons": [0.60, 0.60, 0.60, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30]
+    },
+    "temp": [10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0],
+    "heatpump_hours": 1,
+    "states": {
+      "binary_sensor.heatpump_heating": "on",
+      "sensor.hp_heat_produced": "0"
+    },
+    "config_patch": {
+      "heating.min_run_length": 3,
+      "heating.entity_heat_produced": "sensor.hp_heat_produced",
+      "heating.degree_days_factor.value": 2.3,
+      "heating.stages": [
+        {"max_power": 0, "cop": 8.0},
+        {"max_power": 450, "cop": 4.4},
+        {"max_power": 650, "cop": 4.8},
+        {"max_power": 1000, "cop": 4.0},
+        {"max_power": 1250, "cop": 3.9}
+      ],
+      "boiler.boiler_heated_by_heatpump": false
+    },
+    "expect": {
+      "solved": true,
+      "heatpump_runs": { "start": "12:30", "end": "13:00", "runs": true }
+    }
   }
 ]

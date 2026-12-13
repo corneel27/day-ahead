@@ -196,6 +196,31 @@
     }
   },
   {
+    "id": "boiler-instant-start-above-setpoint",
+    "description": "Instant start still on while the boiler is at 55 C, above its 50 C setpoint, for example after a legionella run. The forced first-interval cycle finishes at once at the cooled temperature (54.9 C) without energy, so no trigger reaches HA",
+    "start": "2026-01-14 00:00",
+    "prices": {
+      "cons": [0.25, 0.24, 0.23, 0.23, 0.24, 0.26, 0.28, 0.3, 0.29, 0.27, 0.25, 0.24, 0.23, 0.22, 0.23, 0.25, 0.28, 0.31, 0.33, 0.31, 0.28, 0.26, 0.25, 0.24]
+    },
+    "states": {
+      "sensor.boiler_gemeten": "55",
+      "input_boolean.boiler_direct_opwarmen": "on"
+    },
+    "config_patch": {
+      "boiler.entity_instant_start": "input_boolean.boiler_direct_opwarmen"
+    },
+    "expect": {
+      "solved": true,
+      "boiler_starts": {
+        "start": "00:00",
+        "end": "00:15",
+        "min": 1
+      },
+      "log_contains": "Boiler direct opwarmen staat aan",
+      "log_not_contains": "Boiler opwarmen zou zijn geactiveerd"
+    }
+  },
+  {
     "id": "boiler-instant-start-off",
     "description": "Instant start entity configured but off, boiler at 48 C: no cycle starts in the first hour (the boiler is above the 44 C heating limit)",
     "start": "2026-01-14 00:00",
@@ -285,6 +310,32 @@
     "expect": {
       "solved": true,
       "boiler_starts": {"min": 1},
+      "boiler_heatpump_exclusive": true
+    }
+  },
+  {
+    "id": "boiler-heatpump-cold-tank-full-demand",
+    "description": "Boiler heated by the power-mode heat pump on a cold -5 C day. The house needs more heat than the heat pump can deliver (degree days factor 100), and the tank is at 30 C, for example after the boiler was off. The boiler needs about 20 K more than its cooling loss, and the heat pump time it reserves for the boiler must include that",
+    "start": "2026-01-14 00:00",
+    "prices": {
+      "cons": [0.25, 0.24, 0.23, 0.23, 0.24, 0.26, 0.28, 0.3, 0.29, 0.27, 0.25, 0.24, 0.23, 0.22, 0.23, 0.25, 0.28, 0.31, 0.33, 0.31, 0.28, 0.26, 0.25, 0.24]
+    },
+    "temp": [-5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0, -5.0],
+    "states": {
+      "binary_sensor.heatpump_heating": "on",
+      "sensor.boiler_gemeten": "30"
+    },
+    "config_patch": {
+      "boiler.boiler_heated_by_heatpump": true,
+      "heating.degree_days_factor.value": 100
+    },
+    "expect": {
+      "solved": true,
+      "boiler_starts": {
+        "start": "00:00",
+        "end": "00:15",
+        "min": 1
+      },
       "boiler_heatpump_exclusive": true
     }
   }

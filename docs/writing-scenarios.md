@@ -128,7 +128,8 @@ them off. They check:
   a caught exception
 - every boiler heating cycle starts at or below `heating_allowed_below`
   (except in interval 0), runs at full power until its last interval and
-  ends at the setpoint (multi-start boiler model only)
+  ends at the setpoint, or at the cooled tank temperature while the tank is
+  still above its setpoint (multi-start boiler model only)
 - the boiler trigger and the "ingepland vanaf" line in the log agree with
   the boiler plan
 
