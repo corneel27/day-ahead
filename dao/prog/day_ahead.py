@@ -1709,6 +1709,7 @@ class DaCalc(DaBase):
         ampere_factor = []
         ev_instant_charge = []
         ev_switch_cost = []
+        ev_was_charging = []
         ev_low_soc_cost = []
         ev_capacity = []
         ECS = []
@@ -1900,6 +1901,11 @@ class DaCalc(DaBase):
             logging.info(
                 f"Afgerond naar hele intervallen: {intervals_needed[e]} "
                 f"{self.interval_name}"
+            )
+            ev_was_charging.append(
+                old_switch_state == "on"
+                and ev_plugged_in[e]
+                and ev_position[e] == "home"
             )
             logging.info(f"Stand laden schakelaar: {old_switch_state}")
             logging.info(f"Stand aantal ampere laden: {old_ampere_state} A")
@@ -2207,9 +2213,15 @@ class DaCalc(DaBase):
                     ev_boundary_stop[e][u] for u in range(ready_u[e] + 1)
                 )
 
+                # Include an interruption at the start of the horizon
+                # when an existing charging session is resumed later.
+                initial_interruption = (
+                    2 * ev_is_off[e][0] if ev_was_charging[e] else 0
+                )
                 model += (
                     ev_start_stops_sum[e]
                     == (ev_partial_sum[e] + ev_boundary_sum[e]) * 2 - 2
+                    + initial_interruption
                 )
 
                 # equality relaxed to a small epsilon band: energy_needed[e]
