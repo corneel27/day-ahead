@@ -5,8 +5,19 @@ WATCH_DIRECTORY="${DAO_DATA_DIR:-/root/dao/data}"
 SCHEDULER_PID=""
 GUNICORN_PID=""
 INOTIFY_PID=""
+DB_CHECKED=false
 
 start_scheduler() {
+    SCHEDULER_PID=""
+    if ! python3 check_config.py "$WATCH_DIRECTORY/options.yaml"; then
+        echo "Scheduler paused. Fix and save the configuration in the DAO dashboard to retry."
+        return 1
+    fi
+    if [ "$DB_CHECKED" = false ]; then
+        python3 check_db.py || echo "check_db.py failed"
+        DB_CHECKED=true
+    fi
+
     echo "Starting scheduler..."
 
     (
@@ -94,22 +105,19 @@ start_gunicorn
 # Watchdog loop
 # ============================================================
 
+start_inotify
+
 while true; do
-
-    start_inotify
-
     while true; do
 
         # ----------------------------------------------------
         # Scheduler gestopt/gecrasht
         # ----------------------------------------------------
 
-        if ! kill -0 "$SCHEDULER_PID" 2>/dev/null; then
+        if [ -n "$SCHEDULER_PID" ] && ! kill -0 "$SCHEDULER_PID" 2>/dev/null; then
 
             wait "$SCHEDULER_PID" 2>/dev/null
             EXIT=$?
-
-            kill "$INOTIFY_PID" 2>/dev/null
 
             if [ "$EXIT" -eq 0 ]; then
                 echo "Scheduler stopped normally"
@@ -131,8 +139,6 @@ while true; do
             wait "$GUNICORN_PID" 2>/dev/null
             EXIT=$?
 
-            kill "$INOTIFY_PID" 2>/dev/null
-
             if [ "$EXIT" -eq 0 ]; then
                 echo "Gunicorn stopped normally"
             else
@@ -152,32 +158,26 @@ while true; do
 
             echo "Configuration changed..."
 
-            kill "$INOTIFY_PID" 2>/dev/null
+            start_inotify
 
 
             # Scheduler volledig opnieuw starten
             stop_scheduler
-            start_scheduler
 
 
             # Bestaande Gunicorn master reloaden.
             # NIET opnieuw starten!
-            if kill -0 "$GUNICORN_PID" 2>/dev/null; then
+            if start_scheduler && kill -0 "$GUNICORN_PID" 2>/dev/null; then
                 echo "Reloading gunicorn..."
                 kill -HUP "$GUNICORN_PID" 2>/dev/null
             fi
-
-            # Verlaat alleen deze inner loop zodat een nieuwe
-            # inotifywait wordt gestart.
-            break
         fi
 
         sleep 1
     done
 
     # Restart only processes that exited, keeping the other service available.
-    # Configuration changes only need a new inotify watch.
-    if ! kill -0 "$SCHEDULER_PID" 2>/dev/null; then
+    if [ -n "$SCHEDULER_PID" ] && ! kill -0 "$SCHEDULER_PID" 2>/dev/null; then
         start_scheduler
     fi
     if ! kill -0 "$GUNICORN_PID" 2>/dev/null; then
