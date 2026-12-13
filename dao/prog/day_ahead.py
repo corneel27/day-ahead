@@ -2694,7 +2694,7 @@ class DaCalc(DaBase):
             # aantal ingeplande uren.
             planned_hours = 0
             # aantal uren dat moet worden doorgedraaid als hp al draait
-            if run_hours > 0 and hours_boiler_direct_opwarmen <= 0:
+            if run_hours > 0 and hours_boiler_direct_opwarmen <= 0 and self.hp_heat_demand != "off":
                 run_hours_at_start = min_run_length - run_hours
             else:
                 run_hours_at_start = 0
