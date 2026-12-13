@@ -2693,6 +2693,12 @@ class DaCalc(DaBase):
 
             # aantal ingeplande uren.
             planned_hours = 0
+            # aantal uren dat moet worden doorgedraaid als hp al draait
+            if run_hours > 0 and hours_boiler_direct_opwarmen <= 0:
+                run_hours_at_start = min_run_length - run_hours
+            else:
+                run_hours_at_start = 0
+
             for u in range(U):
                 # alleen inplannen binnen de hp horizon
                 if planned_hours >= hp_plan_hours:
@@ -2702,7 +2708,7 @@ class DaCalc(DaBase):
                     # Relatie tussen aan/uit, starten en stoppen
                     if u == 0:
                         model += (
-                               hp_on[u] - (run_hours>0) == hp_start[u] - hp_stop[u]
+                               hp_on[u] - (run_hours > 0) == hp_start[u] - hp_stop[u]
                         )
                     else:
                         model += (
@@ -2713,10 +2719,9 @@ class DaCalc(DaBase):
                     model += hp_start[u] + hp_stop[u] <= 1
 
                     # Minimale draaitijd na iedere start
-                    if u == 0:
-                        elapsed = run_hours
-                        if 0 < elapsed < min_run_length and hours_boiler_direct_opwarmen <= 0:
-                            model += hp_start[0] == 1
+                    if sum(hour_fraction[:u]) < run_hours_at_start:
+                        elapsed = run_hours + sum(hour_fraction[:u])
+                        model += hp_on[u] == 1
                     else:
                         elapsed = 0
                     for j in range(u, U):
