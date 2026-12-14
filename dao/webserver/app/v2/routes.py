@@ -775,7 +775,10 @@ def config():
                     file.write(content)
                 success = "Config updated successfully"
     except ValidationError as exc:
-        error = str(ConfigValidationError(exc))
+        if saving:
+            error = str(ConfigValidationError(exc))
+        else:
+            error = "Not editable through config-ui, fix error(s) first:\r\n " + str(ConfigValidationError(exc))
     except (OSError, ValueError, yaml.YAMLError) as exc:
         error = str(exc)
 
@@ -866,12 +869,17 @@ def config_ui():
 
     try:
         with configuration_lock(options_path) if saving else nullcontext():
-            path = configuration_path(options_path)
-            with path.open(encoding="utf-8") as file:
-                content = file.read()
-                original = read_v3_configuration(StringIO(content), path)
-                source_stat = os.fstat(file.fileno())
-            values = normalize_v3_config(original)
+            try:
+                path = configuration_path(options_path)
+                with path.open(encoding="utf-8") as file:
+                    content = file.read()
+                    original = read_v3_configuration(StringIO(content), path)
+                    source_stat = os.fstat(file.fileno())
+                ConfigurationV3.model_validate(original)
+                values = normalize_v3_config(original)
+            except (OSError, ValueError, yaml.YAMLError):
+                # The raw editor displays the file and its validation error.
+                return redirect(url_for("v2.config"), code=303)
 
             if saving:
                 sections = build_form_sections(ConfigurationV3, values)
@@ -887,8 +895,6 @@ def config_ui():
                         write_configuration(updated, file, path)
                         file.write("\n")
                 success = "Config updated successfully"
-            else:
-                ConfigurationV3.model_validate(values)
     except ValidationError as exc:
         error = str(ConfigValidationError(exc))
     except (OSError, ValueError, yaml.YAMLError) as exc:

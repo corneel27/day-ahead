@@ -165,9 +165,7 @@
         ></button>
     </div>
     {% if error %}
-    <div class="alert theme-danger" role="alert">
-        {{ error }}
-    </div>
+    <div class="alert theme-danger" role="alert" style="white-space: pre">{{ error }}</div>
     {% endif %}
     {% if success %}
     <div class="alert theme-success" role="alert">

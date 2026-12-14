@@ -665,9 +665,13 @@ def test_editors_show_version_error_without_migration(client, monkeypatch, tmp_p
     original = json.dumps({} if version is None else {"config_version": version})
     options.write_text(original)
     monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
-    for response in (client.get(f"/v2/{editor}"), client.post(f"/v2/{editor}", data={"config": original})):
+    for method in ("GET", "POST"):
+        response = client.open(
+            f"/v2/{editor}", method=method, data={"config": original}, follow_redirects=True
+        )
         html = response.get_data(as_text=True)
         assert response.status_code == 200
+        assert response.request.path == "/v2/config"
         assert "requires configuration version 3" in html
         assert 'id="config-form"' not in html
     assert options.read_text() == original
@@ -687,7 +691,26 @@ def test_raw_editor_rejects_missing_tariff_group(client, monkeypatch, tmp_path, 
     assert options.read_text() == original
 
 
-def test_editor_requires_a_tariff_and_can_repair_an_empty_list(client, monkeypatch, tmp_path, sample_config):
+@pytest.mark.parametrize(("content", "error"), [
+    ("config_version: 3\n", "prices: Field required"),
+    ("config_version: 3\nprices: [\n", "line 3, column 1"),
+])
+def test_invalid_config_redirects_to_raw_editor(client, monkeypatch, tmp_path, content, error):
+    options = tmp_path / "options.yaml"
+    options.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path))
+
+    response = client.get("/v2/config-ui", follow_redirects=True)
+
+    assert response.status_code == 200
+    assert response.request.path == "/v2/config"
+    assert b'<textarea name="config">' in response.data
+    assert content in response.get_data(as_text=True)
+    assert error in response.get_data(as_text=True)
+    assert options.read_text(encoding="utf-8") == content
+
+
+def test_invalid_tariffs_can_be_repaired_in_raw_editor(client, monkeypatch, tmp_path, sample_config):
     options = tmp_path / "options.json"
     original = json.dumps(sample_config)
     options.write_text(original)
@@ -699,11 +722,15 @@ def test_editor_requires_a_tariff_and_can_repair_an_empty_list(client, monkeypat
 
     sample_config["prices"]["tariffs"] = []
     options.write_text(json.dumps(sample_config))
-    assert "prices → tariffs" in client.get("/v2/config-ui").get_data(as_text=True)
+    response = client.get("/v2/config-ui", follow_redirects=True)
+    assert response.request.path == "/v2/config"
+    assert "prices → tariffs" in response.get_data(as_text=True)
     tariff = {"from": "2025-01-01"}
-    response = client.post("/v2/config-ui", data={key: json.dumps([tariff])})
+    sample_config["prices"]["tariffs"] = [tariff]
+    response = client.post("/v2/config", data={"config": json.dumps(sample_config)})
     assert "Config updated successfully" in response.get_data(as_text=True)
     assert json.loads(options.read_text())["prices"]["tariffs"] == [tariff]
+    assert client.get("/v2/config-ui").status_code == 200
 
 
 @pytest.mark.parametrize("existing", [None, "secrets.yml", "secrets.json"])

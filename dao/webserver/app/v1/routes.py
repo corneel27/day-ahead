@@ -180,7 +180,7 @@ def check_web_menu_items():
     try:
         config = load_v3_configuration(Path(app_datapath) / "options.yaml")
     except (OSError, ValueError, RuntimeError) as exc:
-        logging.error("Could not load dashboard configuration: %s", exc)
+        logging.getLogger(__name__).debug("Using legacy dashboard defaults: %s", exc)
         config = None
     solar_items = generate_solar_items()
     if len(solar_items) > 0 and "solar" in web_menu:
