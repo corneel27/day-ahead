@@ -46,9 +46,24 @@ start_gunicorn() {
 start_inotify() {
     # Watch the directory so atomic replacements and newly migrated YAML files
     # trigger reloads as well as edits to existing JSON configurations.
+    # Sometimes the files are symlinks, so we need to follow the links and
+    # monitor those files as well
+    local directory path target include
+    directory=$(readlink -f -- "$WATCH_DIRECTORY") || directory="$WATCH_DIRECTORY"
+    directory="${directory%/}/"
+    local -A directories=(["$directory"]=1)
+    include="^$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<< "$directory")(options|secrets)\.(json|yaml|yml)$"
+
+    # The raw editors can atomically replace a symlink's target in another directory.
+    for path in "$directory"{options,secrets}.{json,yaml,yml}; do
+        [ -L "$path" ] || continue
+        target=$(readlink -f -- "$path") || continue
+        directories["${target%/*}/"]=1
+        include+="|^$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<< "$target")$"
+    done
+
     inotifywait -q -e close_write,moved_to \
-        --include '(^|/)(options|secrets)\.(json|yaml|yml)$' \
-        "$WATCH_DIRECTORY" &
+        --include "$include" "${!directories[@]}" &
     INOTIFY_PID=$!
 }
 
