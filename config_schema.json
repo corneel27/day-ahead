@@ -8,8 +8,7 @@
           "description": "Calculate baseload automatically",
           "title": "Calc",
           "type": "boolean",
-          "x-order": 101,
-          "x-ui-section": "Baseload"
+          "x-order": 101
         },
         "calc_period_days": {
           "default": 56,
@@ -28,8 +27,7 @@
               "scope": "#/properties/calc"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "Baseload"
+          }
         },
         "fixed": {
           "anyOf": [
@@ -60,7 +58,7 @@
             },
             "effect": "HIDE"
           },
-          "x-ui-section": "Baseload"
+          "x-ui-step": 0.01
         }
       },
       "title": "BaseloadConfig",
@@ -75,14 +73,12 @@
           "description": "Battery name/identifier",
           "title": "Name",
           "type": "string",
-          "x-help": "Unique name to identify this battery in logs and reports. Use a descriptive name like 'Home Battery' or 'Garage Battery'.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "Unique name to identify this battery in logs and reports. Use a descriptive name like 'Home Battery' or 'Garage Battery'."
         },
         "entity_actual_level": {
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for current battery SOC",
           "x-help": "Current state of charge, usually measured by the battery inverter.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor",
           "x-unit": "%",
           "title": "Entity Actual Level"
@@ -93,7 +89,6 @@
           "title": "Capacity",
           "type": "number",
           "x-help": "Total usable energy storage capacity of your battery. Check your battery specifications. For multiple batteries, sum their capacities.",
-          "x-ui-section": "Power Configuration",
           "x-ui-step": 0.1,
           "x-unit": "kWh",
           "x-validation-hint": "Must be greater than 0"
@@ -103,9 +98,7 @@
           "default": 100,
           "description": "Maximum SOC %",
           "x-help": "The battery will not charge above this state of charge.",
-          "x-ui-section": "Power Configuration",
           "x-unit": "%",
-          "x-validation-hint": "0-100%, protects battery from overcharge",
           "title": "Upper Limit"
         },
         "lower_limit": {
@@ -113,9 +106,7 @@
           "default": 20,
           "description": "Minimum SOC %",
           "x-help": "The battery will not discharge below this state of charge.",
-          "x-ui-section": "Power Configuration",
           "x-unit": "%",
-          "x-validation-hint": "0-100%, protects battery from deep discharge",
           "title": "Lower Limit"
         },
         "optimal_lower_level": {
@@ -130,7 +121,6 @@
           "default": null,
           "description": "Optimal lower SOC % for cost optimization",
           "x-help": "The optimizer prefers this state of charge over the minimum when balancing cost and battery reserve.",
-          "x-ui-section": "Power Configuration",
           "x-unit": "%",
           "x-validation-hint": "Should be >= lower_limit",
           "title": "Optimal Lower Level"
@@ -141,7 +131,7 @@
           "title": "Penalty Low Soc",
           "type": "number",
           "x-help": "Cost in euro per %·hour when SOC stays below optimal lower level. Higher values make the optimizer prioritize keeping SOC above the optimal level. Default 0.0025 euro/%·h.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 0.001,
           "x-unit": "euro/%·h"
         },
         "entity_min_soc_end_opt": {
@@ -156,7 +146,6 @@
           "default": null,
           "description": "HA entity for minimum SOC at end of optimization period",
           "x-help": "Minimum battery level at the end of the optimization window; useful for reserving charge overnight.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor,input_number",
           "title": "Entity Min Soc End Opt"
         },
@@ -172,7 +161,6 @@
           "default": null,
           "description": "HA entity for maximum SOC at end of optimization period",
           "x-help": "Maximum battery level at the end of the optimization window.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor,input_number",
           "title": "Entity Max Soc End Opt"
         },
@@ -185,7 +173,6 @@
           "title": "Charge Stages",
           "type": "array",
           "x-help": "Power stages for charging with corresponding efficiencies. Defines charge curve from AC grid to battery. At least one stage required. When a 0 W stage is missed this is supplied by the program.",
-          "x-ui-section": "Power Configuration",
           "x-validation-hint": "At least 1 stage required, ordered by power"
         },
         "discharge_stages": {
@@ -197,7 +184,6 @@
           "title": "Discharge Stages",
           "type": "array",
           "x-help": "Power stages for discharging with corresponding efficiencies. Defines discharge curve from battery to AC grid. At least one stage required. When a 0 W stage is missed this is supplied by the program.",
-          "x-ui-section": "Power Configuration",
           "x-validation-hint": "At least 1 stage required, ordered by power"
         },
         "reduced_hours": {
@@ -208,8 +194,7 @@
           },
           "title": "Reduced Hours",
           "type": "array",
-          "x-help": "Set From (inclusive) and Till (exclusive) in 24-hour HHMM format and Power in watts. Use 2400 for the end of the day. A window can cross midnight. The lowest limit applies to any optimization interval that overlaps a window.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "Set From (inclusive) and Till (exclusive) in 24-hour HHMM format and Power in watts. Use 2400 for the end of the day. A window can cross midnight. The lowest limit applies to any optimization interval that overlaps a window."
         },
         "reduce_power_low_soc": {
           "description": "SOC thresholds and power limits for low SOC power reduction",
@@ -218,8 +203,7 @@
           },
           "title": "Reduce Power Low Soc",
           "type": "array",
-          "x-help": "List of SOC/power pairs to reduce battery power at low state of charge. Protects battery by limiting power when nearly empty.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "List of SOC/power pairs to reduce battery power at low state of charge. Protects battery by limiting power when nearly empty."
         },
         "reduce_power_high_soc": {
           "description": "SOC thresholds and power limits for high SOC power reduction",
@@ -228,8 +212,7 @@
           },
           "title": "Reduce Power High Soc",
           "type": "array",
-          "x-help": "List of SOC/power pairs to reduce battery power at high state of charge. Protects battery by limiting power when nearly full.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "List of SOC/power pairs to reduce battery power at high state of charge. Protects battery by limiting power when nearly full."
         },
         "minimum_power": {
           "anyOf": [
@@ -244,10 +227,9 @@
           "default": 0,
           "description": "Minimum power in watts",
           "title": "Minimum Power",
-          "x-help": "Minimum power threshold in watts. Operations below this power level will be rounded to zero. Prevents inefficient micro-charging/discharging.",
-          "x-ui-section": "Power Configuration",
+          "x-help": "Minimum power threshold in watts. Operations below this power level will be rounded to zero, typically between 0-200W. Prevents inefficient micro-charging/discharging.",
           "x-unit": "W",
-          "x-validation-hint": "Must be >= 0, typically 50-200W"
+          "x-validation-hint": "Must be >= 0"
         },
         "dc_to_bat_efficiency": {
           "description": "DC to battery efficiency",
@@ -256,9 +238,9 @@
           "title": "Dc To Bat Efficiency",
           "type": "number",
           "x-help": "Efficiency of DC-coupled solar to battery conversion. Typically 0.95-0.98 for modern DC-coupled systems. Only relevant if DC-coupled solar is configured.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 0.01,
           "x-unit": "ratio",
-          "x-validation-hint": "0.0-1.0, typically 0.95-0.98"
+          "x-validation-hint": "0.0-1.0"
         },
         "dc_to_bat_max_power": {
           "anyOf": [
@@ -272,7 +254,7 @@
           "default": null,
           "description": "DC to battery max power in watts",
           "x-help": "Maximum power for DC-coupled solar charging in watts. Determines how much DC solar power can flow directly to battery.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 100,
           "x-unit": "W",
           "x-validation-hint": "Must be > 0",
           "title": "Dc To Bat Max Power"
@@ -284,9 +266,8 @@
           "title": "Bat To Dc Efficiency",
           "type": "number",
           "x-help": "Efficiency of battery to DC bus conversion. Typically 0.95-0.98. Only relevant for DC-coupled loads or reverse DC flow scenarios.",
-          "x-ui-section": "Power Configuration",
-          "x-unit": "ratio",
-          "x-validation-hint": "0.0-1.0, typically 0.95-0.98"
+          "x-ui-step": 0.01,
+          "x-unit": "ratio"
         },
         "bat_to_dc_max_power": {
           "anyOf": [
@@ -300,7 +281,7 @@
           "default": null,
           "description": "Battery to DC max power in watts",
           "x-help": "Maximum power for battery to DC bus conversion in watts. Rarely used in typical residential setups.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 100,
           "x-unit": "W",
           "x-validation-hint": "Must be > 0",
           "title": "Bat To Dc Max Power"
@@ -311,7 +292,7 @@
           "title": "Cycle Cost",
           "type": "number",
           "x-help": "Degradation cost in euros per kWh moved in or out of the battery, measured on the DC side. It is charged twice per cycle: once on the charge leg and once on the discharge leg (half cycles). One full charge-discharge of E kWh therefore costs about 2 × cycle cost × E. Convert a per-cycle figure with: cycle cost = battery_cost / (warranted_cycles × capacity × 2). Example: a €5000, 10 kWh battery warranted for 6000 cycles is €0.83 per full cycle, so enter 5000 / (6000 × 10 × 2) = 0.042 €/kWh.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 0.005,
           "x-unit": "€/kWh",
           "x-validation-hint": "Must be >= 0, typically €0.01-€0.05 per kWh"
         },
@@ -327,7 +308,6 @@
           "default": null,
           "description": "HA entity to set power feed-in to grid",
           "x-help": "Controls grid feed-in power to execute optimized battery operations.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "number,input_number",
           "title": "Entity Set Power Feedin"
         },
@@ -343,7 +323,6 @@
           "default": null,
           "description": "HA entity to set battery operating mode",
           "x-help": "Used to control battery operating mode (e.g., auto/manual/off). System will switch modes as needed for optimization.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "select,input_select,switch,input_boolean",
           "title": "Entity Set Operating Mode"
         },
@@ -359,8 +338,7 @@
           "default": "Aan",
           "description": "Value for operating mode ON",
           "title": "Entity Set Operating Mode On",
-          "x-help": "Value to send to operating mode entity for 'ON' state. Example: 'auto', 'enabled', 'on'. Must match actual entity values.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "Value to send to operating mode entity for 'ON' state. Example: 'auto', 'enabled', 'on'. Must match actual entity values."
         },
         "entity_set_operating_mode_off": {
           "anyOf": [
@@ -374,8 +352,7 @@
           "default": "Uit",
           "description": "Value for operating mode OFF",
           "title": "Entity Set Operating Mode Off",
-          "x-help": "Value to send to operating mode entity for 'OFF' state. Example: 'manual', 'disabled', 'off'. Must match actual entity values.",
-          "x-ui-section": "Power Configuration"
+          "x-help": "Value to send to operating mode entity for 'OFF' state. Example: 'manual', 'disabled', 'off'. Must match actual entity values."
         },
         "entity_stop_inverter": {
           "anyOf": [
@@ -389,7 +366,6 @@
           "default": null,
           "description": "HA entity to stop inverter",
           "x-help": "Stops the battery inverter to reduce idle consumption.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "switch,input_boolean,button",
           "title": "Entity Stop Inverter"
         },
@@ -405,7 +381,6 @@
           "default": null,
           "description": "HA entity for power from battery",
           "x-help": "Receives the average power flow to or from the battery in watts for external control.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor",
           "x-unit": "W",
           "title": "Entity From Battery"
@@ -422,7 +397,6 @@
           "default": null,
           "description": "HA entity for power from PV",
           "x-help": "Used to save the average calculated DC-coupled solar power in watts. Only relevant for DC-coupled solar installations.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor",
           "x-unit": "W",
           "title": "Entity From Pv"
@@ -439,7 +413,6 @@
           "default": null,
           "description": "HA entity for power from AC",
           "x-help": "Receives calculated average grid power in watts for external control.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor",
           "x-unit": "W",
           "title": "Entity From Ac"
@@ -457,7 +430,6 @@
           "description": "HA entity for saving calculated SOC",
           "x-help": "Receives the calculated state of charge at the end of the first interval for external control.",
           "x-order": 1,
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "sensor",
           "x-unit": "%",
           "title": "Entity Calculated Soc"
@@ -474,7 +446,6 @@
           "default": null,
           "description": "HA entity for the timestamp of this battery's next planned action",
           "x-help": "Home Assistant input_datetime entity to save the timestamp of the next interval in which this battery is planned to do something. Used by automations that put the inverter into standby during confirmed-idle stretches.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Battery Next Action"
         },
@@ -486,8 +457,7 @@
           "title": "Solar",
           "type": "array",
           "x-help": "Configure DC-coupled solar panels directly connected to this battery inverter. DC coupling is more efficient than AC coupling. Leave empty for AC-coupled or grid-only batteries.",
-          "x-order": 1000,
-          "x-ui-section": "Battery Connected Solar"
+          "x-order": 1000
         }
       },
       "required": [
@@ -552,7 +522,7 @@
           "title": "Power",
           "type": "number",
           "x-help": "Power level for this charge/discharge stage. Stages define how battery efficiency changes at different power levels.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 100,
           "x-unit": "W",
           "x-validation-hint": "Must be 0 or greater, stages should be sorted by power"
         },
@@ -563,7 +533,7 @@
           "title": "Efficiency",
           "type": "number",
           "x-help": "Energy conversion efficiency at this power level. Value between 0 and 1, where 1 = 100% efficient.",
-          "x-ui-section": "Power Configuration",
+          "x-ui-step": 0.005,
           "x-unit": "ratio (0-1)",
           "x-validation-hint": "Must be between 0 and 1"
         }
@@ -574,8 +544,7 @@
       ],
       "title": "BatteryStage",
       "type": "object",
-      "x-help": "Defines power and efficiency at a specific operating point. Multiple stages create a power/efficiency curve.",
-      "x-ui-section": "Power Configuration"
+      "x-help": "Defines power and efficiency at a specific operating point. Multiple stages create a power/efficiency curve."
     },
     "BoilerDisabled": {
       "additionalProperties": true,
@@ -587,8 +556,7 @@
           "description": "Whether boiler is present/enabled",
           "title": "Boiler Present",
           "type": "boolean",
-          "x-help": "Set to false to disable boiler optimization entirely. No other fields are required.",
-          "x-ui-section": "General"
+          "x-help": "Set to false to disable boiler optimization entirely. No other fields are required."
         }
       },
       "title": "BoilerDisabled",
@@ -607,14 +575,12 @@
           "description": "Whether boiler is present/enabled",
           "title": "Boiler Present",
           "type": "boolean",
-          "x-help": "Enable hot water boiler optimization. Set to true to include boiler in optimization, false to disable.",
-          "x-ui-section": "General"
+          "x-help": "Enable hot water boiler optimization. Set to true to include boiler in optimization, false to disable."
         },
         "entity_actual_temp": {
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for actual water temperature",
           "x-help": "Home Assistant sensor showing current hot water temperature in °C. Required for thermal state tracking and heating decisions.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "°C",
           "title": "Entity Actual Temp"
@@ -623,7 +589,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for temperature setpoint",
           "x-help": "Specifies target water temperature. System will heat water to this temperature. Typical: 55-65°C for domestic hot water.",
-          "x-ui-section": "Configuration",
           "x-ui-widget-filter": "input_number,number,sensor",
           "x-unit": "°C",
           "title": "Entity Setpoint"
@@ -632,7 +597,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for temperature hysteresis",
           "x-help": "Specifies temperature hysteresis in °C. The lower temperature limit is setpoint minus hysteresis. For example, a 60°C setpoint and 5°C hysteresis give a 55°C lower limit; heating may be scheduled earlier when allowed.",
-          "x-ui-section": "Configuration",
           "x-ui-widget-filter": "input_number,number,sensor",
           "x-unit": "°C",
           "title": "Entity Hysterese"
@@ -649,7 +613,6 @@
           "default": null,
           "description": "HA entity for boiler enabled status",
           "x-help": "Home Assistant binary sensor indicating if boiler is enabled. System will only optimize when boiler is enabled.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "binary_sensor",
           "title": "Entity Enabled"
         },
@@ -665,7 +628,6 @@
           "default": null,
           "description": "HA entity for instant start",
           "x-help": "Used to trigger immediate boiler heating. Overrides optimized schedule for on-demand hot water.",
-          "x-ui-section": "Controls",
           "x-ui-widget-filter": "switch,input_boolean,button",
           "title": "Entity Instant Start"
         },
@@ -674,7 +636,7 @@
           "default": 3.0,
           "description": "Coefficient of Performance",
           "x-help": "Coefficient of Performance if using heat pump water heater. For resistive heating element, use 1.0. For heat pump water heater, typically 2.5-4.0.",
-          "x-ui-section": "Physical Properties",
+          "x-ui-step": 0.1,
           "x-unit": "ratio",
           "x-validation-hint": "Must be > 0, use 1.0 for resistive, 2.5-4.0 for heat pump",
           "title": "Cop"
@@ -688,14 +650,13 @@
           "title": "Cop Temperature Curve",
           "type": "array",
           "x-help": "Optional: how the COP changes with the outdoor temperature. Each point gives a factor on all stage COPs at an outdoor temperature; between points the factor is interpolated linearly, outside them the nearest point's factor is used. The stage COPs are then the COPs at the temperature where the factor is 1.0 (e.g. 7 °C). For every interval the factor at the forecast temperature (meteo) is used, so the heat pump is planned in the warmer hours when the higher COP outweighs the price. Empty: the stage COPs are used for every temperature.",
-          "x-ui-section": "Power Stages",
           "x-validation-hint": "Sorted by temperature (ascending), factors > 0"
         },
         "cooling_rate": {
           "$ref": "#/$defs/FlexFloat",
           "description": "Cooling rate in degrees per hour",
           "x-help": "Rate at which water temperature drops when not heating, in °C per hour. Depends on insulation quality. Typical: 0.5-2.0°C/h for well-insulated boilers.",
-          "x-ui-section": "Physical Properties",
+          "x-ui-step": 0.1,
           "x-unit": "°C/h",
           "x-validation-hint": "Must be >= 0, typically 0.5-2.0°C/h",
           "title": "Cooling Rate"
@@ -707,7 +668,7 @@
           "title": "Volume",
           "type": "number",
           "x-help": "Hot water tank volume in liters. Affects thermal inertia and heating time. Typical residential: 100-300 liters.",
-          "x-ui-section": "Physical Properties",
+          "x-ui-step": 10,
           "x-unit": "L",
           "x-validation-hint": "Must be > 0, typically 100-300L"
         },
@@ -715,7 +676,7 @@
           "$ref": "#/$defs/FlexFloat",
           "description": "Temperature below which heating is allowed",
           "x-help": "Temperature below which heating may be scheduled. Set it above the lower limit (setpoint minus hysteresis) and at or below the setpoint. The optimizer caps it at the setpoint; if it is at or below the lower limit, it uses the lower limit plus 1°C instead.",
-          "x-ui-section": "Configuration",
+          "x-ui-step": 0.1,
           "x-unit": "°C",
           "x-validation-hint": "Above setpoint minus hysteresis and at or below setpoint",
           "title": "Heating Allowed Below"
@@ -727,7 +688,7 @@
           "title": "Elec Power",
           "type": "number",
           "x-help": "Electrical power consumption of heating element or heat pump compressor in watts. Typical: 1000-3000W for resistive, 400-800W for heat pump water heater.",
-          "x-ui-section": "Physical Properties",
+          "x-ui-step": 100,
           "x-unit": "W",
           "x-validation-hint": "Must be > 0, typically 1000-3000W"
         },
@@ -743,8 +704,7 @@
           "default": null,
           "description": "Service type to activate boiler (e.g., 'press', 'switch')",
           "title": "Activate Service",
-          "x-help": "Home Assistant service type to trigger boiler heating. Use 'press' for button entities, 'switch' for switch entities, or custom service names.",
-          "x-ui-section": "Controls"
+          "x-help": "Home Assistant service type to trigger boiler heating. Use 'press' for button entities, 'switch' for switch entities, or custom service names."
         },
         "activate_entity": {
           "anyOf": [
@@ -758,7 +718,6 @@
           "default": null,
           "description": "HA entity to activate boiler",
           "x-help": "Triggered using activate_service when heating is needed.",
-          "x-ui-section": "Controls",
           "x-ui-widget-filter": "button,switch,input_boolean",
           "title": "Activate Entity"
         },
@@ -767,8 +726,7 @@
           "description": "Whether the boiler is heated by a heat pump",
           "title": "Boiler Heated By Heatpump",
           "type": "boolean",
-          "x-help": "Set to true if the boiler is heated by a heat pump (COP > 1). Set to false for direct electric resistive heating. Affects optimization calculations.",
-          "x-ui-section": "Configuration"
+          "x-help": "Set to true if the boiler is heated by a heat pump (COP > 1). Set to false for direct electric resistive heating. Affects optimization calculations."
         },
         "switch_entity": {
           "anyOf": [
@@ -782,7 +740,6 @@
           "default": null,
           "description": "HA entity to switch boiler on/off",
           "x-help": "Home Assistant switch entity to directly control boiler power. Alternative to activate_entity for simple on/off control.",
-          "x-ui-section": "Controls",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Switch Entity"
         }
@@ -800,8 +757,7 @@
       "x-help": "# Hot Water Boiler Configuration\n\nOptimize hot water heating based on electricity prices, usage patterns, and thermal characteristics.\n\n## How It Works\n\nThe system models boiler as a thermal battery:\n- Water stores heat energy based on volume and temperature\n- Heat is lost over time based on cooling_rate\n- System schedules heating during cheap electricity periods\n- Ensures hot water availability when needed\n\n## Key Parameters\n\n### Temperature Control\n- **setpoint**: Target temperature (typically 55-65°C)\n- **hysterese**: Dead band to prevent cycling (typically 3-5°C)\n- **heating_allowed_below**: Max temp to start heating\n\n### Physical Properties\n- **volume**: Tank size affects how much heat can be stored\n- **cooling_rate**: Heat loss rate (better insulation = lower rate)\n- **elec_power**: Heating power affects heating duration\n- **cop**: Efficiency (1.0 for resistive, 2.5-4.0 for heat pump)\n\n### Activation\n- **activate_entity**: Button/switch to trigger heating\n- **activate_service**: Service type ('press' or 'switch')\n\n## Tips\n- Larger volume = more thermal storage capacity\n- Better insulation = lower cooling_rate = more flexibility\n- Heat pump water heaters (COP > 1.0) much more efficient than resistive\n- Schedule heating during solar production or cheap grid periods\n- Instant start available for emergency hot water needs\n",
       "x-icon": "water-boiler",
       "x-order": 5,
-      "x-ui-group": "Heating",
-      "x-ui-section": "Boiler"
+      "x-ui-group": "Heating"
     },
     "CopTemperaturePoint": {
       "description": "Point of the COP temperature curve: a COP factor at an outdoor temperature.",
@@ -811,7 +767,7 @@
           "title": "Temperature",
           "type": "number",
           "x-help": "Outdoor temperature in °C at which the factor applies.",
-          "x-ui-section": "General",
+          "x-ui-step": 0.1,
           "x-unit": "°C"
         },
         "factor": {
@@ -820,7 +776,7 @@
           "title": "Factor",
           "type": "number",
           "x-help": "Factor applied to every stage COP at this outdoor temperature. 1.0 at the temperature the stage COPs are given for (e.g. 7 °C, the A7 rating point).",
-          "x-ui-section": "General",
+          "x-ui-step": 0.01,
           "x-unit": "factor",
           "x-validation-hint": "Must be > 0"
         }
@@ -913,7 +869,7 @@
     },
     "DatabaseConfig": {
       "additionalProperties": true,
-      "description": "Day Ahead database configuration (database da).\n\nCan be either SQLite, MySQL/MariaDB, or PostgreSQL.",
+      "description": "Day Ahead database configuration (`dao.db`).\n\nCan be either SQLite, MySQL/MariaDB, or PostgreSQL.",
       "properties": {
         "engine": {
           "default": "sqlite",
@@ -925,8 +881,7 @@
           ],
           "title": "Engine",
           "type": "string",
-          "x-help": "Database engine for Day Ahead optimizer data. SQLite is simplest (no server needed), MySQL/PostgreSQL for advanced setups or shared databases.",
-          "x-ui-section": "DAO Database"
+          "x-help": "Database engine for Day Ahead optimizer data. SQLite is simplest (no server needed), MySQL/PostgreSQL for advanced setups or shared databases."
         },
         "db_path": {
           "anyOf": [
@@ -951,8 +906,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "DAO Database"
+          }
         },
         "database": {
           "anyOf": [
@@ -967,7 +921,6 @@
           "description": "Database filename for SQLite or database name for MySQL",
           "title": "Database",
           "x-help": "SQLite filename or server database name. Defaults to 'day_ahead.db' for SQLite and 'day_ahead' for MySQL/PostgreSQL.",
-          "x-ui-section": "DAO Database",
           "x-validation-hint": "Filename for SQLite, database name for MySQL/PostgreSQL"
         },
         "server": {
@@ -994,8 +947,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "DAO Database"
+          }
         },
         "port": {
           "anyOf": [
@@ -1024,7 +976,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "DAO Database",
           "x-validation-hint": "1-65535"
         },
         "username": {
@@ -1051,8 +1002,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "DAO Database"
+          }
         },
         "password": {
           "anyOf": [
@@ -1078,7 +1028,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "DAO Database",
           "x-validation-hint": "Use !secret for passwords",
           "title": "Password"
         },
@@ -1094,13 +1043,11 @@
           "default": null,
           "description": "Database timezone",
           "title": "Time Zone",
-          "x-help": "Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
-          "x-ui-section": "DAO Database"
+          "x-help": "Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match."
         }
       },
       "title": "DatabaseConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Database-Configuration",
       "x-help": "# Day Ahead Database Configuration\n\nDatabase for storing Day Ahead optimizer calculations, schedules, and results.\n\n## Engine Options\n\n### SQLite (Recommended for most users)\n- **Pros**: No server setup, simple, included with Home Assistant\n- **Cons**: Single-user, not suitable for multiple HA instances\n- **Config**: Leave both the path and filename empty to use `../data/day_ahead.db`\n\n### MySQL/MariaDB\n- **Pros**: Multi-user, robust, good performance\n- **Cons**: Requires separate database server\n- **Config**: server, port, username, password, database name\n\n### PostgreSQL\n- **Pros**: Advanced features, excellent for large datasets\n- **Cons**: Requires separate database server, more complex\n- **Config**: server, port, username, password, database name\n\n## Security\n\n**Never store passwords in options.yaml!**\n\nUse secrets.yaml:\n```yaml\ndb_password: actual_password_here\n```\n\nThen in options.yaml:\n```yaml\npassword: '!secret db_password'\n```\n\n## Tips\n\n- SQLite for single HA instance (simplest)\n- MySQL for shared database or multiple instances\n- Use strong passwords for server-based databases\n- Ensure database is backed up (contains optimization history)\n- Check database size periodically (can grow with history)\n",
       "x-icon": "database",
       "x-order": 10,
@@ -1114,7 +1061,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity to set target charge level",
           "x-help": "Used to set the target battery level for scheduled charging. System will optimize when to charge to reach this level.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "input_number,number",
           "x-unit": "%",
           "title": "Entity Set Level"
@@ -1126,7 +1072,6 @@
           "title": "Level Margin",
           "type": "integer",
           "x-help": "Acceptable margin below target level. Example: target=80%, margin=5% means 75-80% is acceptable. Provides flexibility in optimization.",
-          "x-ui-section": "General",
           "x-unit": "%",
           "x-validation-hint": "Must be >= 0, typically 5-10%"
         },
@@ -1134,7 +1079,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for ready datetime (when charging should complete)",
           "x-help": "Home Assistant datetime entity specifying when vehicle must be charged. System will optimize charging schedule to minimize cost while meeting deadline.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Ready Datetime"
         }
@@ -1145,8 +1089,7 @@
       ],
       "title": "EVChargeScheduler",
       "type": "object",
-      "x-help": "Advanced scheduler that optimizes charging to reach target level by specific deadline, minimizing cost by charging during cheapest hours.",
-      "x-ui-section": "General"
+      "x-help": "Advanced scheduler that optimizes charging to reach target level by specific deadline, minimizing cost by charging during cheapest hours."
     },
     "EVChargeStage": {
       "additionalProperties": true,
@@ -1158,7 +1101,7 @@
           "title": "Ampere",
           "type": "number",
           "x-help": "Charging current in amperes for this stage. Typical values: 6A (1.4kW), 10A (2.3kW), 16A (3.7kW), 32A (7.4kW) for single-phase.",
-          "x-ui-section": "General",
+          "x-ui-step": 1,
           "x-unit": "A",
           "x-validation-hint": "Must be >= 0, typically 6-32A"
         },
@@ -1169,7 +1112,7 @@
           "title": "Efficiency",
           "type": "number",
           "x-help": "Charging efficiency ratio at this amperage level. Accounts for charger losses, cable losses, and battery acceptance. Typically 0.85-0.95.",
-          "x-ui-section": "General",
+          "x-ui-step": 0.01,
           "x-unit": "ratio",
           "x-validation-hint": "0.0-1.0, typically 0.85-0.95"
         }
@@ -1180,8 +1123,7 @@
       ],
       "title": "EVChargeStage",
       "type": "object",
-      "x-help": "Define charging curve by specifying amperage and efficiency pairs. Multiple stages allow accurate modeling of variable efficiency.",
-      "x-ui-section": "General"
+      "x-help": "Define charging curve by specifying amperage and efficiency pairs. Multiple stages allow accurate modeling of variable efficiency."
     },
     "EVConfig": {
       "additionalProperties": true,
@@ -1191,8 +1133,7 @@
           "description": "EV name/identifier",
           "title": "Name",
           "type": "string",
-          "x-help": "Unique name for this electric vehicle. Use descriptive names like 'Tesla Model 3' or 'Polestar 2' for multiple vehicles.",
-          "x-ui-section": "General"
+          "x-help": "Unique name for this electric vehicle. Use descriptive names like 'Tesla Model 3' or 'Polestar 2' for multiple vehicles."
         },
         "capacity": {
           "description": "Battery capacity in kWh",
@@ -1200,7 +1141,7 @@
           "title": "Capacity",
           "type": "number",
           "x-help": "Usable battery capacity in kilowatt-hours. Check vehicle specifications (often less than advertised total capacity).",
-          "x-ui-section": "General",
+          "x-ui-step": 0.1,
           "x-unit": "kWh",
           "x-validation-hint": "Must be > 0, typically 40-100 kWh"
         },
@@ -1218,7 +1159,6 @@
           "description": "Switch cost in euro/switch to 'on'",
           "title": "Switch Cost",
           "x-help": "Virtual cost in euro per extra switch to 'on'.Every extra 'stop/start' will cause one switch_penalty to be accounted",
-          "x-ui-section": "General",
           "x-ui-step": 0.01,
           "x-unit": "euro/switch to 'on'",
           "x-validation-hint": "Must be >= 0, typically 0.01- 0.10 euro/switch"
@@ -1237,7 +1177,6 @@
           "description": "Los soc cost in euro/kWh.hour",
           "title": "Low Soc Cost",
           "x-help": "Virtual cost in euro per kWh per hour when soc is lower then wish_level",
-          "x-ui-section": "General",
           "x-ui-step": 0.001,
           "x-unit": "euro/kWh.hour",
           "x-validation-hint": "Must be >= 0, typically 0.001 - 0.01 euro/kWh.hour"
@@ -1246,7 +1185,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA device tracker for vehicle position",
           "x-help": "Home Assistant device tracker entity to detect if vehicle is home. Charging is only scheduled when vehicle is at home location.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "device_tracker",
           "title": "Entity Position"
         },
@@ -1255,7 +1193,6 @@
           "default": true,
           "description": "Whether vehicle charges on three phases",
           "x-help": "True for three-phase charging (11kW/22kW), False for single-phase (3.7kW/7.4kW). Can also be HA entity ID for dynamic resolution.",
-          "x-ui-section": "General",
           "title": "Charge Three Phase"
         },
         "charge_stages": {
@@ -1267,7 +1204,6 @@
           "title": "Charge Stages",
           "type": "array",
           "x-help": "Charging curve defined by amperage stages and their efficiencies. At least one stage required. Multiple stages enable optimization of charging speed.",
-          "x-ui-section": "General",
           "x-ui-widget": "charge-stage-table",
           "x-validation-hint": "At least 1 stage required"
         },
@@ -1275,7 +1211,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for current battery level %",
           "x-help": "Home Assistant sensor showing current battery State of Charge in percent. Required for charge optimization.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "%",
           "title": "Entity Actual Level"
@@ -1284,7 +1219,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA binary sensor for plugged in status",
           "x-help": "Home Assistant binary sensor indicating if vehicle is plugged into charger. Charging is only possible when plugged in.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "binary_sensor",
           "title": "Entity Plugged In"
         },
@@ -1300,7 +1234,6 @@
           "default": null,
           "description": "HA entity for instant start charging",
           "x-help": "Used to trigger immediate charging. Use with entity_instant_level for instant charging mode. Alternative to charge_scheduler.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Entity Instant Start"
         },
@@ -1316,7 +1249,6 @@
           "default": null,
           "description": "HA entity for instant charge level target",
           "x-help": "Specifies instant charge target level. When instant_start triggers, system charges to this level immediately. Alternative to charge_scheduler.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "input_number,number,sensor",
           "x-unit": "%",
           "title": "Entity Instant Level"
@@ -1333,7 +1265,6 @@
           "default": null,
           "description": "Charge scheduling configuration",
           "x-help": "Advanced scheduler for time-based charging. Optimizes when to charge to meet deadline at lowest cost. Alternative to instant charging.",
-          "x-ui-section": "General",
           "x-ui-widget": "object-table",
           "title": "Charge Scheduler"
         },
@@ -1341,7 +1272,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA switch entity to control charging",
           "x-help": "Home Assistant switch entity to start/stop charging. System will control this to execute optimized charging schedule.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Charge Switch"
         },
@@ -1349,7 +1279,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity to set charging amperage",
           "x-help": "Used to control charging current in amperes. System will adjust this to optimize charging speed and cost.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "number,input_number",
           "x-unit": "A",
           "title": "Entity Set Charging Ampere"
@@ -1366,7 +1295,6 @@
           "default": null,
           "description": "HA entity for stop charging datetime",
           "x-help": "Home Assistant datetime entity specifying when to stop charging. Provides manual override of optimized schedule.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Stop Charging"
         },
@@ -1382,7 +1310,6 @@
           "default": null,
           "description": "HA text entity for the calculated charging schedule",
           "x-help": "Home Assistant text entity where DAO writes all planned EV charging periods, including their amperage and partial-interval end times, after each optimization.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "input_text,text",
           "title": "Entity Charging Schedule"
         }
@@ -1467,61 +1394,53 @@
           "default": "",
           "description": "Matplotlib backend; blank uses Agg",
           "title": "Backend",
-          "type": "string",
-          "x-ui-section": "Graphics"
+          "type": "string"
         },
         "style": {
           "default": "dark_background",
           "description": "Matplotlib style (e.g., 'dark_background', 'default')",
           "title": "Style",
           "type": "string",
-          "x-help": "Matplotlib visual style for generated graphs. 'dark_background' matches Home Assistant dark theme. Other options: 'default', 'seaborn', 'ggplot', 'bmh', 'fivethirtyeight'.",
-          "x-ui-section": "Graphics"
+          "x-help": "Matplotlib visual style for generated graphs. 'dark_background' matches Home Assistant dark theme. Other options: 'default', 'seaborn', 'ggplot', 'bmh', 'fivethirtyeight'."
         },
         "battery_balance": {
           "default": true,
           "description": "Show battery balance in graphs",
           "title": "Battery Balance",
           "type": "boolean",
-          "x-help": "Display battery state of charge and power flows in graphs. Shows charge/discharge schedule over time.",
-          "x-ui-section": "Graphics"
+          "x-help": "Display battery state of charge and power flows in graphs. Shows charge/discharge schedule over time."
         },
         "prices_consumption": {
           "default": true,
           "description": "Show consumption prices in graphs",
           "title": "Prices Consumption",
           "type": "boolean",
-          "x-help": "Display consumption prices (market + taxes + VAT) in graphs. Helps visualize expensive vs cheap periods.",
-          "x-ui-section": "Graphics"
+          "x-help": "Display consumption prices (market + taxes + VAT) in graphs. Helps visualize expensive vs cheap periods."
         },
         "prices_production": {
           "default": false,
           "description": "Show production prices in graphs",
           "title": "Prices Production",
           "type": "boolean",
-          "x-help": "Display feed-in/production prices in graphs. Useful if you have solar feed-in to compare consumption vs production value.",
-          "x-ui-section": "Graphics"
+          "x-help": "Display feed-in/production prices in graphs. Useful if you have solar feed-in to compare consumption vs production value."
         },
         "prices_spot": {
           "default": true,
           "description": "Show spot prices in graphs",
           "title": "Prices Spot",
           "type": "boolean",
-          "x-help": "Display raw day-ahead spot market prices (before taxes/markup) in graphs. Shows pure market price variations.",
-          "x-ui-section": "Graphics"
+          "x-help": "Display raw day-ahead spot market prices (before taxes/markup) in graphs. Shows pure market price variations."
         },
         "average_consumption": {
           "default": true,
           "description": "Show average consumption in graphs",
           "title": "Average Consumption",
           "type": "boolean",
-          "x-help": "Display average/baseline consumption in graphs. Helps understand optimization impact relative to normal usage.",
-          "x-ui-section": "Graphics"
+          "x-help": "Display average/baseline consumption in graphs. Helps understand optimization impact relative to normal usage."
         }
       },
       "title": "GraphicsConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Graphics",
       "x-help": "# Graphics & Visualization\n\nConfigure graphs and visualizations of optimization results.\n\n## Graph Types\n\nGraphs can show:\n- **Battery balance**: SOC and charge/discharge schedule\n- **Prices**: Consumption, production, and spot prices\n- **Average consumption**: Baseline vs optimized usage\n\n## When to Use\n\n- Useful for understanding system behavior\n- Can be displayed in Home Assistant dashboard\n\n## Tips\n\n- Graphs saved to add-on data directory\n- Use dark_background style to match HA theme\n- Toggle individual elements to simplify graphs\n- Graphs regenerated each optimization run\n",
       "x-icon": "chart-line",
       "x-order": 13,
@@ -1538,8 +1457,9 @@
           "title": "Max Power",
           "type": "number",
           "x-help": "Maximum power available from grid connection in kilowatts. Based on your main fuse/circuit breaker rating. Typical residential: 1-phase=7.4kW (32A), 3-phase=17kW (25A) or 25kW (35A). Prevents optimization from exceeding grid capacity.",
+          "x-ui-step": 0.1,
           "x-unit": "kW",
-          "x-validation-hint": "Must be > 0, typical 7-25 kW for residential"
+          "x-validation-hint": "Must be > 0"
         },
         "entity_balance_switch": {
           "anyOf": [
@@ -1553,7 +1473,6 @@
           "default": null,
           "description": "HA entity for grid balancing switch",
           "x-help": "Used to enable/disable grid balancing mode. Used for frequency regulation participation or grid services.",
-          "x-ui-section": "Power Configuration",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Entity Balance Switch"
         },
@@ -1569,13 +1488,11 @@
           "default": null,
           "description": "HA entity for the grid setpoint",
           "x-help": "Used to save the average calculated power on the grid-point. Can be used for XOM-regulation.",
-          "x-ui-section": "Power Configuration",
           "title": "Entity Grid Setpoint"
         }
       },
       "title": "GridConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Grid-Configuration",
       "x-help": "# Grid Connection Configuration\n\nDefine electrical grid connection limits to prevent overload.\n\n## Maximum Grid Power\n\nBased on your main fuse/circuit breaker:\n- **1-phase 32A**: 7.4 kW (32A × 230V)\n- **3-phase 25A**: 17.3 kW (25A × 230V × 3)\n- **3-phase 35A**: 24.2 kW (35A × 230V × 3)\n\n## Why This Matters\n\nOptimizer ensures combined consumption never exceeds this limit:\n- Prevents main fuse from tripping\n- Ensures legal compliance with grid connection\n- Coordinates multiple high-power devices (EV, heat pump, boiler)\n\n## Tips\n\n- Check your electrical panel for fuse/breaker rating\n- Account for baseload when calculating available power\n- System will prioritize loads within this constraint\n- Consider upgrade if frequently hitting limits\n",
       "x-icon": "transmission-tower",
       "x-order": 12,
@@ -1595,7 +1512,6 @@
           "default": "sensor.epex_spot_data_market_price",
           "description": "HA sensor where data are available as attribute",
           "x-help": "Home Assistant sensor with data.",
-          "x-ui-section": "Prices",
           "x-ui-widget-filter": "sensor",
           "title": "Ha Entity"
         },
@@ -1612,7 +1528,6 @@
           "description": "The name of attribute in the HA sensor where a list of data are available.Every item in de list contain at least a datetime field and a value field",
           "title": "Ha Attribute",
           "x-help": "Home Assistant sensor the name of the attribute with the data. ",
-          "x-ui-section": "Prices",
           "x-ui-widget-filter": "sensor"
         },
         "ha_datetime_field": {
@@ -1628,7 +1543,6 @@
           "description": "The name of datetime field in the list item",
           "title": "Ha Datetime Field",
           "x-help": "Home Assistant sensor the name/key of the datetime-field in the list-item. ",
-          "x-ui-section": "Prices",
           "x-ui-widget-filter": "sensor"
         },
         "ha_value_field": {
@@ -1644,7 +1558,6 @@
           "description": "The name of value field in the list item",
           "title": "Ha Value Field",
           "x-help": "Home Assistant sensor the name/key of the value-field in the list-item. ",
-          "x-ui-section": "Prices",
           "x-ui-widget-filter": "sensor"
         }
       },
@@ -1675,8 +1588,7 @@
           ],
           "title": "Engine",
           "type": "string",
-          "x-help": "Database engine where Home Assistant stores history data. Most HA installations use SQLite, but MySQL/MariaDB and PostgreSQL are also supported.",
-          "x-ui-section": "Homeassistant DB"
+          "x-help": "Database engine where Home Assistant stores history data. Most HA installations use SQLite, but MySQL/MariaDB and PostgreSQL are also supported."
         },
         "server": {
           "anyOf": [
@@ -1702,8 +1614,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "Homeassistant DB"
+          }
         },
         "port": {
           "anyOf": [
@@ -1732,7 +1643,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "Homeassistant DB",
           "x-unit": "port"
         },
         "db_path": {
@@ -1758,8 +1668,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "HIDE"
-          },
-          "x-ui-section": "Homeassistant DB"
+          }
         },
         "database": {
           "anyOf": [
@@ -1773,8 +1682,7 @@
           "default": null,
           "description": "Database name",
           "title": "Database",
-          "x-help": "SQLite filename or server database name. Defaults to 'home-assistant_v2.db' for SQLite and 'homeassistant' for MySQL/PostgreSQL.",
-          "x-ui-section": "Homeassistant DB"
+          "x-help": "SQLite filename or server database name. Defaults to 'home-assistant_v2.db' for SQLite and 'homeassistant' for MySQL/PostgreSQL."
         },
         "username": {
           "anyOf": [
@@ -1800,8 +1708,7 @@
               "scope": "#/properties/engine"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "Homeassistant DB"
+          }
         },
         "password": {
           "anyOf": [
@@ -1827,7 +1734,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "Homeassistant DB",
           "x-validation-hint": "Use !secret for passwords",
           "title": "Password"
         }
@@ -1853,8 +1759,7 @@
           "description": "Whether heating system is present/enabled",
           "title": "Heater Present",
           "type": "boolean",
-          "x-help": "Set to false to disable heating system optimization entirely. No other fields are required.",
-          "x-ui-section": "General"
+          "x-help": "Set to false to disable heating system optimization entirely. No other fields are required."
         }
       },
       "title": "HeatingDisabled",
@@ -1873,8 +1778,7 @@
           "description": "Whether heating system is present/enabled",
           "title": "Heater Present",
           "type": "boolean",
-          "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.",
-          "x-ui-section": "General"
+          "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable."
         },
         "entity_hp_enabled": {
           "anyOf": [
@@ -1888,7 +1792,6 @@
           "default": null,
           "description": "HA binary sensor for heat pump enabled status",
           "x-help": "Home Assistant binary sensor indicating if heat pump is enabled and operational. System will only optimize when enabled.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "binary_sensor",
           "title": "Entity Hp Enabled"
         },
@@ -1897,7 +1800,7 @@
           "default": 1.0,
           "description": "Degree days factor for heat demand calculation",
           "x-help": "Multiplier for degree-day heat demand calculation. Adjust based on building insulation and heat loss. Higher = more heat needed. Typical: 0.5-2.0.",
-          "x-ui-section": "Configuration",
+          "x-ui-step": 0.01,
           "x-unit": "factor",
           "x-validation-hint": "Must be > 0, typically 0.5-10.0",
           "title": "Degree Days Factor"
@@ -1910,7 +1813,7 @@
           "title": "Degree Days Base Temperature",
           "type": "number",
           "x-help": "Average daily outdoor temperature in °C at and above which no heating is needed (the heating limit). Heat demand is calculated from the degree days below this temperature: (base temperature - average outdoor temperature) per day. Raise it if your heating starts at a higher outdoor temperature, lower it for a well-insulated house. Default: 16 °C.",
-          "x-ui-section": "Configuration",
+          "x-ui-step": 0.1,
           "x-unit": "°C",
           "x-validation-hint": "Between 0 and 30, typically 15-18"
         },
@@ -1924,8 +1827,7 @@
           ],
           "title": "Adjustment",
           "type": "string",
-          "x-help": "Heat pump control mode: 'on/off' = simple binary control, 'power' = variable power control, 'heating curve' = adjust heating curve based on weather.",
-          "x-ui-section": "Configuration"
+          "x-help": "Heat pump control mode: 'on/off' = simple binary control, 'power' = variable power control, 'heating curve' = adjust heating curve based on weather."
         },
         "stages": {
           "default": [],
@@ -1936,7 +1838,6 @@
           "title": "Stages",
           "type": "array",
           "x-help": "Power and efficiency stages for heat pump. Required (at least 1) when adjustment is 'power' or 'heating curve'. Multiple stages model variable-speed compressors. Must be sorted by power ascending. When a 0 W stage is missed this is supplied by the program.",
-          "x-ui-section": "Power Stages",
           "x-validation-hint": "Required for 'power' and 'heating curve' adjustment; must be sorted by max_power"
         },
         "cop_temperature_curve": {
@@ -1948,7 +1849,6 @@
           "title": "Cop Temperature Curve",
           "type": "array",
           "x-help": "How the COP changes with the outdoor temperature. Each point gives a factor on all stage COPs at an outdoor temperature; between points the factor is interpolated linearly, outside them the nearest point's factor is used. The stage COPs are then the COPs at the temperature where the factor is 1.0 (e.g. 7 °C). For every interval the factor at the forecast temperature (meteo) is used, so the heat pump is planned in the warmer hours when the higher COP outweighs the price. Empty: the stage COPs are used for every temperature.",
-          "x-ui-section": "Power Stages",
           "x-validation-hint": "Sorted by temperature (ascending), factors > 0"
         },
         "entity_adjust_heating_curve": {
@@ -1963,7 +1863,6 @@
           "default": null,
           "description": "HA entity to adjust heating curve",
           "x-help": "Used to adjust heating curve. Used when adjustment mode is 'heating curve'. Controls water temperature based on outdoor temperature.",
-          "x-ui-section": "Controls",
           "x-ui-widget-filter": "number,input_number",
           "title": "Entity Adjust Heating Curve"
         },
@@ -1980,7 +1879,7 @@
           "description": "Factor for heating curve adjustment",
           "title": "Adjustment Factor",
           "x-help": "Multiplier for heating curve adjustments. Higher values = more aggressive adjustments. Typical: 0.5-2.0.",
-          "x-ui-section": "Configuration",
+          "x-ui-step": 0.01,
           "x-unit": "factor",
           "x-validation-hint": "Typically 0.5-2.0 if specified"
         },
@@ -1991,7 +1890,6 @@
           "title": "Min Run Length",
           "type": "integer",
           "x-help": "Minimum number of consecutive time intervals heat pump must run once started. Prevents excessive on/off cycling which reduces efficiency and equipment life. Typical: 2-4 intervals (2-4 hours).",
-          "x-ui-section": "Configuration",
           "x-unit": "intervals",
           "x-validation-hint": "Must be >= 1, typically 2-4 for 1h intervals"
         },
@@ -2007,7 +1905,6 @@
           "default": null,
           "description": "HA entity for heat produced",
           "x-help": "Home Assistant sensor showing total heat energy produced. Used for monitoring and validation.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh",
           "title": "Entity Heat Produced"
@@ -2024,7 +1921,6 @@
           "default": null,
           "description": "HA entity for heat demand",
           "x-help": "Home Assistant sensor showing current heat demand. Can be used instead of degree-day calculation for more accurate demand forecasting.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "W",
           "title": "Entity Hp Heat Demand"
@@ -2041,7 +1937,6 @@
           "default": null,
           "description": "HA entity for average temperature",
           "x-help": "Home Assistant sensor for outdoor average temperature. Used when working with adjustment = on/off.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "°C",
           "title": "Entity Avg Outside Temp"
@@ -2058,7 +1953,6 @@
           "default": null,
           "description": "HA entity for heat pump COP",
           "x-help": "Current COP, used for monitoring or to override stage-based COP calculations.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "ratio",
           "title": "Entity Hp Cop"
@@ -2075,7 +1969,6 @@
           "default": null,
           "description": "HA entity for heat pump power",
           "x-help": "Home Assistant sensor showing current electrical power consumption. Used for monitoring and validation.",
-          "x-ui-section": "Sensors",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kW",
           "title": "Entity Hp Power"
@@ -2092,7 +1985,6 @@
           "default": null,
           "description": "HA entity to control heat pump on/off",
           "x-help": "Home Assistant switch to control heat pump on/off. Used by scheduler to execute optimized heating schedule.",
-          "x-ui-section": "Controls",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Entity Hp Switch"
         }
@@ -2103,8 +1995,7 @@
       "x-help": "# Heat Pump Configuration\n\nOptimize heat pump operation based on electricity prices, heat demand, and weather conditions.\n\n## Key Concepts\n\n### COP (Coefficient of Performance)\nRatio of heat output to electrical input. Higher is better:\n- COP 3.0 = 3 kW heat from 1 kW electricity (300% efficient)\n- COP 4.0 = 4 kW heat from 1 kW electricity (400% efficient)\n- Varies with outdoor temperature and power level\n\n### Adjustment Modes\n- **on/off**: Simple binary control (least flexible)\n- **power**: Variable power control (recommended for variable-speed pumps)\n- **heating curve**: Adjust water temperature based on outdoor temp (most advanced)\n\n### Stages\nDefine power levels and corresponding COP values:\n- Single stage: Fixed power heat pump\n- Multiple stages: Variable-speed compressor with better efficiency\n- Must be sorted by power (ascending)\n\n## Tips\n- Use degree_days_factor to calibrate heat demand for your building\n- Set min_run_length to prevent excessive cycling (2-4h typical)\n- Higher COP = cheaper heating, maximize runtime during high-COP conditions\n- Consider solar production when scheduling heating loads\n",
       "x-icon": "heat-pump",
       "x-order": 4,
-      "x-ui-group": "Heating",
-      "x-ui-section": "Heating"
+      "x-ui-group": "Heating"
     },
     "HeatingStage": {
       "additionalProperties": true,
@@ -2116,7 +2007,7 @@
           "title": "Max Power",
           "type": "number",
           "x-help": "Maximum electrical power consumption for this heating stage in watts. Heat pumps often have multiple stages (e.g., compressor speeds).",
-          "x-ui-section": "General",
+          "x-ui-step": 100,
           "x-unit": "W",
           "x-validation-hint": "Must be >= 0, stages must be sorted ascending"
         },
@@ -2126,7 +2017,7 @@
           "title": "Cop",
           "type": "number",
           "x-help": "Coefficient of Performance (COP) at this power level. COP = heat_output / electrical_input. Typical values: 3.0-5.0 (3-5x more heat than electricity used).",
-          "x-ui-section": "General",
+          "x-ui-step": 0.1,
           "x-unit": "ratio",
           "x-validation-hint": "Must be > 0, typically 2.5-5.5"
         }
@@ -2137,8 +2028,7 @@
       ],
       "title": "HeatingStage",
       "type": "object",
-      "x-help": "Define heat pump performance curve by power stages and corresponding COP values. Multiple stages allow accurate modeling of variable-speed compressors.",
-      "x-ui-section": "General"
+      "x-help": "Define heat pump performance curve by power stages and corresponding COP values. Multiple stages allow accurate modeling of variable-speed compressors."
     },
     "HomeAssistantConfigV3": {
       "additionalProperties": true,
@@ -2149,8 +2039,7 @@
           "description": "Home Assistant address (scheme://host:port)",
           "title": "Address",
           "type": "string",
-          "x-help": "For example http://homeassistant.local:8123.",
-          "x-ui-section": "Homeassistant"
+          "x-help": "For example http://homeassistant.local:8123."
         },
         "hasstoken": {
           "anyOf": [
@@ -2163,7 +2052,6 @@
           ],
           "default": null,
           "description": "Home Assistant access token (can use !secret). Required for custom addresses.",
-          "x-ui-section": "Homeassistant",
           "title": "Hasstoken"
         },
         "db": {
@@ -2186,8 +2074,7 @@
           "description": "Machine name/identifier",
           "title": "Name",
           "type": "string",
-          "x-help": "Unique name for this appliance. Use descriptive names like 'Washing Machine', 'Dishwasher', or 'Dryer' for multiple machines.",
-          "x-ui-section": "Machine Specifications"
+          "x-help": "Unique name for this appliance. Use descriptive names like 'Washing Machine', 'Dishwasher', or 'Dryer' for multiple machines."
         },
         "programs": {
           "description": "Available programs with power profiles",
@@ -2198,14 +2085,12 @@
           "title": "Programs",
           "type": "array",
           "x-help": "List of available programs with their power profiles. Must include at least one program. Always include an 'off' program with zero power consumption.",
-          "x-ui-section": "Machine Specifications",
           "x-validation-hint": "At least 1 program required, include 'off' program"
         },
         "entity_start_window": {
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for start window datetime",
           "x-help": "Home Assistant datetime entity for earliest allowed start time. Machine can start any time after this. Example: 'Now' or '18:00 today'.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Start Window"
         },
@@ -2213,7 +2098,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for end window datetime",
           "x-help": "Home Assistant datetime entity for latest allowed completion time. Machine must finish before this deadline. Example: '08:00 tomorrow'.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity End Window"
         },
@@ -2221,7 +2105,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for selected program",
           "x-help": "Used to select which program to run. Must match program names defined in 'programs' list.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_select,select",
           "title": "Entity Selected Program"
         },
@@ -2229,7 +2112,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for calculated optimal start time",
           "x-help": "Receives the calculated optimal start time. User/automation can use this to trigger machine.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Calculated Start"
         },
@@ -2237,7 +2119,6 @@
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for calculated end time",
           "x-help": "Receives the calculated program end time. Useful for notifications and planning.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Calculated End"
         },
@@ -2253,7 +2134,6 @@
           "default": null,
           "description": "HA entity for instant start",
           "x-help": "Used to force immediate start, bypassing optimization. Useful for urgent wash cycles.",
-          "x-ui-section": "Machine Specifications",
           "x-ui-widget-filter": "input_boolean,switch,button",
           "title": "Entity Instant Start"
         }
@@ -2283,18 +2163,17 @@
           "description": "Program name (e.g., 'eco', 'quick wash', 'off')",
           "title": "Name",
           "type": "string",
-          "x-help": "Descriptive name for this program. Examples: 'eco', 'quick wash', 'intensive', 'off'. Must include an 'off' program with zero power.",
-          "x-ui-section": "Machine Specifications"
+          "x-help": "Descriptive name for this program. Examples: 'eco', 'quick wash', 'intensive', 'off'. Must include an 'off' program with zero power."
         },
         "power": {
           "description": "Power consumption in watts for each time interval",
           "items": {
-            "type": "number"
+            "type": "number",
+            "x-ui-step": 100
           },
           "title": "Power",
           "type": "array",
           "x-help": "Power profile as list of watts per time interval. Length defines program duration. Example: [2000, 2000, 500, 500, 100] for 5-hour wash cycle.",
-          "x-ui-section": "Machine Specifications",
           "x-unit": "W",
           "x-validation-hint": "List of power values, one per interval (typically 1h each)"
         }
@@ -2305,8 +2184,7 @@
       ],
       "title": "MachineProgram",
       "type": "object",
-      "x-help": "Define power profile for a machine program. Each program has a name and power consumption pattern over time.",
-      "x-ui-section": "Machine Specifications"
+      "x-help": "Define power profile for a machine program. Each program has a name and power consumption pattern over time."
     },
     "MeteoConfig": {
       "additionalProperties": true,
@@ -2341,8 +2219,7 @@
           "x-docs-url": "https://meteoserver.nl/",
           "x-help": "Choose Open-Meteo for keyless forecasts or supply an API key for Meteoserver.",
           "x-order": 1,
-          "x-ui-group": "Meteo",
-          "x-ui-section": "Meteo"
+          "x-ui-group": "Meteo"
         },
         "api_key": {
           "anyOf": [
@@ -2370,7 +2247,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "Meteo",
           "x-validation-hint": "Use !secret for API keys",
           "title": "Api Key"
         },
@@ -2403,8 +2279,7 @@
               "scope": "#/properties/source"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "Meteo"
+          }
         },
         "attempts": {
           "anyOf": [
@@ -2431,14 +2306,12 @@
               "scope": "#/properties/source"
             },
             "effect": "SHOW"
-          },
-          "x-ui-section": "Meteo"
+          }
         }
       },
       "title": "MeteoConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Meteo",
-      "x-help": "# Meteo Forecast Settings\n\nConfigure the weather forecast data provider used by solar predictions, heating degree-day calculations, and optimization.\n\n## Sources\n\n- **meteoserver**: Meteoserver.nl service (requires API key, supports Harmonie & GFS models)\n- **openmeteo**: Open-Meteo forecast service (no API key required)\n\n## Meteoserver Configuration\nWhen using `meteoserver`:\n- `api_key`: Store your key in `secrets.yaml` and reference it with `!secret meteoserver-key`.\n- `model`: Choose between `harmonie` (high-accuracy Dutch/regional) or `gfs` (global).\n- `attemps`: Number of retry attempts upon failure.\n",
+      "x-help": "# Meteo Forecast Settings\n\nConfigure the weather forecast data provider used by solar predictions, heating degree-day calculations, and optimization.\n\n## Sources\n\n- **meteoserver**: Meteoserver.nl service (requires API key, supports Harmonie & GFS models)\n- **openmeteo**: Open-Meteo forecast service (no API key required)\n\n## Meteoserver Configuration\nWhen using `meteoserver`:\n- `api_key`: Store your key in `secrets.yaml` and reference it with `'!secret meteoserver-key'`.\n- `model`: Choose between `harmonie` (high-accuracy Dutch/regional) or `gfs` (global).\n- `attempts`: Number of attempts to fetch forecasts.\n",
       "x-icon": "weather-partly-cloudy",
       "x-order": 5,
       "x-ui-group": "Meteo"
@@ -2459,7 +2332,6 @@
           "default": null,
           "description": "HA entity for notifications",
           "x-help": "Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
-          "x-ui-section": "Notification Settings",
           "x-ui-widget-filter": "notify",
           "title": "Notification Entity"
         },
@@ -2468,16 +2340,14 @@
           "description": "Send notification on startup",
           "title": "Opstarten",
           "type": "boolean",
-          "x-help": "Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.",
-          "x-ui-section": "Notification Settings"
+          "x-help": "Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status."
         },
         "berekening": {
           "default": false,
           "description": "Send notification on calculation completion",
           "title": "Berekening",
           "type": "boolean",
-          "x-help": "Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).",
-          "x-ui-section": "Notification Settings"
+          "x-help": "Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.)."
         },
         "last_activity_entity": {
           "anyOf": [
@@ -2491,18 +2361,16 @@
           "default": null,
           "description": "HA entity to track last activity timestamp",
           "x-help": "Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.",
-          "x-ui-section": "Notification Settings",
           "x-ui-widget-filter": "input_datetime,datetime,sensor",
           "title": "Last Activity Entity"
         }
       },
       "title": "NotificationsConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Notifications",
       "x-help": "# Notifications Configuration\n\nConfigure Home Assistant notifications for optimization events.\n\n## Notification Types\n\n### Startup Notifications (opstarten)\n- Sent when add-on starts/restarts\n- Useful for monitoring system health\n- Helps diagnose startup issues\n\n### Calculation Notifications (berekening)\n- Sent after each optimization run\n- Includes optimization summary:\n  - Total costs (consumption/production)\n  - Battery charge schedule\n  - Device scheduling results\n  - Warnings or errors\n\n## Setup\n\n1. Configure notification service in HA\n2. Set notification_entity to your service\n3. Enable desired notification types\n4. Track activity with timestamp entity\n\n## Tips\n\n- Use mobile app notifications for important alerts\n- Use persistent notifications for detailed results\n- Disable during testing to avoid notification spam\n- Consider automations based on last_activity_entity\n",
       "x-icon": "bell",
       "x-order": 14,
-      "x-ui-group": "Integration"
+      "x-ui-group": "Notifications"
     },
     "OptimizeConfig": {
       "additionalProperties": true,
@@ -2516,21 +2384,17 @@
           ],
           "title": "Interval",
           "type": "string",
-          "x-docs-url": "https://github.com/corneel72/day-ahead/wiki/Optimization",
-          "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation).",
+          "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation). It is recommended to keep the scheduler schema planned with the same interval.",
           "x-order": 1,
-          "x-ui-group": "Optimization",
-          "x-ui-section": "Optimization"
+          "x-ui-group": "Optimization"
         },
         "strategy": {
           "$ref": "#/$defs/FlexEnum",
           "default": "minimize cost",
-          "description": "Optimization strategy (or HA entity ID returning the strategy string)",
+          "description": "Optimization strategy (or HA entity ID returning the strategy string). Choose on of 'minimize cost' or 'minimize consumption'",
           "x-order": 2,
           "x-ui-group": "Optimization",
-          "x-ui-section": "Optimization",
           "x-ui-widget-filter": "input_select,select,sensor",
-          "x-validation-hint": "'minimize cost' or 'minimize consumption', or HA entity ID",
           "title": "Strategy"
         },
         "max_gap": {
@@ -2541,7 +2405,7 @@
           "x-help": "Maximum acceptable absolute gap for the MIP solver. Smaller values give more accurate results but take longer. Valid range: 0.00001–1.0. Default 0.005 euro.",
           "x-order": 3,
           "x-ui-group": "Optimization",
-          "x-ui-section": "Optimization",
+          "x-ui-step": 0.005,
           "x-unit": "euro",
           "x-validation-hint": "Must be > 0",
           "title": "Max Gap"
@@ -2553,17 +2417,16 @@
           "x-help": "Higher values favor reducing grid import. Zero minimizes cost. The weight affects only the optimization objective.",
           "x-order": 4,
           "x-ui-group": "Optimization",
-          "x-ui-section": "Optimization",
+          "x-ui-step": 0.1,
           "x-ui-widget-filter": "input_number,number,sensor",
           "x-unit": "euro/kWh",
-          "x-validation-hint": "0-100, or HA entity ID",
+          "x-validation-hint": "0-100",
           "title": "Consumption Weight"
         }
       },
       "title": "OptimizeConfig",
       "type": "object",
-      "x-ui-group": "Optimization",
-      "x-ui-section": "Optimization"
+      "x-ui-group": "Optimization"
     },
     "PricePrediction": {
       "properties": {
@@ -2580,7 +2443,6 @@
           "default": 0,
           "description": "The amount of hours the planninghorizon is extended beyond the horizon of the regular day ahead prices",
           "title": "Extension",
-          "x-ui-section": "Prices",
           "x-unit": "h"
         },
         "source": {
@@ -2600,8 +2462,7 @@
           ],
           "default": "dap",
           "description": "The name of the supplier of prediction data, now there is support for epexpredictor, dap and energypriceforecast_eu",
-          "title": "Source",
-          "x-ui-section": "Prices"
+          "title": "Source"
         },
         "api": {
           "anyOf": [
@@ -2615,8 +2476,7 @@
           "default": "https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.json",
           "description": "The url of the supplier of prediction data, with which DAO can get the prediction data ",
           "title": "Api",
-          "x-help": "The url of the supplier to get the prediction datafor Epexpredictor: https://epexpredictor.batzill.com/prices?region=<region>&hours=<hours>for energypriceforecast.eu: https://api.energypriceforecast.eu/api/v1/dao/prices?country=<region>&hours=<hours>for da_prediction: https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.jsonfor jeroen_nl: https://jeroen.nl/api/dynamische-energieprijzen/v2/?key=<key>&period=voorspelling&type=json",
-          "x-ui-section": "Prices"
+          "x-help": "The url of the supplier to get the prediction datafor Epexpredictor: https://epexpredictor.batzill.com/prices?region=<region>&hours=<hours>for energypriceforecast.eu: https://api.energypriceforecast.eu/api/v1/dao/prices?country=<region>&hours=<hours>for da_prediction: https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.jsonfor jeroen_nl: https://jeroen.nl/api/dynamische-energieprijzen/v2/?key=<key>&period=voorspelling&type=json"
         },
         "api_key": {
           "anyOf": [
@@ -2640,7 +2500,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "Prices",
           "x-validation-hint": "Required for jeroen_nl, use !secret",
           "title": "Api Key"
         }
@@ -2656,14 +2515,12 @@
           "$ref": "#/$defs/TariffRates",
           "description": "Tariff rates for electricity consumption",
           "x-help": "Tariff components for consumption: energy tax, supplier surcharge, VAT percentage, and price multiplier.",
-          "x-ui-section": "Prices",
           "title": "Consumption"
         },
         "production": {
           "$ref": "#/$defs/TariffRates",
           "description": "Tariff rates for electricity production (feed-in)",
           "x-help": "Tariff components for production (feed-in): energy tax, supplier surcharge, VAT percentage, and price multiplier.",
-          "x-ui-section": "Prices",
           "title": "Production"
         },
         "from": {
@@ -2671,9 +2528,7 @@
           "format": "date",
           "title": "From Date",
           "type": "string",
-          "x-help": "Start date for this tariff period. Format: YYYY-MM-DD. Tariffs apply from this date until the next period starts.",
-          "x-ui-section": "Prices",
-          "x-validation-hint": "Must be YYYY-MM-DD format"
+          "x-help": "Start date for this tariff period. Format: YYYY-MM-DD. Tariffs apply from this date until the next period starts."
         }
       },
       "required": [
@@ -2699,8 +2554,7 @@
           ],
           "title": "Source Day Ahead",
           "type": "string",
-          "x-help": "Data source for day-ahead electricity market prices. 'nordpool' and 'entsoe' for European markets, 'tibber' if using Tibber integration. 'ha' for generic solutions",
-          "x-ui-section": "Prices"
+          "x-help": "Data source for day-ahead electricity market prices. 'nordpool' and 'entsoe' for European markets, 'tibber' if using Tibber integration. 'ha' for generic solutions"
         },
         "ha_epex_spot": {
           "anyOf": [
@@ -2713,7 +2567,6 @@
           ],
           "description": "Configuration of getting pricedata from the ha-custom component 'epex spot'.",
           "x-help": "Configuration of getting the day ahead prices from 'epex spot'.",
-          "x-ui-section": "Prices",
           "title": "Ha Epex Spot"
         },
         "prediction": {
@@ -2726,7 +2579,6 @@
             }
           ],
           "description": "Configuration of getting and using priceprediction beyond the day ahead spotprices of epex.",
-          "x-ui-section": "Prices",
           "title": "Prediction"
         },
         "entsoe_api_key": {
@@ -2751,7 +2603,6 @@
             },
             "effect": "SHOW"
           },
-          "x-ui-section": "Prices",
           "x-validation-hint": "Required for entsoe source, use !secret",
           "title": "Entsoe Api Key"
         },
@@ -2764,7 +2615,6 @@
           "title": "Tariffs",
           "type": "array",
           "x-help": "List of tariffs effective from specified dates. Each period contains consumption and production rates (tax, supplier surcharge, VAT, multiplier).",
-          "x-ui-section": "Prices",
           "x-validation-hint": "At least one tariff group is required."
         },
         "last_invoice": {
@@ -2780,17 +2630,14 @@
           "default": null,
           "description": "Date of last invoice (YYYY-MM-DD)",
           "title": "Last Invoice",
-          "x-help": "Date of last electricity invoice. Used for calculating costs since last billing period. Format: YYYY-MM-DD. Update after receiving invoices.",
-          "x-ui-section": "Prices",
-          "x-validation-hint": "Must be YYYY-MM-DD format"
+          "x-help": "Date of last electricity invoice. Used for calculating costs since last billing period. Format: YYYY-MM-DD. Update after receiving invoices."
         },
         "tax_refund": {
           "default": true,
           "description": "Whether tax refund applies",
           "title": "Tax Refund",
           "type": "boolean",
-          "x-help": "Enable tax refund calculation if eligible. Some regions/users get energy tax refunds for solar production.",
-          "x-ui-section": "Taxes"
+          "x-help": "Enable tax refund calculation if eligible. Some regions/users get energy tax refunds for solar production."
         }
       },
       "required": [
@@ -2798,7 +2645,6 @@
       ],
       "title": "PricingConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Pricing-Configuration",
       "x-help": "# Pricing & Tariff Configuration\n\nConfigure electricity market prices and tariff components for accurate cost optimization.\n\n## Price Components\n\nTotal electricity cost consists of:\n1. **Market price**: Day-ahead spot price (nordpool/entsoe/tibber/ha)\n2. **Energy taxes**: Government energy taxes\n3. **Supplier surcharge**: Your supplier's markup/fees\n4. **VAT**: Value-added tax on sum of above\n5. **Multiplier**: For calculation of production price in Belgium\n\nPrice = (market * multiplier + tax + supplier_surcharge) × (1 + vat / 100)\n\n## Date-Based Tariffs\n\nTariffs are defined in the `tariffs` list with effective start dates:\n```yaml\ntariffs:\n  - from: 2025-01-01\n    consumption:\n      tax: 0.10154\n      supplier_surcharge: 0.020496\n      vat_percentage: 21.0\n      multiplier: 1.0\n    production:\n      tax: 0.10154\n      supplier_surcharge: 0.020496\n      vat_percentage: 21.0\n      multiplier: 1.0\n```\n\nThe system uses the tariff active on the optimization date.\n",
       "x-icon": "currency-eur",
       "x-order": 11,
@@ -2816,7 +2662,6 @@
           "title": "Entities Grid Consumption",
           "type": "array",
           "x-help": "Measures grid import for comparison with the optimized schedule.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2828,7 +2673,6 @@
           "title": "Entities Grid Production",
           "type": "array",
           "x-help": "Measures grid export for reporting and solar surplus calculations.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2840,7 +2684,6 @@
           "title": "Entities Solar Production Ac",
           "type": "array",
           "x-help": "Measures solar production on the AC side of the inverter, separately from DC-coupled solar.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2852,7 +2695,6 @@
           "title": "Entities Solar Production Dc",
           "type": "array",
           "x-help": "Measures solar production on the battery's DC bus, before the inverter.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2864,7 +2706,6 @@
           "title": "Entities Ev Consumption",
           "type": "array",
           "x-help": "Measures EV charging energy for reporting and cost allocation.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2876,7 +2717,6 @@
           "title": "Entities Wp Consumption",
           "type": "array",
           "x-help": "Measures heat pump energy for reporting and COP calculations.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2888,7 +2728,6 @@
           "title": "Entities Boiler Consumption",
           "type": "array",
           "x-help": "Measures energy used to heat water.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2900,7 +2739,6 @@
           "title": "Entities Battery Consumption",
           "type": "array",
           "x-help": "Measures battery charging energy for efficiency and cycling cost calculations.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2912,7 +2750,6 @@
           "title": "Entities Battery Production",
           "type": "array",
           "x-help": "Measures battery discharge energy for efficiency and round-trip calculations.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2924,7 +2761,6 @@
           "title": "Entities Machine Consumption",
           "type": "array",
           "x-help": "Measures appliance energy, such as washing machine or dishwasher consumption.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "kWh"
         },
@@ -2947,7 +2783,6 @@
           "description": "HA entity for CO2 intensity",
           "title": "Co2 Intensity Sensor",
           "x-help": "Used to calculate the carbon footprint of electricity consumption in gCO2/kWh.",
-          "x-ui-section": "General",
           "x-ui-widget-filter": "sensor",
           "x-unit": "gCO2/kWh"
         },
@@ -2964,13 +2799,11 @@
           "default": null,
           "description": "Additional sensors configuration",
           "title": "Sensors",
-          "x-help": "Additional custom sensor configurations. Advanced use for extending reporting capabilities beyond standard entities.",
-          "x-ui-section": "General"
+          "x-help": "Additional custom sensor configurations. Advanced use for extending reporting capabilities beyond standard entities."
         }
       },
       "title": "ReportConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Reports",
       "x-help": "# Reporting & Sensors Configuration\n\nConfigure Home Assistant sensors for comprehensive energy reporting.\n\n## Purpose\n\nConnect actual energy measurements to Day Ahead Optimizer:\n- Compare actual vs optimized usage\n- Track device-specific consumption\n- Calculate efficiency metrics\n- Generate cost reports\n- Monitor carbon footprint\n\n## Entity Lists\n\nAll entity fields accept lists of HA sensors:\n```json\n\"entities_grid_consumption\": [\n  \"sensor.grid_import_meter\",\n  \"sensor.backup_meter\"\n]\n```\n\n## Key Measurements\n\n### Grid\n- **Consumption**: Total import from grid\n- **Production**: Total export/feed-in to grid\n\n### Solar\n- **AC**: After inverter, to AC distribution\n- **DC**: Before inverter, directly to battery\n\n### Devices\n- **EV**: Charging consumption\n- **Heat Pump**: Heating/cooling consumption\n- **Boiler**: Hot water heating consumption\n- **Battery**: Charge/discharge tracking\n- **Machines**: Appliance consumption\n\n## Tips\n\n- Use energy sensors (kWh cumulative)\n- Multiple sensors per category are summed\n- Essential for accurate cost reporting\n- CO2 tracking optional but insightful\n- Update when adding new monitoring devices\n",
       "x-icon": "chart-bar",
       "x-order": 17,
@@ -2983,8 +2816,7 @@
           "description": "Time pattern in HHMM format",
           "title": "Time",
           "type": "string",
-          "x-help": "Time pattern: specific time like '0435' or wildcard like 'xx00' (every hour at :00)",
-          "x-validation-hint": "Format: HHMM (24-hour, e.g., '0435', 'xx15')"
+          "x-help": "Time pattern: specific time like '0435' or wildcard like 'xx00' (every hour at :00)"
         },
         "action": {
           "description": "Action to execute at this time",
@@ -3021,8 +2853,7 @@
           "title": "Active",
           "type": "boolean",
           "x-help": "When enabled, scheduled tasks will run automatically at configured times. Disable to prevent all scheduled tasks from running.",
-          "x-order": 1,
-          "x-ui-section": "Scheduler"
+          "x-order": 1
         },
         "offset": {
           "anyOf": [
@@ -3038,9 +2869,8 @@
           "default": 10,
           "description": "Number of seconds the task is started before schedule-time to compensate for task run time",
           "title": "Offset",
-          "x-ui-section": "Scheduler",
           "x-unit": "s",
-          "x-validation-hint": "Must be >= 0 and <=60, typically 10 seconds"
+          "x-validation-hint": "Must be >= 0 and <=60"
         },
         "schedule": {
           "description": "Scheduled task entries",
@@ -3051,14 +2881,12 @@
           "type": "array",
           "x-help": "Define when tasks should run. Add entries with time patterns (e.g., '0435', 'xx00') and actions.",
           "x-order": 2,
-          "x-ui-section": "Scheduler",
           "x-ui-widget": "schedule-table"
         }
       },
       "title": "SchedulerConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Scheduler",
-      "x-help": "# Scheduler Configuration\n\nDefine when automatic tasks run using time patterns.\n\n## Time Pattern Format\n\n- **Specific time**: \"0435\" (4:35 AM), \"1255\" (12:55 PM)\n- **Hourly wildcard**: \"xx00\" (every hour at :00), \"xx15\" (every hour at :15)\n- **Format**: HHMM (24-hour, no colons)\n\n## Available Actions\n\n### Data Collection\n- **get_meteo_data**: Fetch weather forecasts (solar irradiation, temperature)\n- **get_tibber_data**: Fetch Tibber prices (if using Tibber)\n- **get_day_ahead_prices**: Fetch day-ahead market prices\n\n### Optimization\n- **calc_optimum**: Run main optimization algorithm\n- **calc_baseloads**: Calculate baseline consumption from history\n\n### Maintenance\n- **clean_data**: Clean up old data (runs save_days retention)\n\n## Example Configuration\n\n```json\n{\n  \"active\": true,\n  \"schedule\": [\n    {\"time\": \"0435\", \"action\": \"get_day_ahead_prices\"},\n    {\"time\": \"0445\", \"action\": \"get_meteo_data\"},\n    {\"time\": \"0500\", \"action\": \"calc_optimum\"},\n    {\"time\": \"xx00\", \"action\": \"calc_baseloads\"},\n    {\"time\": \"0300\", \"action\": \"clean_data\"}\n  ]\n}\n```\n\n## Typical Schedule\n\n1. **04:00-05:00**: Fetch prices and weather (after day-ahead auction)\n2. **05:00**: Run optimization with fresh data\n3. **Hourly**: Update baseload calculations\n4. **03:00**: Clean old data (low activity time)\n\n## Tips\n\n- Day-ahead prices available after ~13:00 (CET) for next day\n- Run optimization after all data fetched\n- Hourly baseload updates improve accuracy\n- Clean data during low activity (night)\n- Avoid overlapping long-running tasks\n",
+      "x-help": "# Scheduler Configuration\n\nDefine when automatic tasks run using time patterns.\n\n## Time Pattern Format\n\n- **Specific time**: \"0435\" (4:35 AM), \"1255\" (12:55 PM)\n- **Hourly wildcard**: \"xx00\" (every hour at :00), \"xx15\" (every hour at :15)\n- **Format**: HHMM (24-hour, no colons)\n\n## Available Actions\n\n### Data Collection\n- **get_meteo_data**: Fetch weather forecasts (solar irradiation, temperature)\n- **get_tibber_data**: Fetch Tibber prices (if using Tibber)\n- **get_day_ahead_prices**: Fetch day-ahead market prices\n\n### Optimization\n- **calc_optimum**: Run main optimization algorithm\n- **calc_baseloads**: Calculate baseline consumption from history\n\n### Maintenance\n- **clean_data**: Clean up files older than `dao.keep_history_days`\n\n## Example Configuration\n\n```json\n{\n  \"active\": true,\n  \"schedule\": [\n    {\"time\": \"0435\", \"action\": \"get_day_ahead_prices\"},\n    {\"time\": \"0445\", \"action\": \"get_meteo_data\"},\n    {\"time\": \"0500\", \"action\": \"calc_optimum\"},\n    {\"time\": \"xx00\", \"action\": \"calc_baseloads\"},\n    {\"time\": \"0300\", \"action\": \"clean_data\"}\n  ]\n}\n```\n\n## Typical Schedule\n\n1. **04:00-05:00**: Fetch prices and weather (after day-ahead auction)\n2. **05:00**: Run optimization with fresh data\n3. **Hourly**: Update baseload calculations\n4. **03:00**: Clean old data (low activity time)\n\n## Tips\n\n- Day-ahead prices available after ~13:00 (CET) for next day\n- Run optimization after all data fetched\n- Hourly baseload updates improve accuracy\n- Clean data during low activity (night)\n- Avoid overlapping long-running tasks\n",
       "x-icon": "clock-outline",
       "x-order": 18,
       "x-ui-group": "Scheduler"
@@ -3078,7 +2906,6 @@
           "title": "Soc",
           "type": "integer",
           "x-help": "State of Charge threshold at which this power limit applies.",
-          "x-ui-section": "Power Configuration",
           "x-unit": "%",
           "x-validation-hint": "0–100 %, stages should be sorted by soc"
         },
@@ -3088,7 +2915,6 @@
           "title": "Power",
           "type": "integer",
           "x-help": "Maximum charge or discharge power allowed when SOC is at this threshold.",
-          "x-ui-section": "Power Configuration",
           "x-unit": "W",
           "x-validation-hint": "Must be >= 0"
         }
@@ -3108,8 +2934,7 @@
           "description": "Solar installation name/identifier",
           "title": "Name",
           "type": "string",
-          "x-help": "Unique name for this solar installation. Use descriptive names like 'Roof South' or 'Garage East' for multiple installations.",
-          "x-ui-section": "Panel Orientation"
+          "x-help": "Unique name for this solar installation. Use descriptive names like 'Roof South' or 'Garage East' for multiple installations."
         },
         "entity_pv_switch": {
           "anyOf": [
@@ -3123,7 +2948,6 @@
           "default": null,
           "description": "HA entity to enable/disable this solar installation",
           "x-help": "Used to enable or disable this solar installation in the optimization. Useful for maintenance or testing.",
-          "x-ui-section": "Panel Orientation",
           "x-ui-widget-filter": "switch,input_boolean",
           "title": "Entity Pv Switch"
         },
@@ -3142,9 +2966,8 @@
           "description": "Panel tilt (for single installation)",
           "title": "Tilt",
           "x-help": "Panel tilt angle for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "degrees",
-          "x-validation-hint": "0-90 degrees, leave empty when using strings"
+          "x-ui-step": 1,
+          "x-unit": "degrees"
         },
         "capacity": {
           "anyOf": [
@@ -3160,9 +2983,8 @@
           "description": "Installed capacity (for single installation)",
           "title": "Capacity",
           "x-help": "Total capacity for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "kWp",
-          "x-validation-hint": "Greater than 0, leave empty when using strings"
+          "x-ui-step": 0.01,
+          "x-unit": "kWp"
         },
         "yield_factor": {
           "anyOf": [
@@ -3177,10 +2999,9 @@
           "default": null,
           "description": "Conversion factor from panel irradiation to installation energy production",
           "title": "Yield Factor",
-          "x-help": "Energy the installation produces in kWh per J/cm² of irradiation on its panels. The factor includes the total installed capacity and system losses. Set a factor on each string when using strings.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "kWh/(J/cm²)",
-          "x-validation-hint": "Greater than 0, leave empty when using strings"
+          "x-help": "Energy the installation produces in kWh per J/cm² of irradiation on its panels. The factor includes the total installed capacity and system losses. Set a factor on each string when using strings and leave this empty.",
+          "x-ui-step": 0.0001,
+          "x-unit": "kWh/(J/cm²)"
         },
         "strings": {
           "description": "Multiple panel strings with different configurations",
@@ -3189,16 +3010,14 @@
           },
           "title": "Strings",
           "type": "array",
-          "x-help": "Use strings for panels with different directions or tilts. For a single installation with no strings, enter the panel settings directly on the installation.",
-          "x-ui-section": "Panel Orientation"
+          "x-help": "Use strings for panels with different directions or tilts. For a single installation with no strings, enter the panel settings directly on the installation."
         },
         "ml_prediction": {
           "default": false,
           "description": "Use ML model to predict solar production for this installation",
           "title": "Ml Prediction",
           "type": "boolean",
-          "x-help": "Enable machine-learning-based solar production forecasting for this installation. Requires the predictor add-on to be set up and trained.",
-          "x-ui-section": "ML Prediction"
+          "x-help": "Enable machine-learning-based solar production forecasting for this installation. Requires the predictor add-on to be set up and trained."
         },
         "ml_training_start_date": {
           "anyOf": [
@@ -3213,8 +3032,7 @@
           "default": "2000-01-01",
           "description": "If configured the ml-traning of the solar model will be trained with the data since the start date",
           "title": "Ml Training Start Date",
-          "x-help": "The ml-training will be restricted to the data since the start date with a maximum of three year",
-          "x-ui-section": "ML Prediction"
+          "x-help": "The ml-training will be restricted to the data since the start date with a maximum of three year"
         },
         "entities_sensors": {
           "description": "HA sensor entities for measuring actual solar production",
@@ -3224,7 +3042,6 @@
           "title": "Entities Sensors",
           "type": "array",
           "x-help": "Home Assistant sensor entity (or list of entities) measuring actual solar production. Used for reporting and ML model training.",
-          "x-ui-section": "ML Prediction",
           "x-ui-widget-filter": "sensor"
         },
         "max_power": {
@@ -3240,7 +3057,7 @@
           "description": "Maximum output power cap in kW (MPPT limit)",
           "title": "Max Power",
           "x-help": "Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.",
-          "x-ui-section": "Panel Orientation",
+          "x-ui-step": 0.1,
           "x-unit": "kW"
         },
         "azimuth": {
@@ -3257,10 +3074,9 @@
           "default": null,
           "description": "Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west)",
           "title": "Azimuth",
-          "x-help": "Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west). With multiple strings, set an azimuth on each string.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "degrees",
-          "x-validation-hint": "0 to 360 degrees. Leave empty when using strings."
+          "x-help": "Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west). With multiple strings, set an azimuth on each string and leave this empty.",
+          "x-ui-step": 1,
+          "x-unit": "degrees"
         }
       },
       "required": [
@@ -3285,7 +3101,7 @@
           "title": "Tilt",
           "type": "number",
           "x-help": "Angle of the solar panels relative to horizontal. 0° = flat/horizontal, 30-35° = optimal for Netherlands, 90° = vertical mounting.",
-          "x-ui-section": "Panel Orientation",
+          "x-ui-step": 1,
           "x-unit": "degrees",
           "x-validation-hint": "Must be between 0 and 90 degrees"
         },
@@ -3295,9 +3111,8 @@
           "title": "Capacity",
           "type": "number",
           "x-help": "Peak power capacity of this panel string in kilowatt-peak (kWp). Check panel specifications and sum all panels in this string.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "kWp",
-          "x-validation-hint": "Must be greater than 0"
+          "x-ui-step": 0.1,
+          "x-unit": "kWp"
         },
         "max_power": {
           "anyOf": [
@@ -3312,7 +3127,7 @@
           "description": "Maximum output power cap in kW (MPPT limit)",
           "title": "Max Power",
           "x-help": "Limit the string output to this value in kW. Use when your MPPT maximum power is less than the total panel capacity.",
-          "x-ui-section": "Panel Orientation",
+          "x-ui-step": 0.1,
           "x-unit": "kW"
         },
         "yield_factor": {
@@ -3321,9 +3136,8 @@
           "title": "Yield Factor",
           "type": "number",
           "x-help": "Energy this string produces in kWh per J/cm² of irradiation on its panels. The factor includes the string's installed capacity and system losses.",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "kWh/(J/cm²)",
-          "x-validation-hint": "Must be greater than 0"
+          "x-ui-step": 0.0001,
+          "x-unit": "kWh/(J/cm²)"
         },
         "azimuth": {
           "description": "Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west)",
@@ -3331,9 +3145,8 @@
           "minimum": 0,
           "title": "Azimuth",
           "type": "number",
-          "x-ui-section": "Panel Orientation",
-          "x-unit": "degrees",
-          "x-validation-hint": "Must be between 0 and 360 degrees"
+          "x-ui-step": 1,
+          "x-unit": "degrees"
         }
       },
       "required": [
@@ -3344,8 +3157,7 @@
       ],
       "title": "SolarString",
       "type": "object",
-      "x-help": "Configuration for a single string of solar panels with the same tilt and direction. Use multiple strings for panels facing different directions.",
-      "x-ui-section": "Panel Orientation"
+      "x-help": "Configuration for a single string of solar panels with the same tilt and direction. Use multiple strings for panels facing different directions."
     },
     "TariffRates": {
       "additionalProperties": true,
@@ -3357,9 +3169,8 @@
           "title": "Tax",
           "type": "number",
           "x-help": "Government energy tax per kWh (excluding VAT).",
-          "x-ui-section": "Taxes",
-          "x-unit": "€/kWh",
-          "x-validation-hint": "Float value (ex VAT)"
+          "x-ui-step": 0.001,
+          "x-unit": "€/kWh"
         },
         "supplier_surcharge": {
           "default": 0.0,
@@ -3367,9 +3178,8 @@
           "title": "Supplier Surcharge",
           "type": "number",
           "x-help": "Supplier markup/surcharge per kWh (excluding VAT). Negative if supplier pays you for feed-in, positive if cost.",
-          "x-ui-section": "Cost",
-          "x-unit": "€/kWh",
-          "x-validation-hint": "Float value (ex VAT)"
+          "x-ui-step": 0.001,
+          "x-unit": "€/kWh"
         },
         "vat_percentage": {
           "default": 21.0,
@@ -3379,9 +3189,8 @@
           "title": "Vat Percentage",
           "type": "number",
           "x-help": "VAT percentage applied to (market price * multiplier + tax + supplier surcharge). E.g. 21.0.",
-          "x-ui-section": "Taxes",
-          "x-unit": "%",
-          "x-validation-hint": "Float between 0 and 100"
+          "x-ui-step": 0.1,
+          "x-unit": "%"
         },
         "multiplier": {
           "default": 1.0,
@@ -3389,9 +3198,8 @@
           "title": "Multiplier",
           "type": "number",
           "x-help": "Multiplier applied to day-ahead spot price. Default is 1.0. Used for example in Belgium for production price calculation.",
-          "x-ui-section": "Cost",
-          "x-unit": "-",
-          "x-validation-hint": "Float value, default 1.0"
+          "x-ui-step": 0.01,
+          "x-unit": "-"
         }
       },
       "title": "TariffRates",
@@ -3408,7 +3216,6 @@
           "description": "Tibber API token (can use !secret)",
           "x-docs-url": "https://developer.tibber.com/",
           "x-help": "Tibber API access token. Get from Tibber app or developer portal. Use !secret for security. Required if using Tibber as price source.",
-          "x-ui-section": "Tibber",
           "x-validation-hint": "Use !secret for API tokens",
           "title": "Api Token"
         },
@@ -3424,8 +3231,7 @@
           "default": "https://api.tibber.com/v1-beta/gql",
           "description": "Tibber API URL",
           "title": "Api Url",
-          "x-help": "Tibber GraphQL API endpoint URL. Default is official API. Change only for testing or custom endpoints.",
-          "x-ui-section": "Tibber"
+          "x-help": "Tibber GraphQL API endpoint URL. Default is official API. Change only for testing or custom endpoints."
         }
       },
       "required": [
@@ -3433,7 +3239,6 @@
       ],
       "title": "TibberConfig",
       "type": "object",
-      "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Tibber-Integration",
       "x-help": "# Tibber Integration\n\nConnect to Tibber API for real-time prices and consumption data.\n\n## What is Tibber?\n\nTibber is an electricity supplier offering:\n- Real-time spot price electricity\n- Hour-by-hour pricing\n- Smart home integrations\n- Carbon-aware pricing\n\n## Setup\n\n1. Sign up for Tibber account\n2. Get API token from Tibber app:\n   - Settings → Developer → Personal Token\n3. Store in secrets.yaml:\n   ```yaml\n   tibber_api_token: \"your_token_here\"\n   ```\n4. Reference in config:\n   ```yaml\n   api_token: '!secret tibber_api_token'\n   ```\n\n## When to Use\n\n- **Yes**: If Tibber is your electricity supplier\n- **Yes**: Want real-time Tibber prices in optimization\n- **No**: If using other price sources (nordpool, entsoe)\n\n## API Usage\n\n- Fetches hourly prices\n- Retrieves consumption history\n- Updates price forecasts\n- Rate-limited (stay within API limits)\n\n## Tips\n\n- Always use !secret for API token\n- Set pricing source to 'tibber' if using\n- Tibber provides next-day prices after ~13:00 CET\n- Combine with Tibber HA integration for full experience\n",
       "x-icon": "lightning-bolt",
       "x-order": 19,
@@ -3532,7 +3337,6 @@
     "grid": {
       "$ref": "#/$defs/GridConfig",
       "description": "Grid connection settings",
-      "x-ui-section": "Grid",
       "title": "Grid"
     },
     "battery": {
@@ -3541,8 +3345,7 @@
         "$ref": "#/$defs/BatteryConfigV3"
       },
       "title": "Battery",
-      "type": "array",
-      "x-ui-section": "Batteries"
+      "type": "array"
     },
     "solar": {
       "description": "Solar panel configurations",
@@ -3550,8 +3353,7 @@
         "$ref": "#/$defs/SolarConfig"
       },
       "title": "Solar",
-      "type": "array",
-      "x-ui-section": "Solar Panels"
+      "type": "array"
     },
     "electric_vehicle": {
       "description": "Electric vehicle configurations",
@@ -3559,8 +3361,7 @@
         "$ref": "#/$defs/EVConfig"
       },
       "title": "Electric Vehicle",
-      "type": "array",
-      "x-ui-section": "Vehicles"
+      "type": "array"
     },
     "machines": {
       "description": "Appliance/machine configurations",
@@ -3568,8 +3369,7 @@
         "$ref": "#/$defs/MachineConfig"
       },
       "title": "Machines",
-      "type": "array",
-      "x-ui-section": "Machines"
+      "type": "array"
     },
     "boiler": {
       "anyOf": [

@@ -10,6 +10,7 @@ This guide will help developers set up their development environment, test chang
 - [Prerequisites](#prerequisites)
 - [Manual development environment setup](#manual-development-environment-setup)
 - [Project Structure](#project-structure)
+- [Configuration models](#configuration-models)
 - [Running the Application Locally](#running-the-application-locally)
 - [Testing](#testing)
 - [Making Contributions](#making-contributions)
@@ -202,6 +203,10 @@ day-ahead/
 ```
 
 ---
+
+## Configuration models
+
+Follow the [configuration developer guide](dao/prog/config/DEVELOPER_GUIDE.md) when changing V3 fields, migrations, or the dashboard configuration form. The guide covers regenerating the [settings reference](SETTINGS.md) and [JSON schema](config_schema.json) and running the focused tests.
 
 ## Running the Application Locally
 

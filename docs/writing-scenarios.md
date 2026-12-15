@@ -206,14 +206,12 @@ what should happen, then assert loosely that it did.
 
 ## 5. `config_patch`
 
-`config_patch` maps a dotted path to a value. It applies to the **sanitised**
-base config, not to the raw JSON file on disk. This is the same dict that
-`base_config()` builds by loading `options_example.yaml` through the real
-`ConfigurationLoader`. Two things cause most mistakes:
+`config_patch` maps a dotted path to a value in the sanitised base configuration.
+`base_config()` loads the V3 example in `options_example.yaml` through
+`ConfigurationLoader` and converts the model into a dict for replay.
 
-- **Keys are the Pydantic field names (snake_case), not the keys of the raw
-  JSON.** The raw file says `"upper limit"`. The sanitised config, and so your
-  `config_patch` path, uses `upper_limit`. To check a field name, run
+- **Use the Pydantic field names.** For example, use `upper_limit` in a battery
+  patch path. To check a field name, run
   `python -c "from dao.prog.scenarios.base_config import base_config; print(base_config()['battery'][0].keys())"`.
 - **Some fields wrap an HA entity or a literal, not a bare value.**
   `battery[0].upper_limit` is `{"value": 98}`, not `98`, because in the real
@@ -286,7 +284,7 @@ as the other 28 were added.
 ## 8. Boiler scenarios
 
 The boiler is on in every scenario unless the scenario sets
-`boiler.boiler_present` to `false`. `options_example.json` and
+`boiler.boiler_present` to `false`. `options_example.yaml` and
 `base_states.json` give a 180 L boiler with COP 2.9 and 1.5 kW, cooling at
 0.4 K/h, heating allowed below 44 °C, setpoint 50 °C, hysteresis 10 K, and an
 actual temperature of 45 °C. On the 15-minute grid it heats at about
@@ -298,7 +296,7 @@ Set the temperatures through `states` (`sensor.boiler_gemeten`,
 through `config_patch` (`boiler.cooling_rate.value`,
 `boiler.heating_allowed_below.value`). The optional entities
 `entity_instant_start` and `entity_enabled` are not configured in
-`options_example.json`. Configure them with `config_patch` and give the new
+`options_example.yaml`. Configure them with `config_patch` and give the new
 entity a value in `states`, as `boiler-instant-start` and
 `boiler-disabled-by-entity` in `cases/boiler.json` do.
 

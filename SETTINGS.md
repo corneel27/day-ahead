@@ -8,7 +8,7 @@
 > This documentation is auto-generated from Pydantic models.
 > To update, modify the model docstrings and Field descriptions, then run:
 > ```bash
-> python -m dao.prog.config.generate_docs
+> python scripts/generate_docs.py
 > ```
 
 ## 📑 Table of Contents
@@ -29,7 +29,6 @@
   - [⛅ MeteoConfig](#meteoconfig)
 - [Integration](#integration)
   - [💾 DatabaseConfig](#databaseconfig)
-  - [🔔 NotificationsConfig](#notificationsconfig)
   - [⚡ TibberConfig](#tibberconfig)
   - [HADatabaseConfig](#hadatabaseconfig)
 - [Pricing](#pricing)
@@ -39,6 +38,8 @@
 - [Reporting](#reporting)
   - [📈 GraphicsConfig](#graphicsconfig)
   - [📉 ReportConfig](#reportconfig)
+- [Notifications](#notifications)
+  - [🔔 NotificationsConfig](#notificationsconfig)
 - [Scheduler](#scheduler)
   - [🕐 SchedulerConfig](#schedulerconfig)
 - [HASS](#hass)
@@ -128,8 +129,8 @@ Configure your home battery storage system for optimal energy management and cos
 | `name` | string | Yes | — | Battery name/identifier |
 | `entity_actual_level` | [EntityId](#entityid) | Yes | — | HA entity for current battery SOC (Unit: `%`) |
 | `capacity` | number | Yes | — | Battery capacity in kWh (Unit: `kWh`) _Must be greater than 0_ |
-| `upper_limit` | [FlexInt](#flexint) | No | `100` | Maximum SOC % (Unit: `%`) _0-100%, protects battery from overcharge_ |
-| `lower_limit` | [FlexInt](#flexint) | No | `20` | Minimum SOC % (Unit: `%`) _0-100%, protects battery from deep discharge_ |
+| `upper_limit` | [FlexInt](#flexint) | No | `100` | Maximum SOC % (Unit: `%`) |
+| `lower_limit` | [FlexInt](#flexint) | No | `20` | Minimum SOC % (Unit: `%`) |
 | `optimal_lower_level` | [FlexInt](#flexint) (optional) | No | `null` | Optimal lower SOC % for cost optimization (Unit: `%`) _Should be >= lower_limit_ |
 | `penalty_low_soc` | number | No | `0.0025` | Penalty cost per % per hour below optimal lower SOC (Unit: `euro/%·h`) |
 | `entity_min_soc_end_opt` | [EntityId](#entityid) (optional) | No | `null` | HA entity for minimum SOC at end of optimization period |
@@ -139,10 +140,10 @@ Configure your home battery storage system for optimal energy management and cos
 | `reduced_hours` | list[[BatteryPowerWindow](#batterypowerwindow)] | No | `[]` | Daily time windows for limiting AC battery charge and discharge power |
 | `reduce_power_low_soc` | list[[SocPowerLimit](#socpowerlimit)] | No | `null` | SOC thresholds and power limits for low SOC power reduction |
 | `reduce_power_high_soc` | list[[SocPowerLimit](#socpowerlimit)] | No | `null` | SOC thresholds and power limits for high SOC power reduction |
-| `minimum_power` | integer (optional) | No | `0` | Minimum power in watts (Unit: `W`) _Must be >= 0, typically 50-200W_ |
-| `dc_to_bat_efficiency` | number | Yes | — | DC to battery efficiency (Unit: `ratio`) _0.0-1.0, typically 0.95-0.98_ |
+| `minimum_power` | integer (optional) | No | `0` | Minimum power in watts (Unit: `W`) _Must be >= 0_ |
+| `dc_to_bat_efficiency` | number | Yes | — | DC to battery efficiency (Unit: `ratio`) _0.0-1.0_ |
 | `dc_to_bat_max_power` | [FlexFloat](#flexfloat) (optional) | No | `null` | DC to battery max power in watts (Unit: `W`) _Must be > 0_ |
-| `bat_to_dc_efficiency` | number | Yes | — | Battery to DC efficiency (Unit: `ratio`) _0.0-1.0, typically 0.95-0.98_ |
+| `bat_to_dc_efficiency` | number | Yes | — | Battery to DC efficiency (Unit: `ratio`) |
 | `bat_to_dc_max_power` | [FlexFloat](#flexfloat) (optional) | No | `null` | Battery to DC max power in watts (Unit: `W`) _Must be > 0_ |
 | `cycle_cost` | number | Yes | — | Battery wear cost per kWh moved, charged on charging and on discharging (Unit: `€/kWh`) _Must be >= 0, typically €0.01-€0.05 per kWh_ |
 | `entity_set_power_feedin` | [EntityId](#entityid) (optional) | No | `null` | HA entity to set power feed-in to grid |
@@ -218,7 +219,7 @@ List of SOC/power pairs to reduce battery power at high state of charge. Protect
 
 **`minimum_power`**
 
-Minimum power threshold in watts. Operations below this power level will be rounded to zero. Prevents inefficient micro-charging/discharging.
+Minimum power threshold in watts. Operations below this power level will be rounded to zero, typically between 0-200W. Prevents inefficient micro-charging/discharging.
 
 **`dc_to_bat_efficiency`**
 
@@ -322,15 +323,15 @@ For panels facing different directions, use the 'strings' configuration:
 |-------|------|----------|---------|-------------|
 | `name` | string | Yes | — | Solar installation name/identifier |
 | `entity_pv_switch` | [EntityId](#entityid) (optional) | No | `null` | HA entity to enable/disable this solar installation |
-| `tilt` | number (optional) | No | `null` | Panel tilt (for single installation) (Unit: `degrees`) _0-90 degrees, leave empty when using strings_ |
-| `capacity` | number (optional) | No | `null` | Installed capacity (for single installation) (Unit: `kWp`) _Greater than 0, leave empty when using strings_ |
-| `yield_factor` | number (optional) | No | `null` | Conversion factor from panel irradiation to installation energy production (Unit: `kWh/(J/cm²)`) _Greater than 0, leave empty when using strings_ |
+| `tilt` | number (optional) | No | `null` | Panel tilt (for single installation) (Unit: `degrees`) |
+| `capacity` | number (optional) | No | `null` | Installed capacity (for single installation) (Unit: `kWp`) |
+| `yield_factor` | number (optional) | No | `null` | Conversion factor from panel irradiation to installation energy production (Unit: `kWh/(J/cm²)`) |
 | `strings` | list[[SolarString](#solarstring)] | No | `null` | Multiple panel strings with different configurations |
 | `ml_prediction` | boolean | No | `false` | Use ML model to predict solar production for this installation |
 | `ml_training_start_date` | string (optional) | No | `"2000-01-01"` | If configured the ml-traning of the solar model will be trained with the data since the start date |
 | `entities_sensors` | list[[EntityId](#entityid)] | No | `null` | HA sensor entities for measuring actual solar production |
 | `max_power` | number (optional) | No | `null` | Maximum output power cap in kW (MPPT limit) (Unit: `kW`) |
-| `azimuth` | number (optional) | No | `null` | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) _0 to 360 degrees. Leave empty when using strings._ |
+| `azimuth` | number (optional) | No | `null` | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -353,7 +354,7 @@ Total capacity for simple configuration. Use this OR 'strings', not both. Leave 
 
 **`yield_factor`**
 
-Energy the installation produces in kWh per J/cm² of irradiation on its panels. The factor includes the total installed capacity and system losses. Set a factor on each string when using strings.
+Energy the installation produces in kWh per J/cm² of irradiation on its panels. The factor includes the total installed capacity and system losses. Set a factor on each string when using strings and leave this empty.
 
 **`strings`**
 
@@ -377,7 +378,7 @@ Limit the installation output to this value in kW. Use when your inverter/MPPT m
 
 **`azimuth`**
 
-Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west). With multiple strings, set an azimuth on each string.
+Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west). With multiple strings, set an azimuth on each string and leave this empty.
 
 </details>
 
@@ -412,11 +413,9 @@ Optimizer ensures combined consumption never exceeds this limit:
 - Consider upgrade if frequently hitting limits
 
 
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Grid-Configuration)
-
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `max_power` | number | No | `17` | Maximum grid power in kW (Unit: `kW`) _Must be > 0, typical 7-25 kW for residential_ |
+| `max_power` | number | No | `17` | Maximum grid power in kW (Unit: `kW`) _Must be > 0_ |
 | `entity_balance_switch` | [EntityId](#entityid) (optional) | No | `null` | HA entity for grid balancing switch |
 | `entity_grid_setpoint` | [EntityId](#entityid) (optional) | No | `null` | HA entity for the grid setpoint |
 
@@ -961,12 +960,10 @@ Configure the weather forecast data provider used by solar predictions, heating 
 
 ## Meteoserver Configuration
 When using `meteoserver`:
-- `api_key`: Store your key in `secrets.yaml` and reference it with `!secret meteoserver-key`.
+- `api_key`: Store your key in `secrets.yaml` and reference it with `'!secret meteoserver-key'`.
 - `model`: Choose between `harmonie` (high-accuracy Dutch/regional) or `gfs` (global).
-- `attemps`: Number of retry attempts upon failure.
+- `attempts`: Number of attempts to fetch forecasts.
 
-
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Meteo)
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
@@ -1002,7 +999,7 @@ Meteoserver forecast model. 'harmonie' for high-resolution short-term model (up 
 
 ### 💾 DatabaseConfig
 
-_Day Ahead database configuration (database da).
+_Day Ahead database configuration (`dao.db`).
 
 Can be either SQLite, MySQL/MariaDB, or PostgreSQL._
 
@@ -1050,8 +1047,6 @@ password: '!secret db_password'
 - Check database size periodically (can grow with history)
 
 
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Database-Configuration)
-
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `engine` | string | No | `"sqlite"` | Database engine type. Options: `sqlite`, `mysql`, `postgresql` |
@@ -1097,75 +1092,6 @@ Database password. Use secrets.yaml with '!secret password_key' for security. Ne
 **`time_zone`**
 
 Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.
-
-</details>
-
-
-### 🔔 NotificationsConfig
-
-_Notification settings for Home Assistant._
-
-# Notifications Configuration
-
-Configure Home Assistant notifications for optimization events.
-
-## Notification Types
-
-### Startup Notifications (opstarten)
-- Sent when add-on starts/restarts
-- Useful for monitoring system health
-- Helps diagnose startup issues
-
-### Calculation Notifications (berekening)
-- Sent after each optimization run
-- Includes optimization summary:
-  - Total costs (consumption/production)
-  - Battery charge schedule
-  - Device scheduling results
-  - Warnings or errors
-
-## Setup
-
-1. Configure notification service in HA
-2. Set notification_entity to your service
-3. Enable desired notification types
-4. Track activity with timestamp entity
-
-## Tips
-
-- Use mobile app notifications for important alerts
-- Use persistent notifications for detailed results
-- Disable during testing to avoid notification spam
-- Consider automations based on last_activity_entity
-
-
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Notifications)
-
-| Field | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `notification_entity` | [EntityId](#entityid) (optional) | No | `null` | HA entity for notifications |
-| `opstarten` | boolean | No | `false` | Send notification on startup |
-| `berekening` | boolean | No | `false` | Send notification on calculation completion |
-| `last_activity_entity` | [EntityId](#entityid) (optional) | No | `null` | HA entity to track last activity timestamp |
-
-<details>
-<summary><b>📖 Field Details</b> (click to expand)</summary>
-
-**`notification_entity`**
-
-Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.
-
-**`opstarten`**
-
-Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.
-
-**`berekening`**
-
-Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).
-
-**`last_activity_entity`**
-
-Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.
 
 </details>
 
@@ -1220,8 +1146,6 @@ Tibber is an electricity supplier offering:
 - Tibber provides next-day prices after ~13:00 CET
 - Combine with Tibber HA integration for full experience
 
-
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Tibber-Integration)
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
@@ -1334,8 +1258,6 @@ tariffs:
 The system uses the tariff active on the optimization date.
 
 
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Pricing-Configuration)
-
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `source_day_ahead` | string | No | `"nordpool"` | Source for day-ahead prices. Options: `nordpool`, `entsoe`, `tibber`, `ha` |
@@ -1343,7 +1265,7 @@ The system uses the tariff active on the optimization date.
 | `prediction` | [PricePrediction](#priceprediction) (optional) | No | `null` | Configuration of getting and using priceprediction beyond the day ahead spotprices of epex. |
 | `entsoe_api_key` | [SecretStr](#secretstr) (optional) | No | `null` | ENTSO-E API key (can use !secret) _Required for entsoe source, use !secret_ |
 | `tariffs` | list[[PriceTariff](#pricetariff)] | Yes | — | At least one dated tariff group for consumption and production _At least one tariff group is required._ |
-| `last_invoice` | string (optional) | No | `null` | Date of last invoice (YYYY-MM-DD) _Must be YYYY-MM-DD format_ |
+| `last_invoice` | string (optional) | No | `null` | Date of last invoice (YYYY-MM-DD) |
 | `tax_refund` | boolean | No | `true` | Whether tax refund applies |
 
 <details>
@@ -1384,7 +1306,7 @@ _Tariff period definition with consumption and production rates._
 |-------|------|----------|---------|-------------|
 | `consumption` | [TariffRates](#tariffrates) | No | _See nested fields_ | Tariff rates for electricity consumption |
 | `production` | [TariffRates](#tariffrates) | No | _See nested fields_ | Tariff rates for electricity production (feed-in) |
-| `from` | string | Yes | — | Effective start date for this tariff period (YYYY-MM-DD) _Must be YYYY-MM-DD format_ |
+| `from` | string | Yes | — | Effective start date for this tariff period (YYYY-MM-DD) |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -1410,10 +1332,10 @@ _Tariff rates for electricity consumption or production._
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `tax` | number | No | `0.0` | Energy tax (euro/kWh ex VAT) (Unit: `€/kWh`) _Float value (ex VAT)_ |
-| `supplier_surcharge` | number | No | `0.0` | Supplier surcharge/costs (euro/kWh ex VAT) (Unit: `€/kWh`) _Float value (ex VAT)_ |
-| `vat_percentage` | number | No | `21.0` | VAT percentage (%) (Unit: `%`) _Float between 0 and 100_ |
-| `multiplier` | number | No | `1.0` | Multiplier for day-ahead market price (Unit: `-`) _Float value, default 1.0_ |
+| `tax` | number | No | `0.0` | Energy tax (euro/kWh ex VAT) (Unit: `€/kWh`) |
+| `supplier_surcharge` | number | No | `0.0` | Supplier surcharge/costs (euro/kWh ex VAT) (Unit: `€/kWh`) |
+| `vat_percentage` | number | No | `21.0` | VAT percentage (%) (Unit: `%`) |
+| `multiplier` | number | No | `1.0` | Multiplier for day-ahead market price (Unit: `-`) |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -1470,8 +1392,6 @@ Graphs can show:
 - Toggle individual elements to simplify graphs
 - Graphs regenerated each optimization run
 
-
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Graphics)
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
@@ -1566,8 +1486,6 @@ All entity fields accept lists of HA sensors:
 - Update when adding new monitoring devices
 
 
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Reports)
-
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `entities_grid_consumption` | list[[EntityId](#entityid)] | No | `null` | HA entities for grid consumption (Unit: `kWh`) |
@@ -1639,6 +1557,79 @@ Additional custom sensor configurations. Advanced use for extending reporting ca
 
 ---
 
+## Notifications
+
+<a id="notifications"></a>
+
+### 🔔 NotificationsConfig
+
+_Notification settings for Home Assistant._
+
+# Notifications Configuration
+
+Configure Home Assistant notifications for optimization events.
+
+## Notification Types
+
+### Startup Notifications (opstarten)
+- Sent when add-on starts/restarts
+- Useful for monitoring system health
+- Helps diagnose startup issues
+
+### Calculation Notifications (berekening)
+- Sent after each optimization run
+- Includes optimization summary:
+  - Total costs (consumption/production)
+  - Battery charge schedule
+  - Device scheduling results
+  - Warnings or errors
+
+## Setup
+
+1. Configure notification service in HA
+2. Set notification_entity to your service
+3. Enable desired notification types
+4. Track activity with timestamp entity
+
+## Tips
+
+- Use mobile app notifications for important alerts
+- Use persistent notifications for detailed results
+- Disable during testing to avoid notification spam
+- Consider automations based on last_activity_entity
+
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `notification_entity` | [EntityId](#entityid) (optional) | No | `null` | HA entity for notifications |
+| `opstarten` | boolean | No | `false` | Send notification on startup |
+| `berekening` | boolean | No | `false` | Send notification on calculation completion |
+| `last_activity_entity` | [EntityId](#entityid) (optional) | No | `null` | HA entity to track last activity timestamp |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`notification_entity`**
+
+Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.
+
+**`opstarten`**
+
+Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.
+
+**`berekening`**
+
+Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).
+
+**`last_activity_entity`**
+
+Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.
+
+</details>
+
+
+---
+
 ## Scheduler
 
 <a id="scheduler"></a>
@@ -1669,7 +1660,7 @@ Define when automatic tasks run using time patterns.
 - **calc_baseloads**: Calculate baseline consumption from history
 
 ### Maintenance
-- **clean_data**: Clean up old data (runs save_days retention)
+- **clean_data**: Clean up files older than `dao.keep_history_days`
 
 ## Example Configuration
 
@@ -1702,12 +1693,10 @@ Define when automatic tasks run using time patterns.
 - Avoid overlapping long-running tasks
 
 
-📚 [**View detailed documentation →**](https://github.com/corneel27/day-ahead/wiki/Scheduler)
-
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `active` | boolean | No | `true` | Enable or disable the scheduler |
-| `offset` | integer (optional) | No | `10` | Number of seconds the task is started before schedule-time to compensate for task run time (Unit: `s`) _Must be >= 0 and <=60, typically 10 seconds_ |
+| `offset` | integer (optional) | No | `10` | Number of seconds the task is started before schedule-time to compensate for task run time (Unit: `s`) _Must be >= 0 and <=60_ |
 | `schedule` | list[[ScheduleEntry](#scheduleentry)] | No | `null` | Scheduled task entries |
 
 <details>
@@ -2044,7 +2033,7 @@ _A single scheduled task entry._
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `time` | string | Yes | — | Time pattern in HHMM format _Format: HHMM (24-hour, e.g., '0435', 'xx15')_ |
+| `time` | string | Yes | — | Time pattern in HHMM format |
 | `action` | string | Yes | — | Action to execute at this time. Options: `calc_optimum_met_debug`, `calc_optimum`, `get_tibber_data`, `get_meteo_data`, `get_day_ahead_prices`, `get_predicted_prices`, `calc_baseloads`, `clean_data`, `train_ml_predictions`, `consolidate` |
 
 <details>
@@ -2104,10 +2093,10 @@ Configuration for a single string of solar panels with the same tilt and directi
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `tilt` | number | Yes | — | Panel tilt angle in degrees (0=horizontal, 90=vertical) (Unit: `degrees`) _Must be between 0 and 90 degrees_ |
-| `capacity` | number | Yes | — | Installed capacity in kWp (Unit: `kWp`) _Must be greater than 0_ |
+| `capacity` | number | Yes | — | Installed capacity in kWp (Unit: `kWp`) |
 | `max_power` | number (optional) | No | `null` | Maximum output power cap in kW (MPPT limit) (Unit: `kW`) |
-| `yield_factor` | number | Yes | — | Conversion factor from panel irradiation to string energy production (Unit: `kWh/(J/cm²)`) _Must be greater than 0_ |
-| `azimuth` | number | Yes | — | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) _Must be between 0 and 360 degrees_ |
+| `yield_factor` | number | Yes | — | Conversion factor from panel irradiation to string energy production (Unit: `kWh/(J/cm²)`) |
+| `azimuth` | number | Yes | — | Panel azimuth clockwise from north (0°/360° north, 90° east, 180° south, 270° west) (Unit: `degrees`) |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -2175,16 +2164,16 @@ Free-form dict of XGBoost parameters used when tune_hyperparameters is disabled.
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `interval` | string | No | `"1hour"` | Optimization interval in minutes. Options: `1hour`, `15min` |
-| `strategy` | [FlexEnum](#flexenum) | No | `"minimize cost"` | Optimization strategy (or HA entity ID returning the strategy string) _'minimize cost' or 'minimize consumption', or HA entity ID_ |
+| `strategy` | [FlexEnum](#flexenum) | No | `"minimize cost"` | Optimization strategy (or HA entity ID returning the strategy string). Choose on of 'minimize cost' or 'minimize consumption' |
 | `max_gap` | [FlexFloat](#flexfloat) | No | `0.005` | Maximum MIP gap (absolute) for the optimizer (Unit: `euro`) _Must be > 0_ |
-| `consumption_weight` | [FlexFloat](#flexfloat) | No | `10.0` | Weight per kWh of grid import for the 'minimize consumption' strategy (Unit: `euro/kWh`) _0-100, or HA entity ID_ |
+| `consumption_weight` | [FlexFloat](#flexfloat) | No | `10.0` | Weight per kWh of grid import for the 'minimize consumption' strategy (Unit: `euro/kWh`) _0-100_ |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
 
 **`interval`**
 
-Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation).
+Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation). It is recommended to keep the scheduler schema planned with the same interval.
 
 **`max_gap`**
 
