@@ -326,7 +326,6 @@ password: '!secret db_password'
 - Ensure database is backed up (contains optimization history)
 - Check database size periodically (can grow with history)
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Database-Configuration",
         },
     )
 

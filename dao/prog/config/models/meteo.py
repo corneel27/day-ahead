@@ -99,11 +99,10 @@ Configure the weather forecast data provider used by solar predictions, heating 
 
 ## Meteoserver Configuration
 When using `meteoserver`:
-- `api_key`: Store your key in `secrets.yaml` and reference it with `!secret meteoserver-key`.
+- `api_key`: Store your key in `secrets.yaml` and reference it with `'!secret meteoserver-key'`.
 - `model`: Choose between `harmonie` (high-accuracy Dutch/regional) or `gfs` (global).
-- `attemps`: Number of retry attempts upon failure.
+- `attempts`: Number of attempts to fetch forecasts.
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Meteo",
         },
     )
 

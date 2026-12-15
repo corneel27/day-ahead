@@ -102,7 +102,7 @@ Define when automatic tasks run using time patterns.
 - **calc_baseloads**: Calculate baseline consumption from history
 
 ### Maintenance
-- **clean_data**: Clean up old data (runs save_days retention)
+- **clean_data**: Clean up files older than `dao.keep_history_days`
 
 ## Example Configuration
 
@@ -134,6 +134,5 @@ Define when automatic tasks run using time patterns.
 - Clean data during low activity (night)
 - Avoid overlapping long-running tasks
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Scheduler",
         }
     )

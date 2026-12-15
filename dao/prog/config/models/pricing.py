@@ -439,7 +439,6 @@ tariffs:
 
 The system uses the tariff active on the optimization date.
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Pricing-Configuration",
         },
     )
 
