@@ -33,21 +33,32 @@ test('sections start collapsed, expand together, and expose help', async ({ page
   await expect(closeAll).toBeVisible()
   const dao = page.locator('details').filter({ has: page.locator('summary > span', { hasText: /^DAO$/ }) })
   await expect(dao).not.toHaveAttribute('open', '')
+  await expect(dao.locator(':scope > summary > [data-help-trigger]')).toHaveCount(0)
   await dao.locator(':scope > summary').click()
   await expect(dao).toHaveAttribute('open', '')
-  const help = dao.locator('[data-help-trigger]').first()
+  const timeZone = field(page, ['dao', 'time_zone'])
+  const help = timeZone.getByRole('button', { name: 'Toggle help for Time zone' })
   await help.click()
   await expect(help).toHaveAttribute('aria-expanded', 'true')
-  await expect(dao.locator('[data-help-content]').first()).toBeVisible()
+  const value = timeZone.locator(':scope > .config-col-value')
+  const helpContent = value.locator(':scope > [data-help-content]:first-child')
+  await expect(helpContent).toBeVisible()
+  const helpBox = await helpContent.boundingBox()
+  const inputBox = await value.locator('input').boundingBox()
+  expect(helpBox.x).toBe(inputBox.x)
+  expect(helpBox.y + helpBox.height).toBeLessThan(inputBox.y)
   const accordion = page.locator('#config-accordion')
   await closeAll.click()
   await expect(accordion.locator('details[open]')).toHaveCount(0)
   await openAll.click()
   await expect(accordion.locator('details:not([open])')).toHaveCount(0)
+  await expect(accordion.locator('[data-model-item-toggle]').first()).toHaveAttribute('aria-expanded', 'true')
   await openAll.click()
   await expect(accordion.locator('details:not([open])')).toHaveCount(0)
+  await expect(accordion.locator('[data-model-item-toggle][aria-expanded="false"]')).toHaveCount(0)
   await closeAll.click()
   await expect(accordion.locator('details[open]')).toHaveCount(0)
+  await expect(accordion.locator('[data-model-item-toggle][aria-expanded="true"]')).toHaveCount(0)
 })
 
 test('subsections start collapsed and can be opened independently', async ({ page }) => {
@@ -55,12 +66,115 @@ test('subsections start collapsed and can be opened independently', async ({ pag
   const section = subsection.locator('xpath=ancestor::details[contains(@class, "accordion-item")]')
   await section.locator(':scope > summary').click()
   await expect(subsection).not.toHaveAttribute('open', '')
-  await subsection.locator(':scope > summary').click()
+  await subsection.locator(':scope > summary > .accordion-icon').click()
   await expect(subsection).toHaveAttribute('open', '')
   await subsection.locator(':scope > summary').click()
   await expect(subsection).not.toHaveAttribute('open', '')
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   await expect(page.locator('#config-accordion details:not([open])')).toHaveCount(0)
+})
+
+test('opening subsection help expands the subsection and shows help above its fields', async ({ page }) => {
+  const dao = page.locator('#config-accordion > details').filter({ has: page.locator('summary > span', { hasText: /^DAO$/ }) })
+  await dao.locator(':scope > summary').click()
+  const engine = field(page, ['dao', 'db', 'engine'])
+  const subsection = engine.locator('xpath=parent::details')
+  const toggle = subsection.locator(':scope > summary').getByRole('button', { name: 'Toggle help for Database' })
+  const help = subsection.locator(':scope > summary + .config-help-content')
+  await expect(subsection).not.toHaveAttribute('open', '')
+  await expect(help).toBeHidden()
+
+  await toggle.press('Enter')
+  await expect(subsection).toHaveAttribute('open', '')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(help).toBeVisible()
+  await expect(help.getByRole('heading', { name: 'Day Ahead Database Configuration', level: 1 })).toBeVisible()
+  await expect(subsection).toHaveCSS('border-inline-start-width', '2px')
+  const topField = await field(page, ['dao', 'time_zone']).boundingBox()
+  const nestedField = await engine.boundingBox()
+  expect(nestedField.x).toBeGreaterThan(topField.x)
+
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(help).toBeHidden()
+  await expect(subsection).toHaveAttribute('open', '')
+})
+
+test('section and list headers show their own help above the settings', async ({ page }) => {
+  const tariffs = field(page, ['prices', 'tariffs']).locator('xpath=parent::details')
+  const pricing = tariffs.locator('xpath=ancestor::details[contains(@class, "accordion-item")]')
+  const pricingHeader = pricing.locator(':scope > summary')
+  const pricingToggle = pricingHeader.getByRole('button', { name: 'Toggle help for Pricing' })
+  const pricingHelp = pricing.locator(':scope > .accordion-body > .config-help-content:first-child')
+  await pricingToggle.click()
+  await expect(pricing).toHaveAttribute('open', '')
+  await expect(pricingHelp).toBeVisible()
+  const title = pricingHelp.getByRole('heading', { name: 'Pricing & Tariff Configuration', level: 1 })
+  const subheading = pricingHelp.getByRole('heading', { name: 'Price Components', level: 2 })
+  await expect(title).toHaveCSS('font-size', '16px')
+  await expect(subheading).toHaveCSS('font-size', '15px')
+  await expect(pricingHelp.locator('ol strong').first()).toHaveText('Market price')
+  await expect(pricingHelp.locator('pre > code')).toContainText('tariffs:')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await pricingToggle.click()
+  await expect(pricingHelp).toBeHidden()
+  await expect(pricing).toHaveAttribute('open', '')
+
+  const tariffsHeader = tariffs.locator(':scope > summary')
+  for (const header of [pricingHeader, tariffsHeader]) {
+    const [fold, help, label] = await Promise.all([
+      header.locator(':scope > .accordion-icon').boundingBox(),
+      header.locator(':scope > [data-help-trigger]').boundingBox(),
+      header.locator(':scope > span').boundingBox(),
+    ])
+    expect(fold.x + fold.width).toBeLessThan(help.x)
+    expect(help.x + help.width).toBeLessThan(label.x)
+  }
+  await expect(tariffs).not.toHaveAttribute('open', '')
+  await tariffsHeader.getByRole('button', { name: 'Toggle help for Tariffs', exact: true }).click()
+  const help = tariffs.locator(':scope > summary + .config-help-content')
+  await expect(help).toBeVisible()
+  await expect(help).toContainText('List of tariffs effective from specified dates')
+  await expect(tariffs).toHaveAttribute('open', '')
+})
+
+test('model list and nested field help appear above their editors', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open all', exact: true }).click()
+  const batteryField = field(page, ['battery'])
+  const batteriesSection = batteryField.locator('xpath=ancestor::details[contains(@class, "accordion-item")]')
+  const batteriesToggle = batteriesSection.locator(':scope > summary').getByRole('button', { name: 'Toggle help for Batteries' })
+  const batteriesHelp = batteriesSection.locator(':scope > .accordion-body > .config-help-content:first-child')
+  await batteriesToggle.click()
+  await expect(batteriesHelp).toBeVisible()
+  await expect(batteriesHelp).toContainText('Battery Configuration')
+  await batteriesToggle.click()
+  await expect(batteriesHelp).toBeHidden()
+
+  const batteries = list(page, ['battery'])
+  const listHelp = batteries.locator('xpath=preceding-sibling::*[@data-help-content]')
+  await expect(listHelp).toBeHidden()
+  await batteryField.getByRole('button', { name: 'Toggle help for Battery', exact: true }).click()
+  await expect(listHelp).toHaveText('Battery configurations')
+  await expect(listHelp).toBeVisible()
+
+  const battery = batteries.locator('[data-model-item-index]').first()
+  const stages = itemField(battery, 'charge_stages')
+  const stagesHelp = stages.locator(':scope > div > [data-help-content]:first-child')
+  const stagesToggle = stages.getByRole('button', { name: 'Toggle help for Charge Stages', exact: true })
+  await expect(stagesHelp).toBeHidden()
+  await stagesToggle.click()
+  await expect(stagesHelp.locator('p')).toHaveText(/^Power stages for charging/)
+  await expect(stagesHelp).toBeVisible()
+
+  const power = stages.getByRole('columnheader').first()
+  const powerHelp = power.locator('[data-help-content]')
+  await expect(powerHelp).toBeHidden()
+  await power.getByRole('button', { name: 'Toggle help for Power' }).click()
+  await expect(powerHelp).toHaveText(/^Power level for this charge/)
+  await expect(powerHelp).toBeVisible()
+  await stagesToggle.click()
+  await expect(stagesHelp).toBeHidden()
+  await expect(powerHelp).toBeVisible()
 })
 
 test('database placeholders follow the engine and clearing an override restores the default', async ({ page }) => {
@@ -127,9 +241,7 @@ test('configuration search matches help, descriptions, labels, and field names',
 test('configuration search opens collapsed model items and focuses the matching control', async ({ page }) => {
   const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
   const toggle = battery.locator('[data-model-item-toggle]')
-  await page.getByRole('button', { name: 'Open all', exact: true }).click()
-  await toggle.click()
-  await page.getByRole('button', { name: 'Close all', exact: true }).click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
   const search = page.getByRole('combobox', { name: 'Search configuration' })
   await search.fill('battery upper_limit')
@@ -155,10 +267,30 @@ test('EV capacity displays its unit', async ({ page }) => {
   await expect(capacity.locator('.input-group-text')).toHaveText('kWh')
 })
 
-test('battery capacity uses tenths and flex controls explain the toggle', async ({ page }) => {
+test('numeric increments guide the controls and preserve typed precision on save', async ({ page }) => {
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
-  await expect(itemField(battery, 'capacity').locator('input[type="number"]')).toHaveAttribute('step', '0.1')
+  const capacity = itemField(battery, 'capacity').locator('input[type="number"]')
+  const dcPower = itemField(battery, 'dc_to_bat_max_power').locator('[data-flex-fixed]')
+  const gridPower = field(page, ['grid', 'max_power']).locator('input[type="number"]')
+  await expect(capacity).toHaveAttribute('step', '0.1')
+  await expect(dcPower).toHaveAttribute('step', '10')
+  await expect(gridPower).toHaveAttribute('step', '0.1')
+  await capacity.fill('12.3')
+  await capacity.press('ArrowUp')
+  await expect(capacity).toHaveValue('12.4')
+
+  await capacity.fill('12.345')
+  await dcPower.fill('7500.125')
+  await gridPower.fill('-0.025')
+  await page.getByRole('button', { name: 'Save configuration', exact: true }).click()
+  await expect(gridPower).toBeFocused()
+  await gridPower.fill('17.025')
+  await saveAndReload(page)
+  await expect(capacity).toHaveValue('12.345')
+  await expect(dcPower).toHaveValue('7500.125')
+  await expect(gridPower).toHaveValue('17.025')
+
   await expect(itemField(battery, 'upper_limit').locator('[data-flex-toggle]')).toHaveAttribute('title', 'Use an entity instead of a fixed value')
   await expect(battery.getByText('Type an entity ID or focus this field to load Home Assistant suggestions.')).toHaveCount(0)
 })
@@ -176,9 +308,10 @@ test('optional text settings can be edited and cleared directly', async ({ page 
   const service = field(page, ['boiler', 'activate_service']).locator('input[type="text"]')
 
   for (const row of [on, off, trainingStart]) await expect(row.locator('select')).toHaveCount(0)
-  for (const input of [onInput, offInput, trainingStartInput, service]) {
+  for (const input of [onInput, offInput, service]) {
     await expect(input).toHaveAttribute('placeholder', '[Not set]')
   }
+  await expect(trainingStartInput).toHaveAttribute('placeholder', '2000-01-01 [DEFAULT]')
   await expect(onInput).toHaveValue('Aan')
   await expect(offInput).toHaveValue('Uit')
   await onInput.fill('auto')
@@ -187,15 +320,27 @@ test('optional text settings can be edited and cleared directly', async ({ page 
   await saveAndReload(page)
   await expect(onInput).toHaveValue('auto')
   await expect(offInput).toHaveValue('')
+  await expect(offInput).toHaveAttribute('placeholder', '[Not set]')
   await expect(trainingStartInput).toHaveValue('')
+  await expect(trainingStartInput).toHaveAttribute('placeholder', '2000-01-01 [DEFAULT]')
 })
 
-test('model list items fold independently without losing edits', async ({ page }) => {
-  await page.getByRole('button', { name: 'Open all', exact: true }).click()
+test('model list items start collapsed and fold independently without losing edits', async ({ page }) => {
   const tariffs = list(page, ['prices', 'tariffs'])
+  const subsection = field(page, ['prices', 'tariffs']).locator('xpath=parent::details')
+  const section = subsection.locator('xpath=ancestor::details[contains(@class, "accordion-item")]')
+  await section.locator(':scope > summary').click()
+  await subsection.locator(':scope > summary').click()
   const items = tariffs.locator('[data-model-item-index]')
   const first = items.first()
   const second = items.nth(1)
+  for (const item of [first, second]) {
+    const toggle = item.locator('[data-model-item-toggle]')
+    await expect(toggle).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(item.locator('[data-schema-editor]')).toBeHidden()
+    await toggle.click()
+  }
   const date = first.locator('[data-model-key="from"] input')
   await date.fill('2025-02-03')
   await first.locator('[data-model-item-toggle]').click()
@@ -213,12 +358,12 @@ test('optional EV costs use a single numeric field with units', async ({ page })
   for (const [key, unit, step] of [['switch_cost', "euro/switch to 'on'", '0.01'], ['low_soc_cost', 'euro/kWh.hour', '0.001']]) {
     const row = itemField(vehicle, key)
     const input = row.locator('input[type="number"]')
-    await expect(input).toHaveAttribute('placeholder', '[Not set]')
+    await expect(input).toHaveAttribute('placeholder', '0 [DEFAULT]')
     await expect(input).toHaveAttribute('step', step)
     await expect(row.locator('[data-optional-value]')).toHaveCount(0)
     await expect(row.locator('.input-group-text')).toHaveText(unit)
     await input.fill('')
-    expect(JSON.parse(await vehicles.locator('input[name]').inputValue())[0][key]).toBeNull()
+    expect(JSON.parse(await vehicles.locator('input[name]').inputValue())[0]).not.toHaveProperty(key)
     await input.fill('0.05')
     expect(JSON.parse(await vehicles.locator('input[name]').inputValue())[0][key]).toBe(0.05)
   }
@@ -257,7 +402,7 @@ test('EV charge stages can be edited as table rows', async ({ page }) => {
   const vehicles = list(page, ['electric_vehicle'])
   if (await vehicles.locator('[data-model-item-index]').count() === 0) await vehicles.locator('[data-model-list-add]').click()
   const stages = itemField(vehicles.locator('[data-model-item-index]').first(), 'charge_stages')
-  await expect(stages.locator('table th')).toHaveText(['Ampere', 'Efficiency'])
+  await expect(stages.locator('table th')).toHaveText(['Ampere', 'Efficiency'], { useInnerText: true })
   const rows = stages.locator('tbody tr')
   const originalCount = await rows.count()
   await stages.locator('[data-schema-array-add]').click()
@@ -275,7 +420,7 @@ test('battery charge and discharge stages use tables', async ({ page }) => {
   const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
   for (const [key, label] of [['charge_stages', 'Add charge stage'], ['discharge_stages', 'Add discharge stage']]) {
     const stages = itemField(battery, key)
-    await expect(stages.locator('table th')).toHaveText(['Power', 'Efficiency'])
+    await expect(stages.locator('table th')).toHaveText(['Power', 'Efficiency'], { useInnerText: true })
     await expect(stages.getByRole('button', { name: label })).toBeVisible()
   }
 })
@@ -285,7 +430,7 @@ test('battery reduced hours can be edited as time windows', async ({ page }) => 
   const batteries = list(page, ['battery'])
   const battery = batteries.locator('[data-model-item-index]').first()
   const windows = itemField(battery, 'reduced_hours')
-  await expect(windows.getByRole('columnheader')).toHaveText(['From', 'Till', 'Power'])
+  await expect(windows.getByRole('columnheader')).toHaveText(['From', 'Till', 'Power'], { useInnerText: true })
   const rows = windows.locator('[data-schema-array-row]')
   const originalCount = await rows.count()
   await windows.locator('[data-schema-array-add]').click()
@@ -318,16 +463,19 @@ test('machine program power values have a delete button in their input group', a
   await power.locator('[data-schema-array-add]').click()
   const row = power.locator('[data-schema-array-row]').last()
   await expect(row.locator('.input-group > input[type="number"]')).toHaveCount(1)
+  await expect(row.locator('input[type="number"]')).toHaveAttribute('step', '10')
   await expect(row.locator('.input-group > button.input-group-btn.btn-outline.theme-danger[data-schema-array-remove]')).toHaveCount(1)
 })
 
 test('weather history source can be unset', async ({ page }) => {
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const history = field(page, ['meteo', 'history_source']).locator('select')
-  await expect(history.locator('option').first()).toHaveText('[Not set]')
-  await history.selectOption('')
+  await history.selectOption({ label: '[Not set]' })
   await saveAndReload(page)
   await expect(history).toHaveValue('')
+  await history.selectOption({ label: 'knmi [DEFAULT]' })
+  await saveAndReload(page)
+  await expect(history.locator('option:checked')).toHaveText('knmi [DEFAULT]')
 })
 
 test('EV charge scheduler is editable in a table', async ({ page }) => {
@@ -385,9 +533,36 @@ test('grid balance switch suggests input booleans', async ({ page }) => {
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const picker = field(page, ['grid', 'entity_balance_switch']).locator('[data-ha-entity-picker]')
   const input = picker.locator('input[type="text"]')
+  await input.click()
   await input.fill('')
   await expect(picker.getByRole('button', { name: 'Balanceer grid (input_boolean.balanceer_grid)' })).toBeVisible()
   await expect(picker.getByRole('button', { name: 'Grid power (sensor.grid_power)' })).toHaveCount(0)
+})
+
+test('entity suggestions are clickable beyond the configuration grid', async ({ page }) => {
+  await page.route('**/v2/config-ui/entities', route => route.fulfill({ json: { entities: [
+    { entity_id: 'sensor.grid_setpoint', friendly_name: 'Grid setpoint' },
+  ] } }))
+  const setting = field(page, ['grid', 'entity_grid_setpoint'])
+  const picker = setting.locator('[data-ha-entity-picker]')
+  const grid = setting.locator('xpath=ancestor::div[contains(@class, "config-grid")]')
+  await page.getByRole('button', { name: 'Open all', exact: true }).click()
+  await setting.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const input = picker.locator('input[type="text"]')
+  await input.fill('')
+
+  const choice = picker.getByRole('button', { name: 'Grid setpoint (sensor.grid_setpoint)' })
+  await expect(choice).toBeVisible()
+  const gridBox = await grid.boundingBox()
+  const choiceBox = await choice.boundingBox()
+  expect(choiceBox.y + choiceBox.height / 2).toBeGreaterThan(gridBox.y + gridBox.height)
+  expect(await choice.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return document.elementFromPoint(x + width / 2, y + height / 2) === el
+  })).toBe(true)
+  await choice.click()
+  await expect(input).toHaveValue('sensor.grid_setpoint')
+  await expect(choice).toBeHidden()
 })
 
 test('suggestions filter using the existing field value on focus', async ({ page }) => {
@@ -398,6 +573,7 @@ test('suggestions filter using the existing field value on focus', async ({ page
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const picker = field(page, ['grid', 'entity_balance_switch']).locator('[data-ha-entity-picker]')
   const input = picker.locator('input[type="text"]')
+  await input.click()
   await input.fill('balanceer')
   await input.blur()
   await input.focus()
@@ -444,23 +620,56 @@ test('strategy supports fixed choices and Home Assistant entities', async ({ pag
   await expect(entity).toHaveValue('input_select.optimization_strategy')
   await toggle.uncheck()
   await expect(select).toBeEnabled()
+  await select.selectOption({ label: 'minimize cost [DEFAULT]' })
+  await saveAndReload(page)
+  await expect(select.locator('option:checked')).toHaveText('minimize cost [DEFAULT]')
 })
 
 test('numeric limits validate fixed values without restricting entity IDs', async ({ page }) => {
+  await page.route('**/v2/config-ui/entities', route => route.fulfill({ json: { entities: [
+    { entity_id: 'sensor.optimizer_gap', friendly_name: 'Optimizer gap', unit: 'EUR' },
+  ] } }))
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const gap = field(page, ['optimize', 'max_gap'])
   const input = gap.locator('[data-max-gap-input]')
+  const suffix = gap.locator('[data-ha-entity-picker] > .input-group > [data-max-gap-input] + .input-group-text')
+  const toggle = gap.locator('[data-max-gap-toggle]')
+  await expect(suffix).toHaveText('euro')
   await expect(input).toHaveAttribute('min', '0')
   await input.fill('0')
   expect(await input.evaluate(el => el.checkValidity())).toBe(false)
   await input.fill('0.00001')
   expect(await input.evaluate(el => el.checkValidity())).toBe(true)
-  await gap.locator('[data-max-gap-toggle]').check()
+  await toggle.check()
   await input.fill('sensor.optimizer_gap')
   expect(await input.evaluate(el => el.checkValidity())).toBe(true)
+  await expect(suffix).toHaveText('EUR')
+  await toggle.uncheck()
+  await expect(suffix).toHaveText('euro')
+
+  const historyDays = field(page, ['dao', 'keep_history_days'])
+  await expect(historyDays.locator('.input-group > input + .input-group-text')).toHaveText('days')
   const port = field(page, ['dao', 'dashboard_port']).locator('input')
   await expect(port).toHaveAttribute('min', '1024')
   await expect(port).toHaveAttribute('max', '65535')
+})
+
+test('optimization inputs show their model defaults after clearing an override', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open all', exact: true }).click()
+  await expect(page.locator('#config-form').getByText(/^Default value is /)).toHaveCount(0)
+  const gap = field(page, ['optimize', 'max_gap']).locator('[data-max-gap-input]')
+  const weight = field(page, ['optimize', 'consumption_weight']).locator('[data-max-gap-input]')
+  await expect(weight).toHaveValue('')
+  await expect(weight).toHaveAttribute('placeholder', '10.0 [DEFAULT]')
+
+  await gap.fill('0.01')
+  await saveAndReload(page)
+  await expect(gap).toHaveValue('0.01')
+
+  await gap.fill('')
+  await saveAndReload(page)
+  await expect(gap).toHaveValue('')
+  await expect(gap).toHaveAttribute('placeholder', '0.005 [DEFAULT]')
 })
 
 test('boiler and nested flex settings switch between fixed and entity values', async ({ page }) => {
@@ -483,6 +692,27 @@ test('boiler and nested flex settings switch between fixed and entity values', a
   await expect(limit.locator('[data-flex-fixed]')).toBeVisible()
 })
 
+test('switching to a fixed value closes open entity suggestions', async ({ page }) => {
+  await page.route('**/v2/config-ui/entities', route => route.fulfill({ json: { entities: [
+    { entity_id: 'sensor.test_entity', friendly_name: 'Test entity' },
+  ] } }))
+  await page.getByRole('button', { name: 'Open all', exact: true }).click()
+  const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
+  const settings = [field(page, ['optimize', 'strategy']), field(page, ['boiler', 'cop']), itemField(battery, 'upper_limit')]
+  for (const setting of settings) {
+    const picker = setting.locator('[data-ha-entity-picker]')
+    const toggle = picker.getByRole('checkbox', { name: 'Use a Home Assistant entity ID' })
+    const entity = picker.locator('input[type="text"]')
+    const dropdown = picker.locator('[data-ha-choices]')
+    await toggle.check()
+    await entity.click()
+    await entity.fill('test_entity')
+    await expect(dropdown.getByRole('button', { name: 'Test entity (sensor.test_entity)' })).toBeVisible()
+    await toggle.uncheck()
+    await expect(dropdown).toHaveAttribute('hidden', '')
+  }
+})
+
 test('configuration search focuses the XGBoost YAML editor and edits survive save', async ({ page }) => {
   const parameters = field(page, ['dao', 'xgboost', 'parameters'])
   await expect(parameters.locator('.monaco-editor')).toBeAttached()
@@ -499,10 +729,19 @@ test('existing battery edits apply missing defaults and survive save', async ({ 
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
   const name = itemField(battery, 'name').locator('input')
+  const penalty = itemField(battery, 'penalty_low_soc').locator('input')
+  await expect(penalty).toHaveValue('')
+  await expect(penalty).toHaveAttribute('placeholder', '0.0025 [DEFAULT]')
   await name.fill('Renamed battery')
+  await penalty.fill('0.01')
   await expect(battery.locator('[data-json-error]')).toBeEmpty()
   await saveAndReload(page)
   await expect(name).toHaveValue('Renamed battery')
+  await expect(penalty).toHaveValue('0.01')
+  await penalty.fill('')
+  await saveAndReload(page)
+  await expect(penalty).toHaveValue('')
+  await expect(penalty).toHaveAttribute('placeholder', '0.0025 [DEFAULT]')
   await expect(battery.locator('[data-json-error]')).toBeEmpty()
 })
 
@@ -510,10 +749,12 @@ test('invalid device values block submission instead of saving stale data', asyn
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const battery = list(page, ['battery']).locator('[data-model-item-index]').first()
   await itemField(battery, 'capacity').locator('input').fill('')
+  await battery.locator('[data-model-item-toggle]').click()
   let submissions = 0
   page.on('request', request => { if (request.method() === 'POST') submissions += 1 })
   await page.getByRole('button', { name: 'Save configuration', exact: true }).click()
   await expect(battery.locator('[data-json-error]')).toContainText('Number values cannot be empty')
+  await expect(battery.locator('[data-model-item-toggle]')).toHaveAttribute('aria-expanded', 'true')
   expect(submissions).toBe(0)
   await page.reload()
   await page.getByRole('button', { name: 'Open all', exact: true }).click()

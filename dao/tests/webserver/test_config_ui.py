@@ -114,7 +114,7 @@ class TestConfigForm:
             alpha: str = ""
 
         class Root(BaseModel):
-            zebra: str = Field(default="", json_schema_extra={"x-ui-section": "Z"})
+            zebra: str = ""
             nested: Item = Field(default_factory=Item)
             alpha: str = Field(default="", json_schema_extra={"x-order": 1})
             items: list[Item] = []
@@ -168,6 +168,39 @@ class TestConfigForm:
                 field = fields[(root, "db", name)]
                 assert field["value"] is None
                 assert field["placeholder"] == placeholder
+
+    def test_scalar_defaults_use_placeholders_and_preserve_explicit_nulls(self):
+        config = {"optimize": {"interval": "15min"}, "meteo": {"attempts": None}}
+        sections = build_form_sections(ConfigurationV3, config)
+        fields = {field["path"]: field for section in sections for field in section["fields"]}
+        for path, placeholder in (
+            (("optimize", "max_gap"), "0.005 [DEFAULT]"),
+            (("dao", "dashboard_port"), "5000 [DEFAULT]"),
+            (("dao", "graphics", "style"), "dark_background [DEFAULT]"),
+            (("prices", "prediction", "extension"), "0 [DEFAULT]"),
+        ):
+            field = fields[path]
+            assert field["value"] is None
+            assert field["placeholder"] == placeholder
+
+        updated = apply_form_values(config, sections, {
+            fields[("optimize", "max_gap")]["path_key"]: "",
+            fields[("meteo", "attempts")]["path_key"]: "",
+        })
+        assert updated == config
+        assert fields[("meteo", "attempts")]["placeholder"] is None
+
+    def test_choice_defaults_are_distinct_from_explicit_null(self):
+        config = {"meteo": {"history_source": None}}
+        sections = build_form_sections(ConfigurationV3, config)
+        history = next(field for section in sections for field in section["fields"]
+                       if field["path"] == ("meteo", "history_source"))
+        assert history["default_text"] == "knmi"
+        assert history["use_default_option"] is False
+        assert apply_form_values(config, sections, {history["path_key"]: ""}) == config
+        assert apply_form_values(
+            config, sections, {history["path_key"]: history["default_option"]}
+        ) == {"meteo": {}}
 
     def test_report_entity_fields_roundtrip(self, sample_config):
         sections = build_form_sections(ConfigurationV3, sample_config)
@@ -395,6 +428,29 @@ class TestConfigUIRoutes:
         database = ConfigurationV3.model_validate(saved).dao.db
         assert database.database == "day_ahead.db"
         assert database.db_path == "../data"
+
+    def test_existing_blank_numeric_override_displays_and_restores_default(
+        self, client, monkeypatch, tmp_path, sample_config
+    ):
+        options_file = tmp_path / "options.yaml"
+        sample_config["optimize"]["max_gap"] = ""
+        with options_file.open("w", encoding="utf-8") as file:
+            write_configuration(sample_config, file, options_file)
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+
+        response = client.get("/v2/config-ui")
+        assert response.status_code == 200
+        input_tag = re.search(r'<input\b[^>]*placeholder="0\.005 \[DEFAULT\]"[^>]*>', response.text)
+        assert input_tag is not None
+        assert "data-max-gap-input" in input_tag.group()
+        assert 'value=""' in input_tag.group()
+
+        response = client.post("/v2/config-ui", data={json.dumps(["optimize", "max_gap"]): ""})
+        assert "Config updated successfully" in response.text
+        with options_file.open(encoding="utf-8") as file:
+            saved = read_configuration(file, options_file)
+        assert "max_gap" not in saved["optimize"]
+        assert ConfigurationV3.model_validate(saved).optimize.max_gap.value == 0.005
 
     @pytest.mark.parametrize("effective_uid", [1000, 0])
     def test_config_ui_preserves_options_metadata(self, client, monkeypatch, tmp_path, sample_config, effective_uid):

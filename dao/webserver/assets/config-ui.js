@@ -1,8 +1,12 @@
+import { createPopper } from '@popperjs/core'
+import MarkdownIt from 'markdown-it'
 import TomSelect from 'tom-select'
 import './config-ui.scss'
 
 const form = document.getElementById('config-form')
 const search = document.getElementById('config-search')
+const helpMarkdown = new MarkdownIt({ html: false })
+const entityToggleSelector = '[data-max-gap-toggle], [data-flex-enum-toggle], [data-flex-toggle]'
 
 function fieldContext(field) {
     const parents = 'details, [data-search-label], [data-model-item-index], [data-schema-array-row]'
@@ -49,7 +53,7 @@ function focusField(field) {
         editor.scrollIntoView({ block: 'center' })
         if (!editor.dispatchEvent(new Event('config:focus-editor', { cancelable: true }))) return
     }
-    const controls = [...value.querySelectorAll('input:not([type="hidden"]):enabled, select:enabled, textarea:enabled, button:enabled')]
+    const controls = [...value.querySelectorAll('input:not([type="hidden"]):enabled, select:enabled, textarea:enabled, button:enabled:not([data-help-trigger])')]
         .filter(control => control.getClientRects().length)
     const target = controls.find(control => control.matches('[data-config-path], [data-schema-scalar], [data-flex-fixed], [data-flex-entity], [data-optional-value]'))
         ?? controls.find(control => !control.matches('button')) ?? controls[0] ?? field
@@ -60,6 +64,7 @@ function focusField(field) {
 
 let cachedEntities = null
 let fetchInFlight = null
+let entityChoicesPosition = null
 const message = document.getElementById('config-message')
 
 function validateExclusiveBound(input) {
@@ -72,6 +77,11 @@ function validateExclusiveBound(input) {
     }
     input.setCustomValidity(error)
 }
+function setNumericStep(input, stepsize, fallback) {
+    input.step = stepsize ?? fallback
+    if (stepsize !== undefined) input.dataset.advisoryStep = stepsize
+}
+
 form.addEventListener('input', event => validateExclusiveBound(event.target))
 form.addEventListener('change', event => validateExclusiveBound(event.target))
 form.querySelectorAll('[data-exclusive-min], [data-exclusive-max]').forEach(validateExclusiveBound)
@@ -90,7 +100,16 @@ form.addEventListener('click', event => {
     const button = event.target.closest('[data-help-trigger]')
     if (!button) return
     const content = document.getElementById(button.getAttribute('aria-controls'))
-    const expanded = button.getAttribute('aria-expanded') !== 'true'
+    const section = button.closest('summary')?.parentElement
+    const expanded = section?.open === false || button.getAttribute('aria-expanded') !== 'true'
+    if (section) {
+        event.preventDefault()
+        if (expanded) section.open = true
+    }
+    if (expanded && !content.hasAttribute('data-help-rendered')) {
+        content.innerHTML = helpMarkdown.render(content.textContent)
+        content.dataset.helpRendered = ''
+    }
     button.setAttribute('aria-expanded', String(expanded))
     content.classList.toggle('d-none', !expanded)
 })
@@ -102,20 +121,32 @@ function showMessage(text) {
 
 function updateEntityUnit(picker) {
     if (picker.dataset.supportedUnits) return
-    const input = picker.querySelector('input[type="text"]:not([disabled])')
     const group = picker.querySelector('.input-group')
-    if (!input || !group) return
+    if (!group) return
+    const input = group.querySelector('input[type="text"]:not([disabled])')
     let addon = group.querySelector('[data-ha-unit]')
-    const entity = cachedEntities?.find(item => item.entity_id.toLowerCase() === input.value.trim().toLowerCase())
-    const unit = entity?.unit || ''
-    if (!addon && unit) {
+    const entity = input && cachedEntities?.find(item => item.entity_id.toLowerCase() === input.value.trim().toLowerCase())
+    const unit = entity?.unit || addon?.dataset.haUnit
+    if (!unit) {
+        addon?.remove()
+        return
+    }
+    if (!addon) {
         addon = document.createElement('span')
         addon.className = 'input-group-text'
         addon.dataset.haUnit = ''
         group.append(addon)
     }
-    if (addon && !unit) addon.remove()
-    else if (addon) addon.textContent = unit
+    addon.textContent = unit
+}
+
+function hideEntityChoices(picker) {
+    if (entityChoicesPosition?.state.elements.reference !== picker) return
+    const choices = entityChoicesPosition.state.elements.popper
+    entityChoicesPosition.destroy()
+    entityChoicesPosition = null
+    if (choices.isConnected) choices.hidePopover?.()
+    choices.hidden = true
 }
 
 function showEntityChoices(picker, input, filterText = input.value) {
@@ -128,6 +159,8 @@ function showEntityChoices(picker, input, filterText = input.value) {
         choices = document.createElement('div')
         choices.dataset.haChoices = ''
         choices.className = 'config-entity-choices'
+        choices.setAttribute('popover', 'manual')
+        choices.hidden = true
         picker.append(choices)
     }
     choices.replaceChildren()
@@ -144,11 +177,38 @@ function showEntityChoices(picker, input, filterText = input.value) {
             input.value = entity.entity_id
             input.dispatchEvent(new Event('input', {bubbles: true}))
             input.dispatchEvent(new Event('change', {bubbles: true}))
-            choices.hidden = true
+            hideEntityChoices(picker)
         })
         choices.append(button)
     })
-    choices.hidden = !choices.childElementCount
+    if (!choices.childElementCount) {
+        hideEntityChoices(picker)
+    } else if (choices.hidden) {
+        if (entityChoicesPosition) hideEntityChoices(entityChoicesPosition.state.elements.reference)
+        choices.hidden = false
+        choices.showPopover?.()
+        entityChoicesPosition = createPopper(picker, choices, {
+            placement: 'bottom-start',
+            strategy: 'fixed',
+            modifiers: [{
+                name: 'matchPickerWidth',
+                enabled: true,
+                phase: 'beforeMain',
+                fn({ state }) {
+                    state.rects.popper.width = state.rects.reference.width
+                    state.styles.popper.width = `${state.rects.reference.width}px`
+                },
+                effect({ instance }) {
+                    const observer = new ResizeObserver(instance.update)
+                    observer.observe(picker)
+                    observer.observe(document.getElementById('config-accordion'))
+                    return () => observer.disconnect()
+                },
+            }],
+        })
+    } else {
+        entityChoicesPosition.update()
+    }
 }
 
 async function loadEntitySuggestions(picker, button = null) {
@@ -188,7 +248,7 @@ async function loadEntitySuggestions(picker, button = null) {
     }
     else showMessage('Could not load entity suggestions from Home Assistant.')
     if (button) {
-        const toggle = picker.querySelector('[data-max-gap-toggle], [data-flex-enum-toggle], [data-flex-toggle]')
+        const toggle = picker.querySelector(entityToggleSelector)
         button.disabled = toggle ? !toggle.checked : false
         button.removeAttribute('aria-busy')
     }
@@ -209,35 +269,34 @@ form.addEventListener('input', event => {
 })
 form.addEventListener('focusout', event => {
     const picker = event.target.closest('[data-ha-entity-picker]')
-    if (picker && !picker.contains(event.relatedTarget)) {
-        const choices = picker.querySelector('[data-ha-choices]')
-        if (choices) choices.hidden = true
-    }
+    if (picker && !picker.contains(event.relatedTarget)) hideEntityChoices(picker)
 })
 
 form.addEventListener('change', event => {
-    const enumToggle = event.target.closest('[data-flex-enum-toggle]')
-    if (enumToggle) {
-        const picker = enumToggle.closest('[data-flex-enum]')
+    const toggle = event.target.closest(entityToggleSelector)
+    if (!toggle) return
+    const picker = toggle.closest('[data-ha-entity-picker]')
+    if (!toggle.checked) hideEntityChoices(picker)
+
+    if (toggle.matches('[data-flex-enum-toggle]')) {
         const fixed = picker.querySelector('[data-flex-enum-fixed]')
         const entity = picker.querySelector('[data-flex-enum-entity]')
         const id = fixed.id || entity.id
         fixed.removeAttribute('id')
         entity.removeAttribute('id')
-        ;(enumToggle.checked ? entity : fixed).id = id
-        fixed.hidden = fixed.disabled = enumToggle.checked
-        entity.hidden = entity.disabled = !enumToggle.checked
-        picker.querySelector('[data-ha-refresh]').disabled = !enumToggle.checked
-        ;(enumToggle.checked ? entity : fixed).focus()
-        return
+        ;(toggle.checked ? entity : fixed).id = id
+        fixed.hidden = fixed.disabled = toggle.checked
+        entity.hidden = entity.disabled = !toggle.checked
+        picker.querySelector('[data-ha-refresh]').disabled = !toggle.checked
+        ;(toggle.checked ? entity : fixed).focus()
+    } else if (toggle.matches('[data-max-gap-toggle]')) {
+        const input = picker.querySelector('[data-max-gap-input]')
+        input.type = toggle.checked ? 'text' : 'number'
+        validateExclusiveBound(input)
+        picker.querySelector('[data-ha-refresh]').disabled = !toggle.checked
+        input.focus()
     }
-    const toggle = event.target.closest('[data-max-gap-toggle]')
-    if (!toggle) return
-    const input = toggle.closest('[data-ha-entity-picker]').querySelector('[data-max-gap-input]')
-    input.type = toggle.checked ? 'text' : 'number'
-    validateExclusiveBound(input)
-    toggle.closest('[data-ha-entity-picker]').querySelector('[data-ha-refresh]').disabled = !toggle.checked
-    input.focus()
+    updateEntityUnit(picker)
 })
 
 form.addEventListener('click', event => {
@@ -301,7 +360,9 @@ function schemaDefault(rawSchema, rootSchema, required = true) {
         const result = Object.create(null)
         const requiredKeys = raw.required || []
         Object.entries(raw.properties || {}).forEach(([key, propertySchema]) => {
-            result[key] = schemaDefault(propertySchema, rootSchema, requiredKeys.includes(key))
+            if (!Object.hasOwn(dereferenceSchema(propertySchema, rootSchema), 'default')) {
+                result[key] = schemaDefault(propertySchema, rootSchema, requiredKeys.includes(key))
+            }
         })
         return result
     }
@@ -310,6 +371,36 @@ function schemaDefault(rawSchema, rootSchema, required = true) {
     if (raw.type === 'number' || raw.type === 'integer') return ''
     if (raw.type === 'null') return null
     return ''
+}
+
+function schemaDefaultText(value) {
+    if (value === true) return 'True'
+    if (value === false) return 'False'
+    if (value === '') return 'Empty'
+    return String(value)
+}
+
+function setSchemaDefaultPlaceholder(input, defaultValue, value, configured, nullable) {
+    if (!['string', 'number'].includes(typeof defaultValue)) return
+    if (configured && (nullable || (value === '' && defaultValue !== ''))) return
+    input.placeholder = `${schemaDefaultText(defaultValue)} [DEFAULT]`
+    input.dataset.defaultWhenEmpty = ''
+    if (!configured && value === defaultValue) input.value = ''
+}
+
+function addSchemaDefaultOption(select, defaultValue, configured) {
+    let value = ''
+    const choices = new Set([...select.options].map(option => option.value))
+    while (choices.has(value)) value += '_'
+    const option = new Option(`${schemaDefaultText(defaultValue)} [DEFAULT]`, value)
+    option.dataset.defaultValue = asText(defaultValue)
+    select.prepend(option)
+    if (!configured) option.selected = true
+}
+
+function usesSchemaDefault(input) {
+    return input.selectedOptions?.[0]?.hasAttribute('data-default-value')
+        || (input.hasAttribute('data-default-when-empty') && input.value === '' && !input.validity.badInput)
 }
 
 function schemaTitle(schema, fallback) {
@@ -322,6 +413,32 @@ function setFieldSearchData(row, key, label, schema) {
     row.dataset.searchHelp = [schema['x-help'], schema.description, schema['x-validation-hint']].filter(Boolean).join(' ')
 }
 
+let schemaHelpId = 0
+
+function addSchemaHelp(heading, container, schema, label) {
+    const text = schema['x-help'] || schema.description
+    if (!text) return
+
+    const help = document.createElement('div')
+    help.id = `config-schema-help-${schemaHelpId++}`
+    help.className = 'config-help-content d-none'
+    help.dataset.helpContent = ''
+    help.textContent = text
+
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'config-help-btn'
+    button.dataset.helpTrigger = ''
+    button.title = 'Toggle help'
+    button.setAttribute('aria-label', `Toggle help for ${label}`)
+    button.setAttribute('aria-controls', help.id)
+    button.setAttribute('aria-expanded', 'false')
+    button.innerHTML = '<i class="bi bi-question-circle-fill" aria-hidden="true"></i>'
+
+    heading.prepend(button)
+    container.append(help)
+}
+
 function listItemLabel(title) {
     const text = (title || 'item').replace(/_/g, ' ').trim().toLowerCase()
     if (text.startsWith('entities ')) return text.slice(9) + ' entity'
@@ -331,7 +448,10 @@ function listItemLabel(title) {
 }
 
 function newSchemaNode(rawSchema, value, rootSchema) {
-    if (value === undefined) value = schemaDefault(rawSchema, rootSchema, false)
+    const outerSchema = dereferenceSchema(rawSchema, rootSchema)
+    const defaultValue = outerSchema.default
+    const configured = value !== undefined
+    if (!configured) value = schemaDefault(rawSchema, rootSchema, false)
     const flexRefs = [rawSchema, ...(rawSchema.anyOf || []), ...(rawSchema.oneOf || [])]
     const flexRef = flexRefs.find(item => /\/(FlexFloat|FlexInt|FlexBool)$/.test(item.$ref || ''))
     if (flexRef) {
@@ -374,7 +494,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             fixed.value = value == null ? '' : String(value).toLowerCase()
         } else {
             fixed.type = 'number'
-            fixed.step = type === 'FlexInt' ? '1' : 'any'
+            setNumericStep(fixed, outerSchema['x-ui-step'], type === 'FlexInt' ? '1' : 'any')
             fixed.placeholder = nullable ? '[Not set]' : ''
             fixed.value = entityMode ? '' : (value ?? '')
         }
@@ -384,6 +504,12 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         entity.dataset.flexEntity = ''
         entity.placeholder = '[Not set]'
         entity.value = entityMode ? value : ''
+        if (type === 'FlexBool') {
+            if (typeof defaultValue === 'boolean') addSchemaDefaultOption(fixed, defaultValue, configured)
+        } else {
+            setSchemaDefaultPlaceholder(fixed, defaultValue, value, configured, nullable)
+        }
+        setSchemaDefaultPlaceholder(entity, defaultValue, value, configured, nullable)
         const update = () => {
             fixed.hidden = fixed.disabled = toggle.checked
             entity.hidden = entity.disabled = !toggle.checked
@@ -396,6 +522,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         if (rawSchema['x-unit']) {
             const unit = document.createElement('span')
             unit.className = 'input-group-text'
+            unit.dataset.haUnit = rawSchema['x-unit']
             unit.textContent = rawSchema['x-unit']
             group.append(unit)
         }
@@ -405,7 +532,6 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         return node
     }
     const selected = schemaVariant(rawSchema, rootSchema, value)
-    const outerSchema = dereferenceSchema(rawSchema, rootSchema)
     const variants = outerSchema.anyOf || outerSchema.oneOf || []
     const nonNullVariants = variants.map(variant => dereferenceSchema(variant, rootSchema)).filter(variant => variant.type !== 'null')
     const nullableNumber = selected.nullable && nonNullVariants.length === 1 && ['number', 'integer'].includes(nonNullVariants[0].type)
@@ -471,24 +597,21 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             row.dataset.modelKey = key
             const label = document.createElement('label')
             label.className = 'fw-semibold'
-            label.textContent = schemaTitle(propertySchema, key)
+            const title = schemaTitle(propertySchema, key)
+            label.textContent = title
             const resolvedProperty = dereferenceSchema(propertySchema, rootSchema)
-            setFieldSearchData(row, key, label.textContent, resolvedProperty)
-            const isRequired = required.includes(key)
-            if (isRequired) {
+            setFieldSearchData(row, key, title, resolvedProperty)
+            if (required.includes(key)) {
                 label.innerHTML += ' <span class="fg-danger" title="Required">*</span>'
             }
+            const heading = document.createElement('span')
+            heading.className = 'config-schema-heading'
+            heading.append(label)
             const control = document.createElement('div')
-            control.append(newSchemaNode(propertySchema, (value || {})[key], rootSchema))
+            if (!isTable) addSchemaHelp(heading, control, resolvedProperty, title)
+            control.append(newSchemaNode(propertySchema, value?.[key], rootSchema))
             const propertyVariant = schemaVariant(propertySchema, rootSchema, (value || {})[key]).schema
             if (propertyVariant.type === 'object' || propertyVariant.properties) row.classList.add('config-horizontal-section')
-            const helpText = resolvedProperty['x-help'] || resolvedProperty.description
-            if (helpText) {
-                const help = document.createElement('div')
-                help.className = 'form-text'
-                help.textContent = helpText
-                control.append(help)
-            }
             if (resolvedProperty['x-validation-hint']) {
                 const hint = document.createElement('div')
                 hint.className = 'form-text fw-normal'
@@ -496,14 +619,15 @@ function newSchemaNode(rawSchema, value, rootSchema) {
                 control.append(hint)
             }
             if (isTable) {
-                const heading = document.createElement('th')
-                heading.scope = 'col'
-                heading.append(label)
-                tableHeader.append(heading)
+                const header = document.createElement('th')
+                header.scope = 'col'
+                header.append(heading)
+                addSchemaHelp(heading, header, resolvedProperty, title)
+                tableHeader.append(header)
                 row.append(control)
                 tableRow.append(row)
             } else {
-                row.append(label, control)
+                row.append(heading, control)
                 node.append(row)
             }
         })
@@ -533,7 +657,13 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             itemKeys.forEach(key => {
                 const th = document.createElement('th')
                 th.scope = 'col'
-                th.textContent = schemaTitle(itemProperties[key], key)
+                const property = itemProperties[key]
+                const title = schemaTitle(property, key)
+                const heading = document.createElement('span')
+                heading.className = 'config-schema-heading'
+                heading.textContent = title
+                th.append(heading)
+                addSchemaHelp(heading, th, dereferenceSchema(property, rootSchema), title)
                 headerRow.append(th)
             })
             header.append(headerRow)
@@ -583,6 +713,9 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             option.selected = choice === value
             select.append(option)
         })
+        if (schema.enum.includes(defaultValue) && defaultValue != null) {
+            addSchemaDefaultOption(select, defaultValue, configured)
+        }
         node.append(select)
         return node
     }
@@ -608,8 +741,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         input.dataset.nullableText = 'true'
         input.placeholder = '[Not set]'
     }
-    if (input.type === 'number') input.step = schema.type === 'integer' ? '1' : 'any'
-    if (input.type === 'number' && schema['x-ui-step'] !== undefined) input.step = String(schema['x-ui-step'])
+    if (input.type === 'number') setNumericStep(input, schema['x-ui-step'], schema.type === 'integer' ? '1' : 'any')
     if (schema.minimum !== undefined) input.min = schema.minimum
     if (schema.maximum !== undefined) input.max = schema.maximum
     if (schema.exclusiveMinimum !== undefined && typeof schema.exclusiveMinimum === 'number') input.min = schema.exclusiveMinimum
@@ -617,6 +749,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
     if (typeof schema.exclusiveMinimum === 'number') input.dataset.exclusiveMin = schema.exclusiveMinimum
     if (typeof schema.exclusiveMaximum === 'number') input.dataset.exclusiveMax = schema.exclusiveMaximum
     input.value = value ?? ''
+    setSchemaDefaultPlaceholder(input, defaultValue, value, configured, nullableNumber || nullableText)
     validateExclusiveBound(input)
     if (input.type === 'text' && schema['x-ui-widget-filter']) {
         const picker = document.createElement('div')
@@ -880,6 +1013,7 @@ function serializeSchemaNode(node, rawSchema, rootSchema) {
     if (kind === 'flex') {
         const toggle = node.querySelector('[data-flex-toggle]')
         const input = node.querySelector(toggle.checked ? '[data-flex-entity]' : '[data-flex-fixed]')
+        if (usesSchemaDefault(input)) return undefined
         const value = input.value.trim()
         if (!value) {
             if (node.dataset.flexNullable === 'true') return null
@@ -907,11 +1041,15 @@ function serializeSchemaNode(node, rawSchema, rootSchema) {
         const itemSchema = JSON.parse(node.dataset.itemsSchema || '{}')
         const items = node.querySelector(node.dataset.stageTable ? ':scope > .table-responsive > table > [data-schema-array-items]' : ':scope > [data-schema-array-items]')
         return [...items.querySelectorAll(':scope > [data-schema-array-row]')]
-            .map(row => serializeSchemaNode(row.dataset.schemaNode ? row : row.querySelector('[data-schema-node]'), itemSchema, rootSchema))
+            .map(row => {
+                const value = serializeSchemaNode(row.dataset.schemaNode ? row : row.querySelector('[data-schema-node]'), itemSchema, rootSchema)
+                return value === undefined ? schemaDefault(itemSchema, rootSchema) : value
+            })
     }
     if (kind === 'generic') return serializeJsonNode(node)
     if (kind === 'scalar') {
         const input = node.querySelector('[data-schema-scalar]')
+        if (usesSchemaDefault(input)) return undefined
         const type = input.dataset.schemaScalar
         if (type === 'boolean') return input.checked
         if (type === 'choice') {
@@ -997,7 +1135,7 @@ function initializeModelLists(root = document) {
         const output = list.querySelector('[data-json-output]')
         const initialValues = JSON.parse(list.querySelector('[data-model-list-initial]').textContent)
         let values = Array.isArray(initialValues) ? initialValues : []
-        const expanded = values.map(() => true)
+        const expanded = values.map(() => false)
         const itemsContainer = list.querySelector('[data-model-list-items]')
         const itemName = (item, index) => item && typeof item === 'object' && item.name
             ? item.name
@@ -1259,6 +1397,17 @@ document.querySelectorAll('[data-report-entity-list]').forEach(editor => {
 })
 
 form.addEventListener('submit', event => {
+    // Keep the native spinner increment while accepting manually entered precision.
+    const steppedInputs = [...form.querySelectorAll('input[type="number"][data-advisory-step]')]
+        .filter(input => input.willValidate && input.validity.stepMismatch)
+    steppedInputs.forEach(input => { input.step = 'any' })
+    const valid = form.reportValidity()
+    steppedInputs.forEach(input => { input.step = input.dataset.advisoryStep })
+    if (!valid) {
+        event.preventDefault()
+        return
+    }
+
     let firstInvalid = null
     document.querySelectorAll('[data-simple-model-table]').forEach(editor => {
         if (!syncSchemaEditor(editor)) firstInvalid ||= editor
@@ -1291,9 +1440,11 @@ form.addEventListener('submit', event => {
 })
 
 function setSectionsOpen(open) {
-    document.querySelectorAll('#config-accordion details').forEach(section => {
+    const accordion = document.getElementById('config-accordion')
+    accordion.querySelectorAll('details').forEach(section => {
         section.open = open
     })
+    accordion.querySelectorAll(`[data-model-item-toggle][aria-expanded="${!open}"]`).forEach(toggle => toggle.click())
 }
 document.getElementById('config-open-all').addEventListener('click', () => setSectionsOpen(true))
 document.getElementById('config-close-all').addEventListener('click', () => setSectionsOpen(false))
@@ -1359,7 +1510,7 @@ function configControl(path) {
 
 function configControlValue(control) {
     if (control.type === 'checkbox') return String(control.checked)
-    return control.value || control.dataset.choiceDefault || ''
+    return control.selectedOptions?.[0]?.dataset.defaultValue ?? control.value
 }
 
 function updateConditionalFields() {

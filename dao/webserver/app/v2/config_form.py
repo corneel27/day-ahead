@@ -190,6 +190,20 @@ def _database_placeholder(
     )
 
 
+def _default_text(value: Any) -> str | None:
+    if isinstance(value, (str, int, float)):
+        return str(value) if value != "" else "Empty"
+    return None
+
+
+def _default_option(choices: list[Any], optional: bool) -> str:
+    values = {str(_json_value(choice)) for choice in choices}
+    option = "default" if optional else ""
+    while option in values:
+        option += "_"
+    return option
+
+
 def _kind(annotation: Any) -> tuple[str, list[Any]]:
     """Map a model annotation to a small set of HTML control types."""
     annotation, _ = _unwrap_optional(annotation)
@@ -267,6 +281,8 @@ def _collect_fields(
     inherited_group: str = "General",
     root_group: str | None = None,
     from_default: bool = False,
+    subsection_help: str | None = None,
+    section_help: str | None = None,
 ) -> list[dict[str, Any]]:
     """Flatten nested model fields while keeping JSON containers intact."""
     fields: list[dict[str, Any]] = []
@@ -331,6 +347,7 @@ def _collect_fields(
             model_values = value if isinstance(value, dict) else {}
             if path + (name,) == ("boiler",) and value is None:
                 model_values = {"boiler_present": False}
+            model_help = extra.get("x-help") or _model_ui_metadata(target_model).get("x-help")
             fields.extend(
                 _collect_fields(
                     target_model,
@@ -340,6 +357,8 @@ def _collect_fields(
                     inherited_group=nested_group,
                     root_group=root_group or (_V3_ROOT_GROUPS.get(name) if not path else None),
                     from_default=from_default or not supplied,
+                    subsection_help=model_help,
+                    section_help=section_help if path else model_help,
                 )
             )
             continue
@@ -373,9 +392,37 @@ def _collect_fields(
         omit_if_empty = False
         placeholder = extra.get("x-placeholder")
         placeholder_rule = None
+        configured = supplied and not from_default
+        default = None
+        if kind in ("text", "number", "flex", "choice"):
+            default = _json_value(field.get_default(call_default_factory=not field.default_factory_takes_validated_data))
+        default_text = _default_text(default)
+        default_option = None
+        use_default_option = False
+        blank_numeric = value == "" and (
+            kind == "number"
+            or (kind == "flex" and getattr(annotation, "_resolve_type", None) in (int, float))
+        )
         if database_model and optional and not field.is_required() and kind in ("text", "number"):
             omit_if_empty = True
             placeholder, placeholder_rule = _database_placeholder(database_model, name, values, python_path)
+        elif kind in ("choice", "flex") and any(default == _json_value(choice) for choice in choices):
+            default_option = _default_option(choices, optional)
+            use_default_option = not configured and value == default
+        elif (
+            kind in ("text", "number", "flex")
+            and not choices
+            and (not (optional and configured) or blank_numeric)
+            and type(default) in (str, int, float)
+            and value is not None
+            and (value != "" or default == "" or blank_numeric)
+        ):
+            placeholder = placeholder or f"{default_text} [DEFAULT]"
+            omit_if_empty = True
+            # Keep any value that differs from the field default, including defaults
+            # supplied by a parent model's factory.
+            if not configured and value == default:
+                value = None
 
         constraints = {}
         for metadata in field.metadata:
@@ -393,11 +440,18 @@ def _collect_fields(
             "Database" if part == "db" else part.replace("_", " ").capitalize()
             for part in path[1:]
         )
+        list_help = (
+            extra.get("x-help") or (item_schema or {}).get("x-help")
+            if kind == "model_list" else None
+        )
         fields.append(
             {
                 "name": name,
                 "label": label,
                 "subsection": subsection,
+                "subsection_help": subsection_help,
+                "section_help": section_help if path else list_help,
+                "list_help": list_help,
                 "path": path + (name,),
                 "path_key": json.dumps(path + (name,), ensure_ascii=False),
                 "python_path": json.dumps(python_path + (name,), ensure_ascii=False, separators=(",", ":")),
@@ -418,11 +472,15 @@ def _collect_fields(
                 "help": extra.get("x-help") or field.description,
                 "description": field.description,
                 "unit": extra.get("x-unit"),
+                "stepsize": extra.get("x-ui-step"),
                 "hint": extra.get("x-validation-hint"),
                 "placeholder": placeholder,
                 "placeholder_rule": placeholder_rule,
                 "omit_if_empty": omit_if_empty,
-                "choice_default": field.default if database_model and name == "engine" else None,
+                "default_option": default_option,
+                "default_text": default_text,
+                "default_value": default if default_option is not None else None,
+                "use_default_option": use_default_option,
                 "constraints": constraints,
                 "widget_filter": extra.get("x-ui-widget-filter", ""),
                 "entity_picker": bool(
@@ -431,7 +489,6 @@ def _collect_fields(
                     or kind == "flex"
                 ),
                 "docs_url": extra.get("x-docs-url"),
-                "section": extra.get("x-ui-section", ""),
                 "group": nested_group,
                 "group_order": group_order,
                 "order": extra.get("x-order", 999),
@@ -473,6 +530,9 @@ def build_form_sections(model: type[BaseModel], values: dict[str, Any]) -> list[
     ]
     for group_index, section in enumerate(sections):
         section["id"] = f"config-group-{group_index}"
+        section["help"] = "\n\n".join(dict.fromkeys(
+            field["section_help"] for field in section["fields"] if field["section_help"]
+        ))
         section["modal_id"] = f"config-group-modal-{group_index}"
         section["has_schedules"] = any(
             field["kind"] == "schedule_list" for field in section["fields"]
@@ -626,8 +686,15 @@ def apply_form_values(
             if not isinstance(target.get(part), dict):
                 target[part] = {}
             target = target[part]
-        use_default_option = field["kind"] == "choice" and not field["required"] and not field["optional"]
-        if form[path_key] == "" and (field["omit_if_empty"] or use_default_option):
+        use_default_option = (
+            field["default_option"] is None
+            and field["kind"] == "choice"
+            and not field["required"]
+            and not field["optional"]
+        )
+        if form[path_key] == field["default_option"] or (
+            form[path_key] == "" and (field["omit_if_empty"] or use_default_option)
+        ):
             target.pop(path[-1], None)
             continue
         try:
