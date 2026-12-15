@@ -12,6 +12,10 @@ class BaseloadConfig(BaseModel):
     fixed: list[float] | None = Field(
         default=None, min_length=24, max_length=24,
         description="Baseload power consumption (kWh) - 24 hourly values",
-        json_schema_extra={"x-order": 103, "x-ui-rules": {"effect": "HIDE", "condition": {"scope": "#/properties/calc", "schema": {"enum": [True]}}}},
+        json_schema_extra={
+            "x-order": 103,
+            "x-ui-step": 0.01,
+            "x-ui-rules": {"effect": "HIDE", "condition": {"scope": "#/properties/calc", "schema": {"enum": [True]}}},
+        },
     )
     model_config = ConfigDict(extra="allow", populate_by_name=True, loc_by_alias=False, json_schema_extra={"x-ui-group": "DAO"})

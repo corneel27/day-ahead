@@ -104,7 +104,7 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Government energy tax per kWh (excluding VAT).",
             "x-unit": "€/kWh",
-            "x-validation-hint": "Float value (ex VAT)",
+            "x-ui-step": 0.001,
         },
     )
     supplier_surcharge: float = Field(
@@ -113,7 +113,7 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Supplier markup/surcharge per kWh (excluding VAT). Negative if supplier pays you for feed-in, positive if cost.",
             "x-unit": "€/kWh",
-            "x-validation-hint": "Float value (ex VAT)",
+            "x-ui-step": 0.001,
         },
     )
     vat_percentage: float = Field(
@@ -124,7 +124,7 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "VAT percentage applied to (market price * multiplier + tax + supplier surcharge). E.g. 21.0.",
             "x-unit": "%",
-            "x-validation-hint": "Float between 0 and 100",
+            "x-ui-step": 0.1,
         },
     )
     multiplier: float = Field(
@@ -133,7 +133,7 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Multiplier applied to day-ahead spot price. Default is 1.0. Used for example in Belgium for production price calculation.",
             "x-unit": "-",
-            "x-validation-hint": "Float value, default 1.0",
+            "x-ui-step": 0.01,
         },
     )
 
@@ -157,7 +157,6 @@ class PriceTariff(BaseModel):
         description="Effective start date for this tariff period (YYYY-MM-DD)",
         json_schema_extra={
             "x-help": "Start date for this tariff period. Format: YYYY-MM-DD. Tariffs apply from this date until the next period starts.",
-            "x-validation-hint": "Must be YYYY-MM-DD format",
         },
     )
     consumption: TariffRates = Field(
@@ -339,7 +338,6 @@ class PricingConfig(BaseModel):
         description="Date of last invoice (YYYY-MM-DD)",
         json_schema_extra={
             "x-help": "Date of last electricity invoice. Used for calculating costs since last billing period. Format: YYYY-MM-DD. Update after receiving invoices.",
-            "x-validation-hint": "Must be YYYY-MM-DD format",
         },
     )
     tax_refund: bool = Field(

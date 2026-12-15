@@ -456,6 +456,7 @@ class CopTemperaturePoint(BaseModel):
         json_schema_extra={
             "x-help": "Outdoor temperature in °C at which the factor applies.",
             "x-unit": "°C",
+            "x-ui-step": 0.1,
         },
     )
     factor: float = Field(
@@ -465,6 +466,7 @@ class CopTemperaturePoint(BaseModel):
             "x-help": "Factor applied to every stage COP at this outdoor temperature. "
             "1.0 at the temperature the stage COPs are given for (e.g. 7 °C, the A7 rating point).",
             "x-unit": "factor",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Must be > 0",
         },
     )

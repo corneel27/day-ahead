@@ -75,13 +75,12 @@ class HomeAssistantConfig(BaseModel):
     )
 
     ip_port: int | None = Field(
-        default=None,
+        default=8123,
         alias="ip port",
         description="Home Assistant port (default: 8123)",
         json_schema_extra={
             "x-help": "Home Assistant web interface port. Default is 8123. Change only if using custom port. Usually auto-detected when running as add-on.",
             "x-unit": "port",
-            "x-validation-hint": "Default 8123, change if custom",
         },
     )
     hasstoken: SecretStr | None = Field(
@@ -90,7 +89,6 @@ class HomeAssistantConfig(BaseModel):
         alias="token",
         json_schema_extra={
             "x-help": "Long-lived access token for HA API. Usually auto-provided when running as add-on. Create manually: Profile → Security → Long-Lived Access Tokens. Use !secret for security.",
-            "x-validation-hint": "Auto-provided as add-on, use !secret if manual",
         },
     )
     protocol_api: Literal["http", "https"] = Field(

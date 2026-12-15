@@ -96,6 +96,7 @@ class BoilerEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Coefficient of Performance if using heat pump water heater. For resistive heating element, use 1.0. For heat pump water heater, typically 2.5-4.0.",
             "x-unit": "ratio",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Must be > 0, use 1.0 for resistive, 2.5-4.0 for heat pump",
         },
     )
@@ -119,6 +120,7 @@ class BoilerEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Rate at which water temperature drops when not heating, in °C per hour. Depends on insulation quality. Typical: 0.5-2.0°C/h for well-insulated boilers.",
             "x-unit": "°C/h",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Must be >= 0, typically 0.5-2.0°C/h",
         },
     )
@@ -129,6 +131,7 @@ class BoilerEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Hot water tank volume in liters. Affects thermal inertia and heating time. Typical residential: 100-300 liters.",
             "x-unit": "L",
+            "x-ui-step": 10,
             "x-validation-hint": "Must be > 0, typically 100-300L",
         },
     )
@@ -138,6 +141,7 @@ class BoilerEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Temperature below which heating may be scheduled. Set it above the lower limit (setpoint minus hysteresis) and at or below the setpoint. The optimizer caps it at the setpoint; if it is at or below the lower limit, it uses the lower limit plus 1°C instead.",
             "x-unit": "°C",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Above setpoint minus hysteresis and at or below setpoint",
         },
     )
@@ -149,6 +153,7 @@ class BoilerEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Electrical power consumption of heating element or heat pump compressor in watts. Typical: 1000-3000W for resistive, 400-800W for heat pump water heater.",
             "x-unit": "W",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be > 0, typically 1000-3000W",
         },
     )

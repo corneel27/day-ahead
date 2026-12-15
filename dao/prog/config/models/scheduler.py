@@ -18,7 +18,6 @@ class ScheduleEntry(BaseModel):
         description="Time pattern in HHMM format",
         json_schema_extra={
             "x-help": "Time pattern: specific time like '0435' or wildcard like 'xx00' (every hour at :00)",
-            "x-validation-hint": "Format: HHMM (24-hour, e.g., '0435', 'xx15')",
         },
     )
     action: SchedulerAction = Field(
@@ -63,7 +62,7 @@ class SchedulerConfig(BaseModel):
         description="Number of seconds the task is started before schedule-time to compensate for task run time",
         json_schema_extra={
             "x-unit": "s",
-            "x-validation-hint": "Must be >= 0 and <=60, typically 10 seconds",
+            "x-validation-hint": "Must be >= 0 and <=60",
         },
     )
     schedule: list[ScheduleEntry] = Field(

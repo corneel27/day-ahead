@@ -16,7 +16,7 @@ class DashboardConfig(BaseModel):
         json_schema_extra={
             "x-help": "Port number for DAO web dashboard. Access at http://homeassistant.local:PORT. Must be between 1024-65535 (non-privileged ports).",
             "x-unit": "port",
-            "x-validation-hint": "1024-65535, default 5000",
+            "x-validation-hint": "1024-65535",
         },
     )
 

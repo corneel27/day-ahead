@@ -2,6 +2,7 @@
 Appliance/machine configuration models (washing machine, dishwasher, etc.).
 """
 
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,7 +18,7 @@ class MachineProgram(BaseModel):
             "x-help": "Descriptive name for this program. Examples: 'eco', 'quick wash', 'intensive', 'off'. Must include an 'off' program with zero power.",
         },
     )
-    power: list[float] = Field(
+    power: list[Annotated[float, Field(json_schema_extra={"x-ui-step": 100})]] = Field(
         description="Power consumption in watts for each time interval",
         json_schema_extra={
             "x-help": "Power profile as list of watts per time interval. Length defines program duration. Example: [2000, 2000, 500, 500, 100] for 5-hour wash cycle.",

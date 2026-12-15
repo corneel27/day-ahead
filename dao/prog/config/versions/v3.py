@@ -42,8 +42,7 @@ class OptimizeConfig(BaseModel):
         description="Optimization interval in minutes",
         json_schema_extra={
             "x-ui-group": "Optimization",
-            "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation).",
-            "x-docs-url": "https://github.com/corneel72/day-ahead/wiki/Optimization",
+            "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation). It is recommended to keep the scheduler schema planned with the same interval.",
             "x-order": 1,
         },
     )
@@ -51,11 +50,10 @@ class OptimizeConfig(BaseModel):
         default=FlexEnum(
             value="minimize cost", enum_values=["minimize cost", "minimize consumption"]
         ),
-        description="Optimization strategy (or HA entity ID returning the strategy string)",
+        description="Optimization strategy (or HA entity ID returning the strategy string). Choose on of 'minimize cost' or 'minimize consumption'",
         json_schema_extra={
             "x-ui-group": "Optimization",
             "x-order": 2,
-            "x-validation-hint": "'minimize cost' or 'minimize consumption', or HA entity ID",
             "x-ui-widget-filter": "input_select,select,sensor",
         },
     )
@@ -66,6 +64,7 @@ class OptimizeConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum acceptable absolute gap for the MIP solver. Smaller values give more accurate results but take longer. Valid range: 0.00001–1.0. Default 0.005 euro.",
             "x-unit": "euro",
+            "x-ui-step": 0.005,
             "x-validation-hint": "Must be > 0",
             "x-gt": 0,
             "x-ui-group": "Optimization",
@@ -78,7 +77,8 @@ class OptimizeConfig(BaseModel):
         json_schema_extra={
             "x-help": "Higher values favor reducing grid import. Zero minimizes cost. The weight affects only the optimization objective.",
             "x-unit": "euro/kWh",
-            "x-validation-hint": "0-100, or HA entity ID",
+            "x-ui-step": 0.1,
+            "x-validation-hint": "0-100",
             "x-ui-group": "Optimization",
             "x-order": 4,
             "x-ui-widget-filter": "input_number,number,sensor",

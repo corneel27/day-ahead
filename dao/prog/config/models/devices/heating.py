@@ -19,6 +19,7 @@ class HeatingStage(BaseModel):
         json_schema_extra={
             "x-help": "Maximum electrical power consumption for this heating stage in watts. Heat pumps often have multiple stages (e.g., compressor speeds).",
             "x-unit": "W",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be >= 0, stages must be sorted ascending",
         },
     )
@@ -28,6 +29,7 @@ class HeatingStage(BaseModel):
         json_schema_extra={
             "x-help": "Coefficient of Performance (COP) at this power level. COP = heat_output / electrical_input. Typical values: 3.0-5.0 (3-5x more heat than electricity used).",
             "x-unit": "ratio",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Must be > 0, typically 2.5-5.5",
         },
     )
@@ -93,6 +95,7 @@ class HeatingEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Multiplier for degree-day heat demand calculation. Adjust based on building insulation and heat loss. Higher = more heat needed. Typical: 0.5-2.0.",
             "x-unit": "factor",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Must be > 0, typically 0.5-10.0",
         },
     )
@@ -108,6 +111,7 @@ class HeatingEnabled(BaseModel):
             "Raise it if your heating starts at a higher outdoor temperature, lower it for a well-insulated house. "
             "Default: 16 °C.",
             "x-unit": "°C",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Between 0 and 30, typically 15-18",
         },
     )
@@ -160,6 +164,7 @@ class HeatingEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Multiplier for heating curve adjustments. Higher values = more aggressive adjustments. Typical: 0.5-2.0.",
             "x-unit": "factor",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Typically 0.5-2.0 if specified",
         },
     )

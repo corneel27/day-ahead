@@ -220,7 +220,7 @@ class ConfigurationV0(DAOConfigBaseModel):
         json_schema_extra={
             "x-ui-group": "DAO",
             "x-order": 2,
-            "x-validation-hint": "'minimize cost' or 'minimize consumption', or HA entity ID",
+            "x-validation-hint": "'minimize cost' or 'minimize consumption'",
             "x-ui-widget-filter": "input_select,select,sensor",
         },
     )
@@ -231,7 +231,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         json_schema_extra={
             "x-help": "Maximum acceptable absolute gap for the MIP solver. Smaller values give more accurate results but take longer. Valid range: 0.00001–1.0. Default 0.005 euro.",
             "x-unit": "euro",
-            "x-validation-hint": "Must be > 0",
             "x-gt": 0,
             "x-ui-group": "DAO",
             "x-order": 3,
@@ -257,7 +256,7 @@ class ConfigurationV0(DAOConfigBaseModel):
                 "'minimize cost'. Valid range: 0-100."
             ),
             "x-unit": "euro/kWh",
-            "x-validation-hint": "0-100, or HA entity ID",
+            "x-validation-hint": "0-100",
             "x-ui-group": "DAO",
             "x-order": 4,
             "x-ui-widget-filter": "input_number,number,sensor",

@@ -28,6 +28,7 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Angle of the solar panels relative to horizontal. 0° = flat/horizontal, 30-35° = optimal for Netherlands, 90° = vertical mounting.",
             "x-unit": "degrees",
+            "x-ui-step": 1,
             "x-validation-hint": "Must be between 0 and 90 degrees",
         },
     )
@@ -37,7 +38,7 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Peak power capacity of this panel string in kilowatt-peak (kWp). Check panel specifications and sum all panels in this string.",
             "x-unit": "kWp",
-            "x-validation-hint": "Must be greater than 0",
+            "x-ui-step": 0.1,
         },
     )
     max_power: float | None = Field(
@@ -47,6 +48,7 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Limit the string output to this value in kW. Use when your MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
+            "x-ui-step": 0.1,
         },
     )
     yield_factor: float = Field(
@@ -59,7 +61,7 @@ class _SolarStringBase(BaseModel):
                 "The factor includes the string's installed capacity and system losses."
             ),
             "x-unit": "kWh/(J/cm²)",
-            "x-validation-hint": "Must be greater than 0",
+            "x-ui-step": 0.0001,
         },
     )
 
@@ -95,7 +97,7 @@ class SolarString(_SolarStringBase):
         description=_AZIMUTH_DESCRIPTION,
         json_schema_extra={
             "x-unit": "degrees",
-            "x-validation-hint": "Must be between 0 and 360 degrees",
+            "x-ui-step": 1,
         },
     )
 
@@ -132,7 +134,7 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Panel tilt angle for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
             "x-unit": "degrees",
-            "x-validation-hint": "0-90 degrees, leave empty when using strings",
+            "x-ui-step": 1,
         },
     )
     capacity: float | None = Field(
@@ -142,7 +144,7 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Total capacity for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
             "x-unit": "kWp",
-            "x-validation-hint": "Greater than 0, leave empty when using strings",
+            "x-ui-step": 0.01,
         },
     )
     yield_factor: float | None = Field(
@@ -154,10 +156,10 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
             "x-help": (
                 "Energy the installation produces in kWh per J/cm² of irradiation on its panels. "
                 "The factor includes the total installed capacity and system losses. "
-                "Set a factor on each string when using strings."
+                "Set a factor on each string when using strings and leave this empty."
             ),
             "x-unit": "kWh/(J/cm²)",
-            "x-validation-hint": "Greater than 0, leave empty when using strings",
+            "x-ui-step": 0.0001,
         },
     )
 
@@ -201,6 +203,7 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
+            "x-ui-step": 0.1,
         },
     )
 
@@ -330,9 +333,9 @@ class SolarConfig(_SolarConfigBase[SolarString]):
         le=360,
         description=_AZIMUTH_DESCRIPTION,
         json_schema_extra={
-            "x-help": f"{_AZIMUTH_DESCRIPTION}. With multiple strings, set an azimuth on each string.",
+            "x-help": f"{_AZIMUTH_DESCRIPTION}. With multiple strings, set an azimuth on each string and leave this empty.",
             "x-unit": "degrees",
-            "x-validation-hint": "0 to 360 degrees. Leave empty when using strings.",
+            "x-ui-step": 1,
         },
     )
 

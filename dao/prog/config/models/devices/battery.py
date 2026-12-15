@@ -18,6 +18,7 @@ class BatteryStage(BaseModel):
         json_schema_extra={
             "x-help": "Power level for this charge/discharge stage. Stages define how battery efficiency changes at different power levels.",
             "x-unit": "W",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be 0 or greater, stages should be sorted by power",
         },
     )
@@ -28,6 +29,7 @@ class BatteryStage(BaseModel):
         json_schema_extra={
             "x-help": "Energy conversion efficiency at this power level. Value between 0 and 1, where 1 = 100% efficient.",
             "x-unit": "ratio (0-1)",
+            "x-ui-step": 0.005,
             "x-validation-hint": "Must be between 0 and 1",
         },
     )
@@ -155,7 +157,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "The battery will not charge above this state of charge.",
             "x-unit": "%",
-            "x-validation-hint": "0-100%, protects battery from overcharge",
         },
     )
     lower_limit: FlexInt = Field(
@@ -165,7 +166,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "The battery will not discharge below this state of charge.",
             "x-unit": "%",
-            "x-validation-hint": "0-100%, protects battery from deep discharge",
         },
     )
     optimal_lower_level: FlexInt | None = Field(
@@ -185,6 +185,7 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Cost in euro per %·hour when SOC stays below optimal lower level. Higher values make the optimizer prioritize keeping SOC above the optimal level. Default 0.0025 euro/%·h.",
             "x-unit": "euro/%·h",
+            "x-ui-step": 0.001,
         },
     )
     entity_min_soc_end_opt: EntityId | None = Field(
@@ -237,7 +238,6 @@ class BatteryConfig(BaseModel):
         description="Hour -> max power mapping for reduced power hours",
         json_schema_extra={
             "x-help": "Restrict battery power during specific hours. Example: {'22': 1000, '23': 1000} limits to 1000W from 22:00-23:59. Useful for noise reduction at night.",
-            "x-validation-hint": "Keys are hour strings (0-23), values are watts",
         },
     )
     reduce_power_low_soc: list[SocPowerLimit] = Field(
@@ -260,9 +260,9 @@ class BatteryConfig(BaseModel):
         ge=0,
         description="Minimum power in watts",
         json_schema_extra={
-            "x-help": "Minimum power threshold in watts. Operations below this power level will be rounded to zero. Prevents inefficient micro-charging/discharging.",
+            "x-help": "Minimum power threshold in watts. Operations below this power level will be rounded to zero, typically between 0-200W. Prevents inefficient micro-charging/discharging.",
             "x-unit": "W",
-            "x-validation-hint": "Must be >= 0, typically 50-200W",
+            "x-validation-hint": "Must be >= 0",
         },
     )
 
@@ -275,7 +275,8 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Efficiency of DC-coupled solar to battery conversion. Typically 0.95-0.98 for modern DC-coupled systems. Only relevant if DC-coupled solar is configured.",
             "x-unit": "ratio",
-            "x-validation-hint": "0.0-1.0, typically 0.95-0.98",
+            "x-ui-step": 0.01,
+            "x-validation-hint": "0.0-1.0",
         },
     )
     dc_to_bat_max_power: FlexFloat | None = Field(
@@ -285,6 +286,7 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum power for DC-coupled solar charging in watts. Determines how much DC solar power can flow directly to battery.",
             "x-unit": "W",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be > 0",
         },
     )
@@ -296,7 +298,7 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Efficiency of battery to DC bus conversion. Typically 0.95-0.98. Only relevant for DC-coupled loads or reverse DC flow scenarios.",
             "x-unit": "ratio",
-            "x-validation-hint": "0.0-1.0, typically 0.95-0.98",
+            "x-ui-step": 0.01,
         },
     )
     bat_to_dc_max_power: FlexFloat | None = Field(
@@ -306,6 +308,7 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum power for battery to DC bus conversion in watts. Rarely used in typical residential setups.",
             "x-unit": "W",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be > 0",
         },
     )
@@ -327,6 +330,7 @@ class BatteryConfig(BaseModel):
                 "€0.83 per full cycle, so enter 5000 / (6000 × 10 × 2) = 0.042 €/kWh."
             ),
             "x-unit": "€/kWh",
+            "x-ui-step": 0.005,
             "x-validation-hint": "Must be >= 0, typically €0.01-€0.05 per kWh",
         },
     )

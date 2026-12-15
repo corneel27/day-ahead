@@ -17,6 +17,7 @@ class EVChargeStage(BaseModel):
         json_schema_extra={
             "x-help": "Charging current in amperes for this stage. Typical values: 6A (1.4kW), 10A (2.3kW), 16A (3.7kW), 32A (7.4kW) for single-phase.",
             "x-unit": "A",
+            "x-ui-step": 1,
             "x-validation-hint": "Must be >= 0, typically 6-32A",
         },
     )
@@ -27,6 +28,7 @@ class EVChargeStage(BaseModel):
         json_schema_extra={
             "x-help": "Charging efficiency ratio at this amperage level. Accounts for charger losses, cable losses, and battery acceptance. Typically 0.85-0.95.",
             "x-unit": "ratio",
+            "x-ui-step": 0.01,
             "x-validation-hint": "0.0-1.0, typically 0.85-0.95",
         },
     )
@@ -96,6 +98,7 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Usable battery capacity in kilowatt-hours. Check vehicle specifications (often less than advertised total capacity).",
             "x-unit": "kWh",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Must be > 0, typically 40-100 kWh",
         },
     )

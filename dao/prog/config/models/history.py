@@ -14,9 +14,9 @@ class HistoryConfig(BaseModel):
         ge=1,
         description="Number of days to retain historical data",
         json_schema_extra={
-            "x-help": "Number of days to retain optimization history in database. Older data is automatically cleaned up. Longer retention enables better trend analysis but increases database size. Minimum 1 day.",
+            "x-help": "Number of days to retain optimization history in database. Older data is automatically cleaned up. Longer retention enables better trend analysis but increases database size. Typical 7-30 days",
             "x-unit": "days",
-            "x-validation-hint": "Must be >= 1, typical 7-30 days",
+            "x-validation-hint": "Must be >= 1",
         },
     )
 
