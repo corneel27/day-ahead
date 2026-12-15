@@ -32,7 +32,6 @@ def isolate_preview_tasks():
     if not app.config["DAO_WEB_PREVIEW"]:
         return None
     task_endpoints = {
-        "v1.run_process", "v1.status", "v1.show_log",
         "v2.tasks", "v2.task_exec", "v2.task_cancel", "v2.task_state",
         "api.run_api",
     }
@@ -73,12 +72,10 @@ def serve_public_data():
 # Initialize the app before importing modules that register routes.
 # isort: off
 from . import routes as routes  # noqa: E402
-from .v1.routes import app as v1  # noqa: E402
 from .v2.routes import v2  # noqa: E402
 from .api.routes import api  # noqa: E402
 # isort: on
 
-app.register_blueprint(v1, name="v1", url_prefix="/v1")
 app.register_blueprint(v2, name="v2", url_prefix="/v2")
 app.register_blueprint(api, name="api", url_prefix="/api")
 
