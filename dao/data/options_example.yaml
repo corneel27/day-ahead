@@ -8,7 +8,7 @@ meteo:
   source: meteoserver
   api_key: '!secret meteoserver-key'
   model: harmonie
-  attemps: 2
+  attempts: 2
 prices:
   source_day_ahead: nordpool
   entsoe_api_key: '!secret entsoe-api-key'
