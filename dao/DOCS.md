@@ -221,7 +221,6 @@ Er zijn twee modellen:<br>
 * **ophaalpogingen**<br>
     Met de instelling `meteo.attempts` kun je het aantal maximaal aantal pogingen instellingen die DAO doet om meteodata binnen te krijgen.<br>
     Ook deze instelling is optioneel. Als je niets instelt worden er maximaal 2 ophaalpogingen per keer gedaan.
-
 ### **Dynamische uurprijzen**<br>
 Onder `prices.source_day_ahead` kies je de bron voor day-aheadprijzen.
 Met `prices.tariffs` leg je per ingangsdatum de tarieven voor afname en teruglevering vast.
@@ -247,14 +246,8 @@ Voor een woning met weinig extra verbruikers ziet het basisverbruik
 
 ```yaml
 baseload:
-  fixed: [0.14, 0.38, 0.26, ...]
-# list opmaak mag ook (YAML syntax):
-baseload:
-  fixed:
-    - 0.14
-    - 0.38
-    - 0.26
-  
+  fixed: [0.14, 0.38, 0.26, 0.42, 0.15, 0.12, 0.13, 0.18, 0.23, 0.31, 0.32, 0.31,
+          0.26, 0.23, 0.26, 0.21, 0.21, 0.54, 0.26, 0.26, 0.22, 0.19, 0.18, 0.16]
 ```
 
 Je kunt deze getallen aanpassen, zodat ze ongeveer overeenkomen met jouw 

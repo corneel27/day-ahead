@@ -93,7 +93,6 @@ These go in `json_schema_extra` dict within `Field()`:
 |-----------|------|---------|---------|
 | `x-help` | `str` | Detailed help text with markdown, examples, and tips | See example below |
 | `x-unit` | `str` | Physical unit of measurement | `"kWh"`, `"W"`, `"%"`, `"degrees"` |
-| `x-ui-step` | `int` or `float` | Positive increment for numeric form controls. Users can enter values at any precision the field type supports. | `0.1` for battery capacity in kWh |
 | `x-validation-hint` | `str` | Explain validation constraints | `"Must be > 0, typically 40-100 kWh"` |
 | `x-ui-widget` | `str` | Special editor supported by the form | `"schedule-table"`, `"object-table"` |
 | `x-ui-widget-filter` | `str` | Comma-separated domains for the HA entity picker | `"number,input_number,sensor"` |
@@ -150,7 +149,7 @@ class BatteryConfig(BaseModel):
             "x-validation-hint": "Must be > 0, typically 5-50 kWh for home systems",
 
             # External documentation
-            "x-docs-url": "https://meteoserver.nl/"
+            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Battery-Capacity"
         }
     )
 ```
@@ -206,7 +205,7 @@ The optimizer decides when to charge/discharge based on:
 - Use optimal_lower_level for cost optimization''',
 
             # External documentation
-            'x-docs-url': 'https://meteoserver.nl/'
+            'x-docs-url': 'https://github.com/corneel27/day-ahead/wiki/Battery-Configuration'
         }
     )
 ```

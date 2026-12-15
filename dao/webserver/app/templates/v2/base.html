@@ -1,7 +1,8 @@
 {% macro nav_item(endpoint, label, icon=None, url=None) %}
 <li class="nav-item">
     <a class="nav-link {% if request.endpoint == endpoint %}active{% endif %}"
-       aria-current="page" href="{% if url %}{{url}}{% else %}{{ url_for(endpoint) }}{% endif %}">{{label}}</a>
+       {% if request.endpoint == endpoint %}aria-current="page"{% endif %}
+       href="{% if url %}{{url}}{% else %}{{ url_for(endpoint) }}{% endif %}">{{label}}</a>
 </li>
 {% endmacro %}
 {% macro menu_item(endpoint, label, icon=None, url=None) %}
