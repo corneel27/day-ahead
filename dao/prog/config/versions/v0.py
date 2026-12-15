@@ -63,12 +63,12 @@ class ConfigurationV0(DAOConfigBaseModel):
         default=None,
         alias="time_zone",
         description="Timezone (auto-fetched from HA if not set)",
-        json_schema_extra={"x-ui-group": "DAO", "x-ui-section": "Your home", "x-placeholder": "Fetched from HA"},
+        json_schema_extra={"x-ui-group": "DAO", "x-placeholder": "Fetched from HA"},
     )
     country: str | None = Field(
         default=None,
         description="Country code (auto-fetched from HA if not set)",
-        json_schema_extra={"x-ui-group": "DAO", "x-ui-section": "Your home", "x-placeholder": "Fetched from HA"},
+        json_schema_extra={"x-ui-group": "DAO", "x-placeholder": "Fetched from HA"},
     )
 
     # Meteoserver
@@ -77,7 +77,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="where do you get the forecast meteodata from: 'meteoserver' (default) or 'openmeteo'",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Weather",
             "x-help": "For Meteoserver you need an API access key (fill in at 'meteoserver_key'), "
                       "you have max 500 requests free each month"
                       "Openmeteo is total free (non commercial) with practical no limitations",
@@ -90,7 +89,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="where do you get the history meteodata from: 'knmi' (default) or 'openmeteo'",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Weather",
             "x-help": "Both source are free (non commercial) , with no practical limits",
             "x-validation-hint": "Use !secret for API keys",
         },
@@ -103,7 +101,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Meteoserver API key (can use !secret)",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Weather",
             "x-help": "Meteoserver API access key. Get from Meteoserver.nl account. "
                       "Use !secret for security. Required for weather forecasts.",
         },
@@ -113,7 +110,7 @@ class ConfigurationV0(DAOConfigBaseModel):
         default="harmonie",
         alias="meteoserver-model",
         description="Meteoserver model",
-        json_schema_extra={"x-ui-group": "DAO", "x-ui-section": "Weather"},
+        json_schema_extra={"x-ui-group": "DAO"},
     )
 
     meteoserver_attemps: int | None = Field(
@@ -121,7 +118,7 @@ class ConfigurationV0(DAOConfigBaseModel):
         alias="meteoserver-attemps",
         ge=1,
         description="Number of meteoserver fetch attempts",
-        json_schema_extra={"x-ui-group": "DAO", "x-ui-section": "Weather"},
+        json_schema_extra={"x-ui-group": "DAO"},
     )
 
     # Pricing
@@ -134,13 +131,13 @@ class ConfigurationV0(DAOConfigBaseModel):
         default="info",
         alias="logging level",
         description="Logging level",
-        json_schema_extra={"x-ui-group": "DAO", "x-ui-section": "Main"},
+        json_schema_extra={"x-ui-group": "DAO"},
     )
     protocol_api: Literal["http", "https"] | None = Field(
         default=None,
         alias="protocol api",
         description="API protocol",
-        json_schema_extra={"x-ui-group": "Integration", "x-ui-section": "Dashboard"},
+        json_schema_extra={"x-ui-group": "Integration"},
     )
 
     # Baseload
@@ -150,7 +147,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Whether to calculate baseload automatically",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Baseload",
             "x-order": 101,
         },
     )
@@ -161,7 +157,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Period in days for baseload calculation",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Baseload",
             "x-order": 102,
             "x-ui-rules": {
                 "effect": "SHOW",
@@ -179,7 +174,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Baseload power consumption (kWh) - 24 hourly values",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Baseload",
             "x-order": 103,
             "x-help": "Baseload power consumption in kWh for each hour of the day (24 values). Leave empty to use calculated baseload.",
             "x-ui-rules": {
@@ -199,7 +193,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Matplotlib graphical backend",
         json_schema_extra={
             "x-ui-group": "Reporting",
-            "x-ui-section": "Graphics",
             "x-validation-hint": "Leave empty for auto-detect, use 'Agg' for headless",
         },
     )
@@ -214,7 +207,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Optimization interval in minutes",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Optimization",
             "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation).",
             "x-docs-url": "https://github.com/corneel72/day-ahead/wiki/Optimization",
             "x-order": 1,
@@ -227,7 +219,6 @@ class ConfigurationV0(DAOConfigBaseModel):
         description="Optimization strategy (or HA entity ID returning the strategy string)",
         json_schema_extra={
             "x-ui-group": "DAO",
-            "x-ui-section": "Optimization",
             "x-order": 2,
             "x-validation-hint": "'minimize cost' or 'minimize consumption', or HA entity ID",
             "x-ui-widget-filter": "input_select,select,sensor",
@@ -243,7 +234,6 @@ class ConfigurationV0(DAOConfigBaseModel):
             "x-validation-hint": "Must be > 0",
             "x-gt": 0,
             "x-ui-group": "DAO",
-            "x-ui-section": "Optimization",
             "x-order": 3,
         },
     )
@@ -269,7 +259,6 @@ class ConfigurationV0(DAOConfigBaseModel):
             "x-unit": "euro/kWh",
             "x-validation-hint": "0-100, or HA entity ID",
             "x-ui-group": "DAO",
-            "x-ui-section": "Optimization",
             "x-order": 4,
             "x-ui-widget-filter": "input_number,number,sensor",
         },
@@ -284,7 +273,6 @@ class ConfigurationV0(DAOConfigBaseModel):
     grid: GridConfig = Field(
         default_factory=GridConfig,
         description="Grid connection settings",
-        json_schema_extra={"x-ui-section": "Grid"},
     )
     history: HistoryConfig = Field(
         default_factory=HistoryConfig, description="History retention settings"
@@ -297,23 +285,19 @@ class ConfigurationV0(DAOConfigBaseModel):
     battery: list[BatteryConfig] = Field(
         default_factory=list,
         description="Battery configurations",
-        json_schema_extra={"x-ui-section": "Batteries"},
     )
     solar: list[LegacySolarConfig] = Field(
         default_factory=list,
         description="Solar panel configurations",
-        json_schema_extra={"x-ui-section": "Solar Panels"},
     )
     electric_vehicle: list[EVConfig] = Field(
         default_factory=list,
         alias="electric vehicle",
         description="Electric vehicle configurations",
-        json_schema_extra={"x-ui-section": "Vehicles"},
     )
     machines: list[MachineConfig] = Field(
         default_factory=list,
         description="Appliance/machine configurations",
-        json_schema_extra={"x-ui-section": "Machines"},
     )
 
     # Optional devices

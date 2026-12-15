@@ -34,7 +34,7 @@ class OptimizeConfig(BaseModel):
         extra="allow",
         populate_by_name=True,
         loc_by_alias=False,
-        json_schema_extra={"x-ui-group": "Optimization", "x-ui-section": "Optimization"},
+        json_schema_extra={"x-ui-group": "Optimization"},
     )
 
     interval: Literal["1hour", "15min"] = Field(
@@ -42,7 +42,6 @@ class OptimizeConfig(BaseModel):
         description="Optimization interval in minutes",
         json_schema_extra={
             "x-ui-group": "Optimization",
-            "x-ui-section": "Optimization",
             "x-help": "Time interval for optimization calculations. '1hour' for hourly optimization, '15min' for quarter-hourly optimization (more detailed, higher computation).",
             "x-docs-url": "https://github.com/corneel72/day-ahead/wiki/Optimization",
             "x-order": 1,
@@ -55,7 +54,6 @@ class OptimizeConfig(BaseModel):
         description="Optimization strategy (or HA entity ID returning the strategy string)",
         json_schema_extra={
             "x-ui-group": "Optimization",
-            "x-ui-section": "Optimization",
             "x-order": 2,
             "x-validation-hint": "'minimize cost' or 'minimize consumption', or HA entity ID",
             "x-ui-widget-filter": "input_select,select,sensor",
@@ -71,7 +69,6 @@ class OptimizeConfig(BaseModel):
             "x-validation-hint": "Must be > 0",
             "x-gt": 0,
             "x-ui-group": "Optimization",
-            "x-ui-section": "Optimization",
             "x-order": 3,
         },
     )
@@ -83,7 +80,6 @@ class OptimizeConfig(BaseModel):
             "x-unit": "euro/kWh",
             "x-validation-hint": "0-100, or HA entity ID",
             "x-ui-group": "Optimization",
-            "x-ui-section": "Optimization",
             "x-order": 4,
             "x-ui-widget-filter": "input_number,number,sensor",
         },
@@ -139,30 +135,25 @@ class ConfigurationV3(DAOConfigBaseModel):
     grid: GridConfig = Field(
         default_factory=GridConfig,
         description="Grid connection settings",
-        json_schema_extra={"x-ui-section": "Grid"},
     )
 
     # Devices (required arrays)
     battery: list[BatteryConfigV3] = Field(
         default_factory=list,
         description="Battery configurations",
-        json_schema_extra={"x-ui-section": "Batteries"},
     )
     solar: list[SolarConfig] = Field(
         default_factory=list,
         description="Solar panel configurations",
-        json_schema_extra={"x-ui-section": "Solar Panels"},
     )
     electric_vehicle: list[EVConfig] = Field(
         default_factory=list,
         alias="electric vehicle",
         description="Electric vehicle configurations",
-        json_schema_extra={"x-ui-section": "Vehicles"},
     )
     machines: list[MachineConfig] = Field(
         default_factory=list,
         description="Appliance/machine configurations",
-        json_schema_extra={"x-ui-section": "Machines"},
     )
 
     # Optional devices

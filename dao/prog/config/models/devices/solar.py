@@ -28,7 +28,6 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Angle of the solar panels relative to horizontal. 0° = flat/horizontal, 30-35° = optimal for Netherlands, 90° = vertical mounting.",
             "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Must be between 0 and 90 degrees",
         },
     )
@@ -38,7 +37,6 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Peak power capacity of this panel string in kilowatt-peak (kWp). Check panel specifications and sum all panels in this string.",
             "x-unit": "kWp",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Must be greater than 0",
         },
     )
@@ -49,7 +47,6 @@ class _SolarStringBase(BaseModel):
         json_schema_extra={
             "x-help": "Limit the string output to this value in kW. Use when your MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
-            "x-ui-section": "Panel Orientation",
         },
     )
     yield_factor: float = Field(
@@ -62,7 +59,6 @@ class _SolarStringBase(BaseModel):
                 "The factor includes the string's installed capacity and system losses."
             ),
             "x-unit": "kWh/(J/cm²)",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Must be greater than 0",
         },
     )
@@ -73,7 +69,6 @@ class _SolarStringBase(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-help": "Configuration for a single string of solar panels with the same tilt and direction. Use multiple strings for panels facing different directions.",
-            "x-ui-section": "Panel Orientation",
         },
     )
 
@@ -100,7 +95,6 @@ class SolarString(_SolarStringBase):
         description=_AZIMUTH_DESCRIPTION,
         json_schema_extra={
             "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Must be between 0 and 360 degrees",
         },
     )
@@ -117,7 +111,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="Solar installation name/identifier",
         json_schema_extra={
             "x-help": "Unique name for this solar installation. Use descriptive names like 'Roof South' or 'Garage East' for multiple installations.",
-            "x-ui-section": "Panel Orientation",
         },
     )
     entity_pv_switch: EntityId | None = Field(
@@ -126,7 +119,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="HA entity to enable/disable this solar installation",
         json_schema_extra={
             "x-help": "Used to enable or disable this solar installation in the optimization. Useful for maintenance or testing.",
-            "x-ui-section": "Panel Orientation",
             "x-ui-widget-filter": "switch,input_boolean",
         },
     )
@@ -140,7 +132,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Panel tilt angle for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
             "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "0-90 degrees, leave empty when using strings",
         },
     )
@@ -151,7 +142,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Total capacity for simple configuration. Use this OR 'strings', not both. Leave empty if using strings configuration.",
             "x-unit": "kWp",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Greater than 0, leave empty when using strings",
         },
     )
@@ -167,7 +157,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
                 "Set a factor on each string when using strings."
             ),
             "x-unit": "kWh/(J/cm²)",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "Greater than 0, leave empty when using strings",
         },
     )
@@ -178,7 +167,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="Multiple panel strings with different configurations",
         json_schema_extra={
             "x-help": "Use strings for panels with different directions or tilts. For a single installation with no strings, enter the panel settings directly on the installation.",
-            "x-ui-section": "Panel Orientation",
         },
     )
 
@@ -188,7 +176,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="Use ML model to predict solar production for this installation",
         json_schema_extra={
             "x-help": "Enable machine-learning-based solar production forecasting for this installation. Requires the predictor add-on to be set up and trained.",
-            "x-ui-section": "ML Prediction",
         },
     )
     ml_training_start_date: PastDate | None = Field(
@@ -196,7 +183,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="If configured the ml-traning of the solar model will be trained with the data since the start date",
         json_schema_extra={
             "x-help": "The ml-training will be restricted to the data since the start date with a maximum of three year",
-            "x-ui-section": "ML Prediction",
         },
     )
     entities_sensors: list[EntityId] = Field(
@@ -205,7 +191,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         description="HA sensor entities for measuring actual solar production",
         json_schema_extra={
             "x-help": "Home Assistant sensor entity (or list of entities) measuring actual solar production. Used for reporting and ML model training.",
-            "x-ui-section": "ML Prediction",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -216,7 +201,6 @@ class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
         json_schema_extra={
             "x-help": "Limit the installation output to this value in kW. Use when your inverter/MPPT maximum power is less than the total panel capacity.",
             "x-unit": "kW",
-            "x-ui-section": "Panel Orientation",
         },
     )
 
@@ -348,7 +332,6 @@ class SolarConfig(_SolarConfigBase[SolarString]):
         json_schema_extra={
             "x-help": f"{_AZIMUTH_DESCRIPTION}. With multiple strings, set an azimuth on each string.",
             "x-unit": "degrees",
-            "x-ui-section": "Panel Orientation",
             "x-validation-hint": "0 to 360 degrees. Leave empty when using strings.",
         },
     )

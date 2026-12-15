@@ -17,7 +17,6 @@ class NotificationsConfig(BaseModel):
         description="HA entity for notifications",
         json_schema_extra={
             "x-help": "Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
-            "x-ui-section": "Notification Settings",
             "x-ui-widget-filter": "notify",
         },
     )
@@ -26,7 +25,6 @@ class NotificationsConfig(BaseModel):
         description="Send notification on startup",
         json_schema_extra={
             "x-help": "Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.",
-            "x-ui-section": "Notification Settings",
         },
     )
     berekening: bool = Field(
@@ -34,7 +32,6 @@ class NotificationsConfig(BaseModel):
         description="Send notification on calculation completion",
         json_schema_extra={
             "x-help": "Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).",
-            "x-ui-section": "Notification Settings",
         },
     )
     last_activity_entity: EntityId | None = Field(
@@ -43,7 +40,6 @@ class NotificationsConfig(BaseModel):
         description="HA entity to track last activity timestamp",
         json_schema_extra={
             "x-help": "Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.",
-            "x-ui-section": "Notification Settings",
             "x-ui-widget-filter": "input_datetime,datetime,sensor",
         },
     )
@@ -53,7 +49,7 @@ class NotificationsConfig(BaseModel):
         populate_by_name=True,
         loc_by_alias=False,
         json_schema_extra={
-            "x-ui-group": "Integration",
+            "x-ui-group": "Notifications",
             "x-icon": "bell",
             "x-order": 14,
             "x-help": """# Notifications Configuration

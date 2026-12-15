@@ -52,7 +52,6 @@ class HADatabaseConfig(BaseModel):
         description="Database engine type",
         json_schema_extra={
             "x-help": "Database engine where Home Assistant stores history data. Most HA installations use SQLite, but MySQL/MariaDB and PostgreSQL are also supported.",
-            "x-ui-section": "Homeassistant DB",
         },
     )
     server: str | None = Field(
@@ -60,7 +59,6 @@ class HADatabaseConfig(BaseModel):
         description="Database server hostname",
         json_schema_extra={
             "x-help": "Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname. SQLite uses a local file.",
-            "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -78,7 +76,6 @@ class HADatabaseConfig(BaseModel):
         json_schema_extra={
             "x-help": "Database server port. If not specified, defaults to 3306 for MySQL or 5432 for PostgreSQL. Not used for SQLite.",
             "x-unit": "port",
-            "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -92,7 +89,6 @@ class HADatabaseConfig(BaseModel):
         default=None,
         description="Database path for SQLite",
         json_schema_extra={
-            "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "HIDE",
                 "condition": {
@@ -107,7 +103,6 @@ class HADatabaseConfig(BaseModel):
         description="Database name",
         json_schema_extra={
             "x-help": "SQLite filename or server database name. Defaults to 'home-assistant_v2.db' for SQLite and 'homeassistant' for MySQL/PostgreSQL.",
-            "x-ui-section": "Homeassistant DB",
         },
     )
     username: str | None = Field(
@@ -115,7 +110,6 @@ class HADatabaseConfig(BaseModel):
         description="Database username",
         json_schema_extra={
             "x-help": "Username for database authentication. MySQL defaults to 'homeassistant'. PostgreSQL requires a username.",
-            "x-ui-section": "Homeassistant DB",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -130,7 +124,6 @@ class HADatabaseConfig(BaseModel):
         description="Database password (can use !secret)",
         json_schema_extra={
             "x-help": "Database password. Use secrets.yaml with '!secret password_key' pattern for security. Never store passwords directly in config.",
-            "x-ui-section": "Homeassistant DB",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
                 "effect": "SHOW",
@@ -167,7 +160,7 @@ class HADatabaseConfig(BaseModel):
 
 class DatabaseConfig(BaseModel):
     """
-    Day Ahead database configuration (database da).
+    Day Ahead database configuration (`dao.db`).
 
     Can be either SQLite, MySQL/MariaDB, or PostgreSQL.
     """
@@ -185,7 +178,6 @@ class DatabaseConfig(BaseModel):
         description="Database engine type",
         json_schema_extra={
             "x-help": "Database engine for Day Ahead optimizer data. SQLite is simplest (no server needed), MySQL/PostgreSQL for advanced setups or shared databases.",
-            "x-ui-section": "DAO Database",
         },
     )
 
@@ -195,7 +187,6 @@ class DatabaseConfig(BaseModel):
         description="Database path for SQLite (e.g., '../data')",
         json_schema_extra={
             "x-help": "Directory for the SQLite database file, relative to the add-on root. DAO uses '../data' when both the directory and database name are left empty.",
-            "x-ui-section": "DAO Database",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -210,7 +201,6 @@ class DatabaseConfig(BaseModel):
         description="Database filename for SQLite or database name for MySQL",
         json_schema_extra={
             "x-help": "SQLite filename or server database name. Defaults to 'day_ahead.db' for SQLite and 'day_ahead' for MySQL/PostgreSQL.",
-            "x-ui-section": "DAO Database",
             "x-validation-hint": "Filename for SQLite, database name for MySQL/PostgreSQL",
         },
     )
@@ -221,7 +211,6 @@ class DatabaseConfig(BaseModel):
         description="Database server hostname",
         json_schema_extra={
             "x-help": "Hostname or IP address of the database server. MySQL defaults to 'core-mariadb'. PostgreSQL requires a hostname.",
-            "x-ui-section": "DAO Database",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -238,7 +227,6 @@ class DatabaseConfig(BaseModel):
         description="MySQL/PostgreSQL server port",
         json_schema_extra={
             "x-help": "Database server port. Defaults to 3306 for MySQL and 5432 for PostgreSQL.",
-            "x-ui-section": "DAO Database",
             "x-validation-hint": "1-65535",
             "x-ui-rules": {
                 "effect": "SHOW",
@@ -254,7 +242,6 @@ class DatabaseConfig(BaseModel):
         description="MySQL/PostgreSQL username",
         json_schema_extra={
             "x-help": "Username for database authentication. MySQL defaults to 'day_ahead'. PostgreSQL requires a username.",
-            "x-ui-section": "DAO Database",
             "x-ui-rules": {
                 "effect": "SHOW",
                 "condition": {
@@ -269,7 +256,6 @@ class DatabaseConfig(BaseModel):
         description="MySQL password (can use !secret)",
         json_schema_extra={
             "x-help": "Database password. Use secrets.yaml with '!secret password_key' for security. Never store passwords directly in config.",
-            "x-ui-section": "DAO Database",
             "x-validation-hint": "Use !secret for passwords",
             "x-ui-rules": {
                 "effect": "SHOW",
@@ -286,7 +272,6 @@ class DatabaseConfig(BaseModel):
         description="Database timezone",
         json_schema_extra={
             "x-help": "Timezone for database timestamps. Examples: 'Europe/Amsterdam', 'UTC'. Usually not needed if database and system timezones match.",
-            "x-ui-section": "DAO Database",
         },
     )
 

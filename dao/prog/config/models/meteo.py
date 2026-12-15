@@ -22,7 +22,6 @@ class MeteoConfig(BaseModel):
         description="Source for meteo forecast data",
         json_schema_extra={
             "x-ui-group": "Meteo",
-            "x-ui-section": "Meteo",
             "x-help": "Choose Open-Meteo for keyless forecasts or supply an API key for Meteoserver.",
             "x-docs-url": "https://meteoserver.nl/",
             "x-order": 1,
@@ -34,7 +33,6 @@ class MeteoConfig(BaseModel):
         description="Meteoserver API key (can use !secret)",
         json_schema_extra={
             "x-ui-group": "Meteo",
-            "x-ui-section": "Meteo",
             "x-help": "Meteoserver API access key. Get from Meteoserver.nl account. Use !secret for security. Required when source is meteoserver.",
             "x-validation-hint": "Use !secret for API keys",
             "x-docs-url": "https://meteoserver.nl/",
@@ -53,7 +51,6 @@ class MeteoConfig(BaseModel):
         description="Meteoserver model",
         json_schema_extra={
             "x-ui-group": "Meteo",
-            "x-ui-section": "Meteo",
             "x-help": "Meteoserver forecast model. 'harmonie' for high-resolution short-term model (up to 48 hours) or 'gfs' for global forecast model.",
             "x-order": 3,
             "x-ui-rules": {
@@ -72,7 +69,6 @@ class MeteoConfig(BaseModel):
         description="Number of meteoserver fetch attempts",
         json_schema_extra={
             "x-ui-group": "Meteo",
-            "x-ui-section": "Meteo",
             "x-order": 4,
             "x-ui-rules": {
                 "effect": "SHOW",

@@ -17,7 +17,6 @@ class EVChargeStage(BaseModel):
         json_schema_extra={
             "x-help": "Charging current in amperes for this stage. Typical values: 6A (1.4kW), 10A (2.3kW), 16A (3.7kW), 32A (7.4kW) for single-phase.",
             "x-unit": "A",
-            "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 6-32A",
         },
     )
@@ -28,7 +27,6 @@ class EVChargeStage(BaseModel):
         json_schema_extra={
             "x-help": "Charging efficiency ratio at this amperage level. Accounts for charger losses, cable losses, and battery acceptance. Typically 0.85-0.95.",
             "x-unit": "ratio",
-            "x-ui-section": "General",
             "x-validation-hint": "0.0-1.0, typically 0.85-0.95",
         },
     )
@@ -37,7 +35,6 @@ class EVChargeStage(BaseModel):
         extra="allow",
         json_schema_extra={
             "x-help": "Define charging curve by specifying amperage and efficiency pairs. Multiple stages allow accurate modeling of variable efficiency.",
-            "x-ui-section": "General",
         },
     )
 
@@ -51,7 +48,6 @@ class EVChargeScheduler(BaseModel):
         json_schema_extra={
             "x-help": "Used to set the target battery level for scheduled charging. System will optimize when to charge to reach this level.",
             "x-unit": "%",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "input_number,number",
         },
     )
@@ -63,7 +59,6 @@ class EVChargeScheduler(BaseModel):
         json_schema_extra={
             "x-help": "Acceptable margin below target level. Example: target=80%, margin=5% means 75-80% is acceptable. Provides flexibility in optimization.",
             "x-unit": "%",
-            "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 5-10%",
         },
     )
@@ -72,7 +67,6 @@ class EVChargeScheduler(BaseModel):
         description="HA entity for ready datetime (when charging should complete)",
         json_schema_extra={
             "x-help": "Home Assistant datetime entity specifying when vehicle must be charged. System will optimize charging schedule to minimize cost while meeting deadline.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "input_datetime,datetime",
         },
     )
@@ -83,7 +77,6 @@ class EVChargeScheduler(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-help": "Advanced scheduler that optimizes charging to reach target level by specific deadline, minimizing cost by charging during cheapest hours.",
-            "x-ui-section": "General",
         },
     )
 
@@ -95,7 +88,6 @@ class EVConfig(BaseModel):
         description="EV name/identifier",
         json_schema_extra={
             "x-help": "Unique name for this electric vehicle. Use descriptive names like 'Tesla Model 3' or 'Polestar 2' for multiple vehicles.",
-            "x-ui-section": "General",
         },
     )
     capacity: float = Field(
@@ -104,7 +96,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Usable battery capacity in kilowatt-hours. Check vehicle specifications (often less than advertised total capacity).",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-validation-hint": "Must be > 0, typically 40-100 kWh",
         },
     )
@@ -118,7 +109,6 @@ class EVConfig(BaseModel):
             "Every extra 'stop/start' will cause one switch_penalty to be accounted",
             "x-unit": "euro/switch to 'on'",
             "x-ui-step": 0.01,
-            "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 0.01- 0.10 euro/switch",
         },
     )
@@ -131,7 +121,6 @@ class EVConfig(BaseModel):
             "x-help": "Virtual cost in euro per kWh per hour when soc is lower then wish_level",
             "x-unit": "euro/kWh.hour",
             "x-ui-step": 0.001,
-            "x-ui-section": "General",
             "x-validation-hint": "Must be >= 0, typically 0.001 - 0.01 euro/kWh.hour",
         },
     )
@@ -140,7 +129,6 @@ class EVConfig(BaseModel):
         description="HA device tracker for vehicle position",
         json_schema_extra={
             "x-help": "Home Assistant device tracker entity to detect if vehicle is home. Charging is only scheduled when vehicle is at home location.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "device_tracker",
         },
     )
@@ -150,7 +138,6 @@ class EVConfig(BaseModel):
         description="Whether vehicle charges on three phases",
         json_schema_extra={
             "x-help": "True for three-phase charging (11kW/22kW), False for single-phase (3.7kW/7.4kW). Can also be HA entity ID for dynamic resolution.",
-            "x-ui-section": "General",
         },
     )
     charge_stages: list[EVChargeStage] = Field(
@@ -160,7 +147,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-ui-widget": "charge-stage-table",
             "x-help": "Charging curve defined by amperage stages and their efficiencies. At least one stage required. Multiple stages enable optimization of charging speed.",
-            "x-ui-section": "General",
             "x-validation-hint": "At least 1 stage required",
         },
     )
@@ -170,7 +156,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Home Assistant sensor showing current battery State of Charge in percent. Required for charge optimization.",
             "x-unit": "%",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -179,7 +164,6 @@ class EVConfig(BaseModel):
         description="HA binary sensor for plugged in status",
         json_schema_extra={
             "x-help": "Home Assistant binary sensor indicating if vehicle is plugged into charger. Charging is only possible when plugged in.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "binary_sensor",
         },
     )
@@ -189,7 +173,6 @@ class EVConfig(BaseModel):
         description="HA entity for instant start charging",
         json_schema_extra={
             "x-help": "Used to trigger immediate charging. Use with entity_instant_level for instant charging mode. Alternative to charge_scheduler.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "switch,input_boolean",
         },
     )
@@ -200,7 +183,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Specifies instant charge target level. When instant_start triggers, system charges to this level immediately. Alternative to charge_scheduler.",
             "x-unit": "%",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "input_number,number,sensor",
         },
     )
@@ -211,7 +193,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-ui-widget": "object-table",
             "x-help": "Advanced scheduler for time-based charging. Optimizes when to charge to meet deadline at lowest cost. Alternative to instant charging.",
-            "x-ui-section": "General",
         },
     )
     charge_switch: EntityId = Field(
@@ -219,7 +200,6 @@ class EVConfig(BaseModel):
         description="HA switch entity to control charging",
         json_schema_extra={
             "x-help": "Home Assistant switch entity to start/stop charging. System will control this to execute optimized charging schedule.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "switch,input_boolean",
         },
     )
@@ -229,7 +209,6 @@ class EVConfig(BaseModel):
         json_schema_extra={
             "x-help": "Used to control charging current in amperes. System will adjust this to optimize charging speed and cost.",
             "x-unit": "A",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "number,input_number",
         },
     )
@@ -239,7 +218,6 @@ class EVConfig(BaseModel):
         description="HA entity for stop charging datetime",
         json_schema_extra={
             "x-help": "Home Assistant datetime entity specifying when to stop charging. Provides manual override of optimized schedule.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "input_datetime,datetime",
         },
     )
@@ -249,7 +227,6 @@ class EVConfig(BaseModel):
         description="HA text entity for the calculated charging schedule",
         json_schema_extra={
             "x-help": "Home Assistant text entity where DAO writes all planned EV charging periods, including their amperage and partial-interval end times, after each optimization.",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "input_text,text"
         }
     )

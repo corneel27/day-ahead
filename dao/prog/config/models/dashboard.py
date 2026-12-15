@@ -25,7 +25,6 @@ class DashboardConfig(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-ui-group": "Integration",
-            "x-ui-section": "Dashboard",
             "x-icon": "view-dashboard",
             "x-order": 16,
             "x-help": """# Dashboard Configuration

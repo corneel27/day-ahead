@@ -53,7 +53,6 @@ class SchedulerConfig(BaseModel):
         description="Enable or disable the scheduler",
         json_schema_extra={
             "x-help": "When enabled, scheduled tasks will run automatically at configured times. Disable to prevent all scheduled tasks from running.",
-            "x-ui-section": "Scheduler",
             "x-order": 1,
         },
     )
@@ -64,7 +63,6 @@ class SchedulerConfig(BaseModel):
         description="Number of seconds the task is started before schedule-time to compensate for task run time",
         json_schema_extra={
             "x-unit": "s",
-            "x-ui-section": "Scheduler",
             "x-validation-hint": "Must be >= 0 and <=60, typically 10 seconds",
         },
     )
@@ -74,7 +72,6 @@ class SchedulerConfig(BaseModel):
         json_schema_extra={
             "x-ui-widget": "schedule-table",
             "x-help": "Define when tasks should run. Add entries with time patterns (e.g., '0435', 'xx00') and actions.",
-            "x-ui-section": "Scheduler",
             "x-order": 2,
         },
     )

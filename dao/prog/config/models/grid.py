@@ -29,7 +29,6 @@ class GridConfig(BaseModel):
         json_schema_extra={
             "x-help": "Used to enable/disable grid balancing mode. "
             "Used for frequency regulation participation or grid services.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "switch,input_boolean",
         },
     )
@@ -40,7 +39,6 @@ class GridConfig(BaseModel):
         json_schema_extra={
             "x-help": "Used to save the average calculated power on "
             "the grid-point. Can be used for XOM-regulation.",
-            "x-ui-section": "Power Configuration",
         },
     )
 

@@ -24,15 +24,11 @@ class PricePrediction(BaseModel):
         description="The amount of hours the planninghorizon is extended beyond the horizon of the regular day ahead prices",
         json_schema_extra={
             "x-unit": "h",
-            "x-ui-section": "Prices",
         },
     )
     source: Literal["epexpredictor", "energypriceforecast_eu", "dap","jeroen_nl"] | None = Field (
         default="dap",
         description="The name of the supplier of prediction data, now there is support for epexpredictor, dap and energypriceforecast_eu",
-        json_schema_extra={
-            "x-ui-section": "Prices",
-        },
     )
     api: str | None = Field (
         default="https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.json",
@@ -43,7 +39,6 @@ class PricePrediction(BaseModel):
                       "for energypriceforecast.eu: https://api.energypriceforecast.eu/api/v1/dao/prices?country=<region>&hours=<hours>"
                       "for da_prediction: https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.json"
                       "for jeroen_nl: https://jeroen.nl/api/dynamische-energieprijzen/v2/?key=<key>&period=voorspelling&type=json",
-            "x-ui-section": "Prices",
         },
     )
     api_key: SecretStr | None = Field(
@@ -51,7 +46,6 @@ class PricePrediction(BaseModel):
         description="api key for request of predicted prices (can use !secret)",
         json_schema_extra={
             "x-help": "API key for several sources of predicted prices, like jeroen_nl.",
-            "x-ui-section": "Prices",
             "x-validation-hint": "Required for jeroen_nl, use !secret",
             "x-docs-url": "https://jeroen.nl/account/data/stroomprijzen",
             "x-ui-rules": {
@@ -71,7 +65,6 @@ class HADataSensor(BaseModel):
         description="HA sensor where data are available as attribute",
         json_schema_extra={
             "x-help": "Home Assistant sensor with data.",
-            "x-ui-section": "Prices",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -81,7 +74,6 @@ class HADataSensor(BaseModel):
                     "Every item in de list contain at least a datetime field and a value field",
         json_schema_extra={
             "x-help": "Home Assistant sensor the name of the attribute with the data. ",
-            "x-ui-section": "Prices",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -90,7 +82,6 @@ class HADataSensor(BaseModel):
         description="The name of datetime field in the list item",
         json_schema_extra={
             "x-help": "Home Assistant sensor the name/key of the datetime-field in the list-item. ",
-            "x-ui-section": "Prices",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -99,7 +90,6 @@ class HADataSensor(BaseModel):
         description="The name of value field in the list item",
         json_schema_extra={
             "x-help": "Home Assistant sensor the name/key of the value-field in the list-item. ",
-            "x-ui-section": "Prices",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -114,7 +104,6 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Government energy tax per kWh (excluding VAT).",
             "x-unit": "€/kWh",
-            "x-ui-section": "Taxes",
             "x-validation-hint": "Float value (ex VAT)",
         },
     )
@@ -124,7 +113,6 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Supplier markup/surcharge per kWh (excluding VAT). Negative if supplier pays you for feed-in, positive if cost.",
             "x-unit": "€/kWh",
-            "x-ui-section": "Cost",
             "x-validation-hint": "Float value (ex VAT)",
         },
     )
@@ -136,7 +124,6 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "VAT percentage applied to (market price * multiplier + tax + supplier surcharge). E.g. 21.0.",
             "x-unit": "%",
-            "x-ui-section": "Taxes",
             "x-validation-hint": "Float between 0 and 100",
         },
     )
@@ -146,7 +133,6 @@ class TariffRates(BaseModel):
         json_schema_extra={
             "x-help": "Multiplier applied to day-ahead spot price. Default is 1.0. Used for example in Belgium for production price calculation.",
             "x-unit": "-",
-            "x-ui-section": "Cost",
             "x-validation-hint": "Float value, default 1.0",
         },
     )
@@ -171,7 +157,6 @@ class PriceTariff(BaseModel):
         description="Effective start date for this tariff period (YYYY-MM-DD)",
         json_schema_extra={
             "x-help": "Start date for this tariff period. Format: YYYY-MM-DD. Tariffs apply from this date until the next period starts.",
-            "x-ui-section": "Prices",
             "x-validation-hint": "Must be YYYY-MM-DD format",
         },
     )
@@ -180,7 +165,6 @@ class PriceTariff(BaseModel):
         description="Tariff rates for electricity consumption",
         json_schema_extra={
             "x-help": "Tariff components for consumption: energy tax, supplier surcharge, VAT percentage, and price multiplier.",
-            "x-ui-section": "Prices",
         },
     )
     production: TariffRates = Field(
@@ -188,7 +172,6 @@ class PriceTariff(BaseModel):
         description="Tariff rates for electricity production (feed-in)",
         json_schema_extra={
             "x-help": "Tariff components for production (feed-in): energy tax, supplier surcharge, VAT percentage, and price multiplier.",
-            "x-ui-section": "Prices",
         },
     )
 
@@ -312,7 +295,6 @@ class PricingConfig(BaseModel):
             "x-help": "Data source for day-ahead electricity market prices. 'nordpool' and 'entsoe'"
                       " for European markets, 'tibber' if using Tibber integration. "
                       "'ha' for generic solutions",
-            "x-ui-section": "Prices",
         },
     )
     ha_epex_spot: HADataSensor | None = Field(
@@ -320,15 +302,11 @@ class PricingConfig(BaseModel):
         description="Configuration of getting pricedata from the ha-custom component 'epex spot'.",
         json_schema_extra={
             "x-help": "Configuration of getting the day ahead prices from 'epex spot'.",
-            "x-ui-section": "Prices",
         },
     )
     prediction: PricePrediction | None = Field(
         default_factory=PricePrediction,
         description="Configuration of getting and using priceprediction beyond the day ahead spotprices of epex.",
-        json_schema_extra={
-            "x-ui-section": "Prices",
-        },
     )
     entsoe_api_key: SecretStr | None = Field(
         default=None,
@@ -336,7 +314,6 @@ class PricingConfig(BaseModel):
         description="ENTSO-E API key (can use !secret)",
         json_schema_extra={
             "x-help": "API key for ENTSO-E Transparency Platform. Required if source_day_ahead='entsoe'. Get free key at transparency.entsoe.eu. Use !secret for security.",
-            "x-ui-section": "Prices",
             "x-validation-hint": "Required for entsoe source, use !secret",
             "x-docs-url": "https://transparency.entsoe.eu/",
             "x-ui-rules": {
@@ -354,7 +331,6 @@ class PricingConfig(BaseModel):
         json_schema_extra={
             "x-help": "List of tariffs effective from specified dates. Each period contains consumption and production rates (tax, supplier surcharge, VAT, multiplier).",
             "x-validation-hint": "At least one tariff group is required.",
-            "x-ui-section": "Prices",
         },
     )
     last_invoice: date | None = Field(
@@ -363,7 +339,6 @@ class PricingConfig(BaseModel):
         description="Date of last invoice (YYYY-MM-DD)",
         json_schema_extra={
             "x-help": "Date of last electricity invoice. Used for calculating costs since last billing period. Format: YYYY-MM-DD. Update after receiving invoices.",
-            "x-ui-section": "Prices",
             "x-validation-hint": "Must be YYYY-MM-DD format",
         },
     )
@@ -373,7 +348,6 @@ class PricingConfig(BaseModel):
         description="Whether tax refund applies",
         json_schema_extra={
             "x-help": "Enable tax refund calculation if eligible. Some regions/users get energy tax refunds for solar production.",
-            "x-ui-section": "Taxes",
         },
     )
 
@@ -482,83 +456,77 @@ class PricingConfigV0(BaseModel):
         description="Source for day-ahead prices",
         json_schema_extra={
             "x-help": "Data source for day-ahead electricity market prices.",
-            "x-ui-section": "Prices",
         },
     )
     ha_epex_spot: HADataSensor | None = Field(
         default_factory=HADataSensor,
         description="Configuration of getting pricedata from the ha-custom component 'epex spot'.",
-        json_schema_extra={"x-ui-section": "Prices"},
     )
     prediction: PricePrediction | None = Field(
         default_factory=PricePrediction,
         description="Configuration of getting and using priceprediction beyond the day ahead spotprices of epex.",
-        json_schema_extra={"x-ui-section": "Prices"},
     )
     entsoe_api_key: SecretStr | None = Field(
         default=None,
         alias="entsoe-api-key",
         description="ENTSO-E API key (can use !secret)",
-        json_schema_extra={"x-ui-section": "Prices"},
     )
     energy_taxes_consumption: dict[str, float] = Field(
         default_factory=dict,
         alias="energy taxes consumption",
         description="Energy taxes for consumption by date (YYYY-MM-DD -> euro/kWh ex VAT)",
-        json_schema_extra={"x-unit": "€/kWh", "x-ui-section": "Taxes"},
+        json_schema_extra={"x-unit": "€/kWh"},
     )
     energy_taxes_production: dict[str, float] = Field(
         default_factory=dict,
         alias="energy taxes production",
         description="Energy taxes for production by date (YYYY-MM-DD -> euro/kWh ex VAT)",
-        json_schema_extra={"x-unit": "€/kWh", "x-ui-section": "Taxes"},
+        json_schema_extra={"x-unit": "€/kWh"},
     )
     cost_supplier_consumption: dict[str, float] = Field(
         default_factory=dict,
         alias="cost supplier consumption",
         description="Supplier costs for consumption by date (YYYY-MM-DD -> euro/kWh ex VAT)",
-        json_schema_extra={"x-unit": "€/kWh", "x-ui-section": "Cost"},
+        json_schema_extra={"x-unit": "€/kWh"},
     )
     cost_supplier_production: dict[str, float] = Field(
         default_factory=dict,
         alias="cost supplier production",
         description="Supplier costs for production (feed-in) by date (YYYY-MM-DD -> euro/kWh ex VAT)",
-        json_schema_extra={"x-unit": "€/kWh", "x-ui-section": "Cost"},
+        json_schema_extra={"x-unit": "€/kWh"},
     )
     vat_consumption: dict[str, float] = Field(
         default_factory=dict,
         alias="vat consumption",
         description="VAT percentage for consumption by date (YYYY-MM-DD -> %)",
-        json_schema_extra={"x-unit": "%", "x-ui-section": "Taxes"},
+        json_schema_extra={"x-unit": "%"},
     )
     vat_production: dict[str, float] = Field(
         default_factory=dict,
         alias="vat production",
         description="VAT percentage for production by date (YYYY-MM-DD -> %)",
-        json_schema_extra={"x-unit": "%", "x-ui-section": "Taxes"},
+        json_schema_extra={"x-unit": "%"},
     )
     multiplier_consumption: dict[str, float] | None = Field(
         default={"2000-01-01": 1.0},
         alias="multiplier consumption",
         description="Multiplier for consumption by date (YYYY-MM-DD -> x.xx)",
-        json_schema_extra={"x-unit": "-", "x-ui-section": "Cost"},
+        json_schema_extra={"x-unit": "-"},
     )
     multiplier_production: dict[str, float] | None = Field(
         default={"2000-01-01": 1.0},
         alias="multiplier production",
         description="Multiplier for production by date (YYYY-MM-DD -> x.xx)",
-        json_schema_extra={"x-unit": "-", "x-ui-section": "Cost"},
+        json_schema_extra={"x-unit": "-"},
     )
     last_invoice: date = Field(
         alias="last invoice",
         description="Date of last invoice (YYYY-MM-DD)",
-        json_schema_extra={"x-ui-section": "Prices"},
     )
     tax_refund: bool = Field(
         default=True,
         alias="tax refund",
         description="Whether tax refund applies",
-        json_schema_extra={"x-ui-section": "Taxes"},
     )
 
     @field_validator("vat_consumption", "vat_production")

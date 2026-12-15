@@ -18,7 +18,6 @@ class BatteryStage(BaseModel):
         json_schema_extra={
             "x-help": "Power level for this charge/discharge stage. Stages define how battery efficiency changes at different power levels.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be 0 or greater, stages should be sorted by power",
         },
     )
@@ -29,7 +28,6 @@ class BatteryStage(BaseModel):
         json_schema_extra={
             "x-help": "Energy conversion efficiency at this power level. Value between 0 and 1, where 1 = 100% efficient.",
             "x-unit": "ratio (0-1)",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be between 0 and 1",
         },
     )
@@ -39,7 +37,6 @@ class BatteryStage(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-help": "Defines power and efficiency at a specific operating point. Multiple stages create a power/efficiency curve.",
-            "x-ui-section": "Power Configuration",
         },
     )
 
@@ -59,7 +56,6 @@ class SocPowerLimit(BaseModel):
         json_schema_extra={
             "x-help": "State of Charge threshold at which this power limit applies.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "0–100 %, stages should be sorted by soc",
         },
     )
@@ -69,7 +65,6 @@ class SocPowerLimit(BaseModel):
         json_schema_extra={
             "x-help": "Maximum charge or discharge power allowed when SOC is at this threshold.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be >= 0",
         },
     )
@@ -132,7 +127,6 @@ class BatteryConfig(BaseModel):
         description="Battery name/identifier",
         json_schema_extra={
             "x-help": "Unique name to identify this battery in logs and reports. Use a descriptive name like 'Home Battery' or 'Garage Battery'.",
-            "x-ui-section": "Power Configuration",
         },
     )
     entity_actual_level: EntityId = Field(
@@ -141,7 +135,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Current state of charge, usually measured by the battery inverter.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -152,7 +145,6 @@ class BatteryConfig(BaseModel):
             "x-help": "Total usable energy storage capacity of your battery. Check your battery specifications. For multiple batteries, sum their capacities.",
             "x-unit": "kWh",
             "x-ui-step": 0.1,
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be greater than 0",
         },
     )
@@ -163,7 +155,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "The battery will not charge above this state of charge.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "0-100%, protects battery from overcharge",
         },
     )
@@ -174,7 +165,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "The battery will not discharge below this state of charge.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "0-100%, protects battery from deep discharge",
         },
     )
@@ -185,7 +175,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "The optimizer prefers this state of charge over the minimum when balancing cost and battery reserve.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Should be >= lower_limit",
         },
     )
@@ -196,7 +185,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Cost in euro per %·hour when SOC stays below optimal lower level. Higher values make the optimizer prioritize keeping SOC above the optimal level. Default 0.0025 euro/%·h.",
             "x-unit": "euro/%·h",
-            "x-ui-section": "Power Configuration",
         },
     )
     entity_min_soc_end_opt: EntityId | None = Field(
@@ -205,7 +193,6 @@ class BatteryConfig(BaseModel):
         description="HA entity for minimum SOC at end of optimization period",
         json_schema_extra={
             "x-help": "Minimum battery level at the end of the optimization window; useful for reserving charge overnight.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor,input_number",
         },
     )
@@ -215,7 +202,6 @@ class BatteryConfig(BaseModel):
         description="HA entity for maximum SOC at end of optimization period",
         json_schema_extra={
             "x-help": "Maximum battery level at the end of the optimization window.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor,input_number",
         },
     )
@@ -228,7 +214,6 @@ class BatteryConfig(BaseModel):
             "Defines charge curve from AC grid to battery. "
             "At least one stage required. "
             "When a 0 W stage is missed this is supplied by the program.",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "At least 1 stage required, ordered by power",
         },
     )
@@ -241,7 +226,6 @@ class BatteryConfig(BaseModel):
             "Defines discharge curve from battery to AC grid. "
             "At least one stage required. "
             "When a 0 W stage is missed this is supplied by the program.",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "At least 1 stage required, ordered by power",
         },
     )
@@ -253,7 +237,6 @@ class BatteryConfig(BaseModel):
         description="Hour -> max power mapping for reduced power hours",
         json_schema_extra={
             "x-help": "Restrict battery power during specific hours. Example: {'22': 1000, '23': 1000} limits to 1000W from 22:00-23:59. Useful for noise reduction at night.",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Keys are hour strings (0-23), values are watts",
         },
     )
@@ -262,7 +245,6 @@ class BatteryConfig(BaseModel):
         description="SOC thresholds and power limits for low SOC power reduction",
         json_schema_extra={
             "x-help": "List of SOC/power pairs to reduce battery power at low state of charge. Protects battery by limiting power when nearly empty.",
-            "x-ui-section": "Power Configuration",
         },
     )
     reduce_power_high_soc: list[SocPowerLimit] = Field(
@@ -270,7 +252,6 @@ class BatteryConfig(BaseModel):
         description="SOC thresholds and power limits for high SOC power reduction",
         json_schema_extra={
             "x-help": "List of SOC/power pairs to reduce battery power at high state of charge. Protects battery by limiting power when nearly full.",
-            "x-ui-section": "Power Configuration",
         },
     )
     minimum_power: int | None = Field(
@@ -281,7 +262,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Minimum power threshold in watts. Operations below this power level will be rounded to zero. Prevents inefficient micro-charging/discharging.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be >= 0, typically 50-200W",
         },
     )
@@ -295,7 +275,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Efficiency of DC-coupled solar to battery conversion. Typically 0.95-0.98 for modern DC-coupled systems. Only relevant if DC-coupled solar is configured.",
             "x-unit": "ratio",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "0.0-1.0, typically 0.95-0.98",
         },
     )
@@ -306,7 +285,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum power for DC-coupled solar charging in watts. Determines how much DC solar power can flow directly to battery.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be > 0",
         },
     )
@@ -318,7 +296,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Efficiency of battery to DC bus conversion. Typically 0.95-0.98. Only relevant for DC-coupled loads or reverse DC flow scenarios.",
             "x-unit": "ratio",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "0.0-1.0, typically 0.95-0.98",
         },
     )
@@ -329,7 +306,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum power for battery to DC bus conversion in watts. Rarely used in typical residential setups.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be > 0",
         },
     )
@@ -351,7 +327,6 @@ class BatteryConfig(BaseModel):
                 "€0.83 per full cycle, so enter 5000 / (6000 × 10 × 2) = 0.042 €/kWh."
             ),
             "x-unit": "€/kWh",
-            "x-ui-section": "Power Configuration",
             "x-validation-hint": "Must be >= 0, typically €0.01-€0.05 per kWh",
         },
     )
@@ -363,7 +338,6 @@ class BatteryConfig(BaseModel):
         description="HA entity to set power feed-in to grid",
         json_schema_extra={
             "x-help": "Controls grid feed-in power to execute optimized battery operations.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "number,input_number",
         },
     )
@@ -373,7 +347,6 @@ class BatteryConfig(BaseModel):
         description="HA entity to set battery operating mode",
         json_schema_extra={
             "x-help": "Used to control battery operating mode (e.g., auto/manual/off). System will switch modes as needed for optimization.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "select,input_select,switch,input_boolean",
         },
     )
@@ -383,7 +356,6 @@ class BatteryConfig(BaseModel):
         description="Value for operating mode ON",
         json_schema_extra={
             "x-help": "Value to send to operating mode entity for 'ON' state. Example: 'auto', 'enabled', 'on'. Must match actual entity values.",
-            "x-ui-section": "Power Configuration",
         },
     )
     entity_set_operating_mode_off: str | None = Field(
@@ -392,7 +364,6 @@ class BatteryConfig(BaseModel):
         description="Value for operating mode OFF",
         json_schema_extra={
             "x-help": "Value to send to operating mode entity for 'OFF' state. Example: 'manual', 'disabled', 'off'. Must match actual entity values.",
-            "x-ui-section": "Power Configuration",
         },
     )
     entity_stop_inverter: EntityId | None = Field(
@@ -401,7 +372,6 @@ class BatteryConfig(BaseModel):
         description="HA entity to stop inverter",
         json_schema_extra={
             "x-help": "Stops the battery inverter to reduce idle consumption.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "switch,input_boolean,button",
         },
     )
@@ -414,7 +384,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Receives the average power flow to or from the battery in watts for external control.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -425,7 +394,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Used to save the average calculated DC-coupled solar power in watts. Only relevant for DC-coupled solar installations.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -436,7 +404,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Receives calculated average grid power in watts for external control.",
             "x-unit": "W",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -447,7 +414,6 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             "x-help": "Receives the calculated state of charge at the end of the first interval for external control.",
             "x-unit": "%",
-            "x-ui-section": "Power Configuration",
             "x-order": 1,
             "x-ui-widget-filter": "sensor",
         },
@@ -460,7 +426,6 @@ class BatteryConfig(BaseModel):
             "x-help": "Home Assistant input_datetime entity to save the timestamp of "
             "the next interval in which this battery is planned to do something. Used by "
             "automations that put the inverter into standby during confirmed-idle stretches.",
-            "x-ui-section": "Power Configuration",
             "x-ui-widget-filter": "input_datetime,datetime",
         },
     )
@@ -471,7 +436,6 @@ class BatteryConfig(BaseModel):
         description="DC-coupled solar panels attached to this battery",
         json_schema_extra={
             "x-help": "Configure DC-coupled solar panels directly connected to this battery inverter. DC coupling is more efficient than AC coupling. Leave empty for AC-coupled or grid-only batteries.",
-            "x-ui-section": "Battery Connected Solar",
             "x-order": 1000,
         },
     )
@@ -530,6 +494,5 @@ class BatteryConfigV3(BatteryConfig):
             "x-help": "Set From (inclusive) and Till (exclusive) in 24-hour HHMM format and Power in watts. "
             "Use 2400 for the end of the day. A window can cross midnight. "
             "The lowest limit applies to any optimization interval that overlaps a window.",
-            "x-ui-section": "Power Configuration",
         },
     )

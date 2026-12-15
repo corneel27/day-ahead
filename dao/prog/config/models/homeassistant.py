@@ -21,8 +21,8 @@ class HomeAssistantAccessTokenError(ValueError):
 class HomeAssistantConfigV3(BaseModel):
     """Home Assistant connection expressed as an HTTP origin."""
 
-    address: str = Field(default=SUPERVISOR_ORIGIN, description="Home Assistant address (scheme://host:port)", json_schema_extra={"x-ui-section": "Homeassistant", "x-help": "For example http://homeassistant.local:8123."})
-    hasstoken: SecretStr | None = Field(default=None, alias="token", description="Home Assistant access token (can use !secret). Required for custom addresses.", json_schema_extra={"x-ui-section": "Homeassistant"})
+    address: str = Field(default=SUPERVISOR_ORIGIN, description="Home Assistant address (scheme://host:port)", json_schema_extra={"x-help": "For example http://homeassistant.local:8123."})
+    hasstoken: SecretStr | None = Field(default=None, alias="token", description="Home Assistant access token (can use !secret). Required for custom addresses.")
     db: HADatabaseConfig = Field(default_factory=HADatabaseConfig, description="Home Assistant database connection")
     model_config = ConfigDict(extra="allow", populate_by_name=True, loc_by_alias=False, json_schema_extra={"x-ui-group": "HASS", "x-icon": "home-assistant", "x-order": 20})
 
@@ -71,7 +71,6 @@ class HomeAssistantConfig(BaseModel):
         description="Home Assistant IP address (auto-detected if not set)",
         json_schema_extra={
             "x-help": "Home Assistant IP address or hostname. Usually auto-detected when running as HA add-on. Set manually only if auto-detection fails. Examples: '192.168.1.100', 'homeassistant.local'.",
-            "x-ui-section": "Homeassistant",
         },
     )
 
@@ -82,7 +81,6 @@ class HomeAssistantConfig(BaseModel):
         json_schema_extra={
             "x-help": "Home Assistant web interface port. Default is 8123. Change only if using custom port. Usually auto-detected when running as add-on.",
             "x-unit": "port",
-            "x-ui-section": "Homeassistant",
             "x-validation-hint": "Default 8123, change if custom",
         },
     )
@@ -92,7 +90,6 @@ class HomeAssistantConfig(BaseModel):
         alias="token",
         json_schema_extra={
             "x-help": "Long-lived access token for HA API. Usually auto-provided when running as add-on. Create manually: Profile → Security → Long-Lived Access Tokens. Use !secret for security.",
-            "x-ui-section": "Homeassistant",
             "x-validation-hint": "Auto-provided as add-on, use !secret if manual",
         },
     )
@@ -102,7 +99,6 @@ class HomeAssistantConfig(BaseModel):
         description="API protocol",
         json_schema_extra={
             "x-help": "Protocol for Home Assistant API. 'http' for local access, 'https' for SSL/TLS. Usually auto-detected. Set manually only if needed.",
-            "x-ui-section": "Homeassistant",
         },
     )
 

@@ -18,7 +18,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures grid import for comparison with the optimized schedule.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -29,7 +28,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures grid export for reporting and solar surplus calculations.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -40,7 +38,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures solar production on the AC side of the inverter, separately from DC-coupled solar.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -51,7 +48,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures solar production on the battery's DC bus, before the inverter.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -62,7 +58,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures EV charging energy for reporting and cost allocation.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -73,7 +68,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures heat pump energy for reporting and COP calculations.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -84,7 +78,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures energy used to heat water.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -95,7 +88,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures battery charging energy for efficiency and cycling cost calculations.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -106,7 +98,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures battery discharge energy for efficiency and round-trip calculations.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -117,7 +108,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Measures appliance energy, such as washing machine or dishwasher consumption.",
             "x-unit": "kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -128,7 +118,6 @@ class ReportConfig(BaseModel):
         json_schema_extra={
             "x-help": "Used to calculate the carbon footprint of electricity consumption in gCO2/kWh.",
             "x-unit": "gCO2/kWh",
-            "x-ui-section": "General",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -143,7 +132,6 @@ class ReportConfig(BaseModel):
         description="Additional sensors configuration",
         json_schema_extra={
             "x-help": "Additional custom sensor configurations. Advanced use for extending reporting capabilities beyond standard entities.",
-            "x-ui-section": "General",
         },
     )
 

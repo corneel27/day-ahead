@@ -11,14 +11,12 @@ class GraphicsConfig(BaseModel):
     backend: str = Field(
         default="",
         description="Matplotlib backend; blank uses Agg",
-        json_schema_extra={"x-ui-section": "Graphics"},
     )
     style: str = Field(
         default="dark_background",
         description="Matplotlib style (e.g., 'dark_background', 'default')",
         json_schema_extra={
             "x-help": "Matplotlib visual style for generated graphs. 'dark_background' matches Home Assistant dark theme. Other options: 'default', 'seaborn', 'ggplot', 'bmh', 'fivethirtyeight'.",
-            "x-ui-section": "Graphics",
         },
     )
     battery_balance: bool = Field(
@@ -27,7 +25,6 @@ class GraphicsConfig(BaseModel):
         description="Show battery balance in graphs",
         json_schema_extra={
             "x-help": "Display battery state of charge and power flows in graphs. Shows charge/discharge schedule over time.",
-            "x-ui-section": "Graphics",
         },
     )
     prices_consumption: bool = Field(
@@ -36,7 +33,6 @@ class GraphicsConfig(BaseModel):
         description="Show consumption prices in graphs",
         json_schema_extra={
             "x-help": "Display consumption prices (market + taxes + VAT) in graphs. Helps visualize expensive vs cheap periods.",
-            "x-ui-section": "Graphics",
         },
     )
     prices_production: bool = Field(
@@ -45,7 +41,6 @@ class GraphicsConfig(BaseModel):
         description="Show production prices in graphs",
         json_schema_extra={
             "x-help": "Display feed-in/production prices in graphs. Useful if you have solar feed-in to compare consumption vs production value.",
-            "x-ui-section": "Graphics",
         },
     )
     prices_spot: bool = Field(
@@ -54,7 +49,6 @@ class GraphicsConfig(BaseModel):
         description="Show spot prices in graphs",
         json_schema_extra={
             "x-help": "Display raw day-ahead spot market prices (before taxes/markup) in graphs. Shows pure market price variations.",
-            "x-ui-section": "Graphics",
         },
     )
     average_consumption: bool = Field(
@@ -63,7 +57,6 @@ class GraphicsConfig(BaseModel):
         description="Show average consumption in graphs",
         json_schema_extra={
             "x-help": "Display average/baseline consumption in graphs. Helps understand optimization impact relative to normal usage.",
-            "x-ui-section": "Graphics",
         },
     )
 
