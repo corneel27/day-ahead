@@ -1806,6 +1806,15 @@ For example http://homeassistant.local:8123.
 
 ### BaseloadConfig
 
+# Baseload
+
+The baseload represents the average power consumption of devices that are not steerable, or you don't want to steer. Like an oven, fridge and media devices. All these devices do use energy and DAO can optimize better if there is an (accurate) expectation about this load.
+
+The baseload can be statically configured (fixed) where you configure the expected energy use per hour of the day. This is the simple setup and useful for starting with DAO and debugging.
+
+The second option is to let DAO calculate the baseload based on historical data in Home Assistant (must be present!). DAO will then use the values from the report-section to calculate the baseload per hour per day of the week.
+        
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `calc` | boolean | No | `false` | Calculate baseload automatically |
