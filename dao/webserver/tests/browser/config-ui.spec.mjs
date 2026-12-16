@@ -274,7 +274,7 @@ test('numeric increments guide the controls and preserve typed precision on save
   const dcPower = itemField(battery, 'dc_to_bat_max_power').locator('[data-flex-fixed]')
   const gridPower = field(page, ['grid', 'max_power']).locator('input[type="number"]')
   await expect(capacity).toHaveAttribute('step', '0.1')
-  await expect(dcPower).toHaveAttribute('step', '10')
+  await expect(dcPower).toHaveAttribute('step', '100')
   await expect(gridPower).toHaveAttribute('step', '0.1')
   await capacity.fill('12.3')
   await capacity.press('ArrowUp')
@@ -463,7 +463,7 @@ test('machine program power values have a delete button in their input group', a
   await power.locator('[data-schema-array-add]').click()
   const row = power.locator('[data-schema-array-row]').last()
   await expect(row.locator('.input-group > input[type="number"]')).toHaveCount(1)
-  await expect(row.locator('input[type="number"]')).toHaveAttribute('step', '10')
+  await expect(row.locator('input[type="number"]')).toHaveAttribute('step', '100')
   await expect(row.locator('.input-group > button.input-group-btn.btn-outline.theme-danger[data-schema-array-remove]')).toHaveCount(1)
 })
 
@@ -638,7 +638,7 @@ test('numeric limits validate fixed values without restricting entity IDs', asyn
   await expect(input).toHaveAttribute('min', '0')
   await input.fill('0')
   expect(await input.evaluate(el => el.checkValidity())).toBe(false)
-  await input.fill('0.00001')
+  await input.fill('0.005')
   expect(await input.evaluate(el => el.checkValidity())).toBe(true)
   await toggle.check()
   await input.fill('sensor.optimizer_gap')
@@ -662,9 +662,9 @@ test('optimization inputs show their model defaults after clearing an override',
   await expect(weight).toHaveValue('')
   await expect(weight).toHaveAttribute('placeholder', '10.0 [DEFAULT]')
 
-  await gap.fill('0.01')
+  await gap.fill('0.001')
   await saveAndReload(page)
-  await expect(gap).toHaveValue('0.01')
+  await expect(gap).toHaveValue('0.001')
 
   await gap.fill('')
   await saveAndReload(page)

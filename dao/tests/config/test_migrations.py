@@ -39,7 +39,11 @@ def test_nested_settings_reject_conflicting_legacy_values():
 def test_migration_handles_both_v2_retry_spellings():
     from dao.prog.config.versions.v2 import ConfigurationV2
 
-    old = ConfigurationV2.model_validate({"config_version": 2, "meteoserver-key": "key"}).model_dump()
+    old = ConfigurationV2.model_validate({
+        "config_version": 2,
+        "homeassistant": {"ip port": None},
+        "meteoserver-key": "key",
+    }).model_dump()
     assert "meteoserver_attempts" in old and "meteoserver_attemps" in old
     assert migrate_v2_to_v3(old)["meteo"]["attempts"] == 2
     old["meteoserver_attemps"] = 5
