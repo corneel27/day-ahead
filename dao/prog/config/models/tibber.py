@@ -16,7 +16,6 @@ class TibberConfig(BaseModel):
         description="Tibber API token (can use !secret)",
         json_schema_extra={
             "x-help": "Tibber API access token. Get from Tibber app or developer portal. Use !secret for security. Required if using Tibber as price source.",
-            "x-ui-section": "Tibber",
             "x-validation-hint": "Use !secret for API tokens",
             "x-docs-url": "https://developer.tibber.com/",
         },
@@ -27,7 +26,6 @@ class TibberConfig(BaseModel):
         description="Tibber API URL",
         json_schema_extra={
             "x-help": "Tibber GraphQL API endpoint URL. Default is official API. Change only for testing or custom endpoints.",
-            "x-ui-section": "Tibber",
         },
     )
 
@@ -56,13 +54,13 @@ Tibber is an electricity supplier offering:
 1. Sign up for Tibber account
 2. Get API token from Tibber app:
    - Settings → Developer → Personal Token
-3. Store in secrets.json:
-   ```json
-   {"tibber_token": "your_token_here"}
+3. Store in secrets.yaml:
+   ```yaml
+   tibber_api_token: "your_token_here"
    ```
 4. Reference in config:
-   ```json
-   "api_token": "!secret tibber_token"
+   ```yaml
+   api_token: '!secret tibber_api_token'
    ```
 
 ## When to Use
@@ -85,6 +83,5 @@ Tibber is an electricity supplier offering:
 - Tibber provides next-day prices after ~13:00 CET
 - Combine with Tibber HA integration for full experience
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Tibber-Integration",
         },
     )

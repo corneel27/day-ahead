@@ -14,7 +14,6 @@ Skipped when ``mip`` is not installed.
 
 from __future__ import annotations
 
-import json
 import random
 import sys
 from pathlib import Path
@@ -31,9 +30,10 @@ for _p in (str(_REPO_ROOT), str(_PROG_DIR)):
 mip = pytest.importorskip("mip")
 from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, OptimizationStatus, xsum  # noqa: E402
 
+from dao.prog.config.loader import read_configuration  # noqa: E402
 from dao.prog.day_ahead import _link_pwl  # noqa: E402
 
-_OPTIONS_EXAMPLE = _REPO_ROOT / "dao" / "data" / "options_example.json"
+_OPTIONS_EXAMPLE = _REPO_ROOT / "dao" / "data" / "options_example.yaml"
 
 
 def _new_model() -> Model:
@@ -46,10 +46,10 @@ def _new_model() -> Model:
 
 
 def _example_charge_curve() -> list[tuple[float, float]]:
-    """The 13-point battery charge curve from options_example.json, as
+    """The battery charge curve from options_example.yaml, as
     (AC kW, DC kW) like ``ac_to_dc_samples`` / ``dc_from_ac_samples``."""
     with open(_OPTIONS_EXAMPLE, encoding="utf-8") as f:
-        stages = json.load(f)["battery"][0]["charge stages"]
+        stages = read_configuration(f, _OPTIONS_EXAMPLE)["battery"][0]["charge_stages"]
     return [
         (st["power"] / 1000, st["power"] * st["efficiency"] / 1000) for st in stages
     ]

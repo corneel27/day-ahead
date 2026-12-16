@@ -40,7 +40,7 @@ class TestDegreeDaysBaseTemperature:
         assert parse_heating(heating_with(15.5)).degree_days_base_temperature == 15.5
 
     def test_has_no_alias(self):
-        # A new option uses its plain field name as key in options.json; aliases are
+        # A new option uses its plain field name as key in options.yaml; aliases are
         # only kept for older options that need a backwards-compatible key.
         field = HeatingEnabled.model_fields["degree_days_base_temperature"]
         assert field.alias is None

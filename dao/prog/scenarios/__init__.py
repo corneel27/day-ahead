@@ -3,7 +3,7 @@
 A scenario is a small JSON object: a solve anchor, an hourly price array,
 an optional hourly solar array, a handful of Home Assistant entity
 overrides, and a list of expectations. The runner turns it into a synthetic
-da_debug.ReplayIO snapshot, built on top of dao/data/options_example.json,
+da_debug.ReplayIO snapshot, built on top of dao/data/options_example.yaml,
 solves it hermetically with no database, no Home Assistant, and no wall
 clock, and checks the expectations.
 

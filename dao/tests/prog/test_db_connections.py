@@ -10,13 +10,20 @@ from sqlalchemy.engine import make_url
 
 from dao.lib.db_connections import _build_db_da, _build_db_ha
 from dao.lib.db_manager import DBmanagerObj
+from dao.prog.config.versions.v2 import ConfigurationV2
+from dao.prog.config.versions.v3 import ConfigurationV3
+
+
+@pytest.fixture(params=[2, 3], ids=["v2", "v3"])
+def config_version(request):
+    return request.param
 
 
 @pytest.fixture(params=["sqlite", "mariadb", "postgresql"])
-def database(request, tmp_path):
+def database(request, tmp_path, config_version):
     backend = request.param
     options = {"engine": "sqlite", "database": "review.db", "db_path": str(tmp_path),
-               "server": None, "username": None, "password": None, "port": 0}
+               "server": None, "username": None, "password": None, "port": None}
     if backend != "sqlite":
         value = os.getenv(f"DAO_TEST_{backend.upper()}_URL")
         if not value or os.getenv("DAO_TEST_ALLOW_SCHEMA_RESET") != "1":
@@ -29,13 +36,22 @@ def database(request, tmp_path):
         options.update(engine=dialect, database="dao_dependency_" + uuid4().hex,
                        server=server.host, port=server.port or (3306 if dialect == "mysql" else 5432),
                        username=server.username,
-                       password=SimpleNamespace(resolve=lambda secrets: server.password))
-    config = SimpleNamespace(database_da=SimpleNamespace(**options),
-                             database_ha=SimpleNamespace(**options), time_zone="Europe/Amsterdam")
+                       password=server.password)
+    if config_version == 3:
+        config = ConfigurationV3.model_validate({
+            "prices": {"tariffs": [{"from": "2025-01-01"}]},
+            "dao": {"db": options, "time_zone": "Europe/Amsterdam"},
+            "homeassistant": {"db": options},
+        })
+    else:
+        config = ConfigurationV2.model_validate({
+            "database_da": options, "database_ha": options,
+            "time_zone": "Europe/Amsterdam", "meteoserver_key": "unused",
+        })
     url = DBmanagerObj.db_url(
         db_dialect=options["engine"], db_name=options["database"], db_path=options["db_path"],
         db_server=options["server"], db_user=options["username"], db_port=options["port"],
-        db_password=options["password"].resolve({}) if options["password"] else None,
+        db_password=options["password"],
     )
     try:
         yield SimpleNamespace(config=config, url=url)

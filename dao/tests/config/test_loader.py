@@ -6,7 +6,12 @@ import json
 
 import pytest
 
-from dao.prog.config.loader import ConfigurationLoader
+from dao.prog.config.loader import (
+    CURRENT_VERSION,
+    ConfigurationLoader,
+    read_configuration,
+    write_configuration,
+)
 
 
 @pytest.fixture
@@ -16,9 +21,10 @@ def temp_config_dir(tmp_path):
 
 
 @pytest.fixture
-def sample_unversioned_config():
+def sample_unversioned_config(prices):
     """Sample unversioned configuration."""
     return {
+        "prices": prices,
         "database ha": {
             "engine": "sqlite",
             "database": "test.db"
@@ -51,8 +57,8 @@ class TestConfigurationLoader:
     
     def test_load_secrets(self, temp_config_dir, sample_secrets):
         """Test loading secrets via property."""
-        config_path = temp_config_dir / "options.json"
-        secrets_path = temp_config_dir / "secrets.json"
+        config_path = temp_config_dir / "options.yaml"
+        secrets_path = temp_config_dir / "secrets.yaml"
         
         config_path.write_text(json.dumps({}))
         secrets_path.write_text(json.dumps(sample_secrets))
@@ -64,8 +70,8 @@ class TestConfigurationLoader:
     
     def test_load_secrets_file_missing(self, temp_config_dir):
         """Test loading when secrets file doesn't exist."""
-        config_path = temp_config_dir / "options.json"
-        secrets_path = temp_config_dir / "nonexistent_secrets.json"
+        config_path = temp_config_dir / "options.yaml"
+        secrets_path = temp_config_dir / "nonexistent_secrets.yaml"
         
         config_path.write_text(json.dumps({}))
         
@@ -75,60 +81,64 @@ class TestConfigurationLoader:
         assert secrets == {}
     
     def test_migrate_unversioned_to_v0(self, temp_config_dir, sample_unversioned_config):
-        """Test migration from unversioned to v0."""
+        """Test migration from unversioned to current version."""
         config_path = temp_config_dir / "options.json"
         config_path.write_text(json.dumps(sample_unversioned_config))
-        
+
         loader = ConfigurationLoader(config_path)
         loader.load_and_validate()
-        
+
         # Config file should have been updated with a version field
-        migrated = json.loads(config_path.read_text())
-        assert migrated["config_version"] == 0
-    
+        with loader.config_path.open(encoding="utf-8") as f:
+            migrated = read_configuration(f, loader.config_path)
+        assert migrated["config_version"] == CURRENT_VERSION
+
     def test_backup_creation(self, temp_config_dir, sample_unversioned_config):
         """Test backup creation before migration."""
         config_path = temp_config_dir / "options.json"
         backup_path = temp_config_dir / "options_unversioned.json"
-        
+
         config_path.write_text(json.dumps(sample_unversioned_config))
-        
+
         loader = ConfigurationLoader(config_path)
         loader.load_and_validate()
-        
+
         # Backup should exist with the pre-migration version name
         assert backup_path.exists()
-        
+
         # Backup should contain original data
         backup_data = json.loads(backup_path.read_text())
         assert backup_data == sample_unversioned_config
-    
-    def test_save_preserves_unknown_keys(self, temp_config_dir):
+
+    def test_save_preserves_unknown_keys(self, temp_config_dir, prices):
         """Test that saving preserves unknown keys."""
-        config_path = temp_config_dir / "options.json"
-        
+        config_path = temp_config_dir / "options2.yaml"
+
         original_data = {
-            "meteoserver-key": "test_api_key",
+            "prices": prices,
+            "meteoserver_key": "test_api_key",
             "unknown_field": "should_be_kept",
-            "config_version": 0
+            "config_version": CURRENT_VERSION,
         }
-        
-        config_path.write_text(json.dumps(original_data))
-        
+
+        with config_path.open("w", encoding="utf-8") as f:
+            write_configuration(original_data, f, config_path)
+
         loader = ConfigurationLoader(config_path)
         loader.load_and_validate()
-        
+
         # Save with only known fields
         new_data = {
-            "meteoserver-key": "updated_api_key",
-            "config_version": 0
+            "meteoserver_key": "updated_api_key",
+            "config_version": CURRENT_VERSION,
         }
-        
+
         loader.save(new_data)
-        
+
         # Read back and check
-        saved_data = json.loads(config_path.read_text())
-        
-        assert saved_data["meteoserver-key"] == "updated_api_key"
+        with loader.config_path.open(encoding="utf-8") as f:
+            saved_data = read_configuration(f, loader.config_path)
+
+        assert saved_data.get("meteoserver_key") == "updated_api_key" or saved_data.get("weather", {}).get("meteoserver_key") == "updated_api_key"
         assert saved_data["unknown_field"] == "should_be_kept"
-        assert saved_data["config_version"] == 0
+        assert saved_data["config_version"] == CURRENT_VERSION

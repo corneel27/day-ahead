@@ -1,8 +1,8 @@
 """The sanitised base config every scenario builds on.
 
-dao/data/options_example.json (name "options_example", the default) is the
+dao/data/options_example.yaml (name "options_example", the default) is the
 source of truth for the single-EV corpus. It is kept current as features
-land, carries "config_version": 2, and validates as a ConfigurationV2 on its
+land, carries "config_version": 3, and validates as a ConfigurationV3 on its
 own, with no migration needed. options_2ev.json (name "options_2ev"), a
 sibling of this file, is the same config plus a second EV, a Tesla, for the
 two-car and Tesla-targeting EV cases that ask for it through the scenario's
@@ -32,7 +32,7 @@ from pathlib import Path
 _DAO_DATA = Path(__file__).resolve().parents[3] / "dao" / "data"
 _PACKAGE_DIR = Path(__file__).resolve().parent
 
-OPTIONS_EXAMPLE = _DAO_DATA / "options_example.json"
+OPTIONS_EXAMPLE = _DAO_DATA / "options_example.yaml"
 OPTIONS_2EV = _PACKAGE_DIR / "options_2ev.json"
 
 OPTIONS_SOURCES = {
@@ -55,7 +55,7 @@ def _sanitised_options(name: str) -> dict:
             f"unknown scenario options source {name!r}; known: {sorted(OPTIONS_SOURCES)}"
         ) from None
 
-    tmp = Path(tempfile.mkdtemp(prefix="dao-scenario-cfg-")) / "options.json"
+    tmp = Path(tempfile.mkdtemp(prefix="dao-scenario-cfg-")) / f"options{source.suffix}"
     shutil.copy(source, tmp)
     config_model = ConfigurationLoader(tmp).load_and_validate()
 

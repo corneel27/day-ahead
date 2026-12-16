@@ -16,8 +16,7 @@ class NotificationsConfig(BaseModel):
         alias="notification entity",
         description="HA entity for notifications",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
-            "x-ui-section": "Notification Settings",
+            "x-help": "Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
             "x-ui-widget-filter": "notify",
         },
     )
@@ -26,7 +25,6 @@ class NotificationsConfig(BaseModel):
         description="Send notification on startup",
         json_schema_extra={
             "x-help": "Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.",
-            "x-ui-section": "Notification Settings",
         },
     )
     berekening: bool = Field(
@@ -34,7 +32,6 @@ class NotificationsConfig(BaseModel):
         description="Send notification on calculation completion",
         json_schema_extra={
             "x-help": "Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).",
-            "x-ui-section": "Notification Settings",
         },
     )
     last_activity_entity: EntityId | None = Field(
@@ -42,8 +39,7 @@ class NotificationsConfig(BaseModel):
         alias="last activity entity",
         description="HA entity to track last activity timestamp",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to update with last activity timestamp. Useful for monitoring and automations. Example: 'input_datetime.dao_last_run'.",
-            "x-ui-section": "Notification Settings",
+            "x-help": "Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.",
             "x-ui-widget-filter": "input_datetime,datetime,sensor",
         },
     )
@@ -53,7 +49,7 @@ class NotificationsConfig(BaseModel):
         populate_by_name=True,
         loc_by_alias=False,
         json_schema_extra={
-            "x-ui-group": "Integration",
+            "x-ui-group": "Notifications",
             "x-icon": "bell",
             "x-order": 14,
             "x-help": """# Notifications Configuration
@@ -80,7 +76,7 @@ Configure Home Assistant notifications for optimization events.
 1. Configure notification service in HA
 2. Set notification_entity to your service
 3. Enable desired notification types
-4. Optional: Track activity with timestamp entity
+4. Track activity with timestamp entity
 
 ## Tips
 
@@ -89,6 +85,5 @@ Configure Home Assistant notifications for optimization events.
 - Disable during testing to avoid notification spam
 - Consider automations based on last_activity_entity
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Notifications",
         },
     )

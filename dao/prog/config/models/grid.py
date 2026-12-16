@@ -18,7 +18,8 @@ class GridConfig(BaseModel):
         json_schema_extra={
             "x-help": "Maximum power available from grid connection in kilowatts. Based on your main fuse/circuit breaker rating. Typical residential: 1-phase=7.4kW (32A), 3-phase=17kW (25A) or 25kW (35A). Prevents optimization from exceeding grid capacity.",
             "x-unit": "kW",
-            "x-validation-hint": "Must be > 0, typical 7-25 kW for residential",
+            "x-ui-step": 0.1,
+            "x-validation-hint": "Must be > 0",
         },
     )
 
@@ -27,10 +28,9 @@ class GridConfig(BaseModel):
         alias="entity balance switch",
         description="HA entity for grid balancing switch",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to enable/disable grid balancing mode. "
+            "x-help": "Used to enable/disable grid balancing mode. "
             "Used for frequency regulation participation or grid services.",
-            "x-ui-section": "Power Configuration",
-            "x-ui-widget-filter": "switch",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
     entity_grid_setpoint: EntityId | None = Field(
@@ -38,9 +38,8 @@ class GridConfig(BaseModel):
         alias="entity grid setpoint",
         description="HA entity for the grid setpoint",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to save the average calculated power on "
+            "x-help": "Used to save the average calculated power on "
             "the grid-point. Can be used for XOM-regulation.",
-            "x-ui-section": "Power Configuration",
         },
     )
 
@@ -77,6 +76,5 @@ Optimizer ensures combined consumption never exceeds this limit:
 - System will prioritize loads within this constraint
 - Consider upgrade if frequently hitting limits
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Grid-Configuration",
         },
     )

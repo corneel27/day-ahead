@@ -14,6 +14,7 @@ from .unversioned_to_v0 import migrate_unversioned_to_v0
 # Uncomment when creating v0→v1 migration:
 from .v0_to_v1 import migrate_v0_to_v1
 from .v1_to_v2 import migrate_v1_to_v2
+from .v2_to_v3 import IgnoredSettings, migrate_v2_to_v3
 
 logger = logging.getLogger(__name__)
 
@@ -24,16 +25,23 @@ MIGRATIONS: dict[tuple[int, int], callable] = {
     # Uncomment when creating v0→v1 migration:
     (0, 1): migrate_v0_to_v1,
     (1, 2): migrate_v1_to_v2,
+    (2, 3): migrate_v2_to_v3,
 }
 
 
-def migrate_config(config_data: dict[str, Any], target_version: int) -> dict[str, Any]:
+def migrate_config(
+    config_data: dict[str, Any],
+    target_version: int,
+    *,
+    ignored_settings: IgnoredSettings | None = None,
+) -> dict[str, Any]:
     """
     Migrate configuration to target version.
 
     Args:
         config_data: Raw configuration dictionary
         target_version: Target version to migrate to
+        ignored_settings: Optional collector for settings shadowed in v2
 
     Returns:
         Migrated configuration dictionary
@@ -63,9 +71,12 @@ def migrate_config(config_data: dict[str, Any], target_version: int) -> dict[str
             # Just update version number if no migration defined
             config_data["config_version"] = next_version
         else:
-            logger.info(f"Migrating from v{current_version} to v{next_version}")
+            logger.info(f"Migrating configuration from v{current_version} to v{next_version}")
             migration_func = MIGRATIONS[migration_key]
-            config_data = migration_func(config_data)
+            if migration_key == (2, 3) and ignored_settings is not None:
+                config_data = migration_func(config_data, ignored_settings=ignored_settings)
+            else:
+                config_data = migration_func(config_data)
 
         current_version = next_version
 

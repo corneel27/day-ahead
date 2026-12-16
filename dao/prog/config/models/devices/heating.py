@@ -19,7 +19,7 @@ class HeatingStage(BaseModel):
         json_schema_extra={
             "x-help": "Maximum electrical power consumption for this heating stage in watts. Heat pumps often have multiple stages (e.g., compressor speeds).",
             "x-unit": "W",
-            "x-ui-section": "General",
+            "x-ui-step": 100,
             "x-validation-hint": "Must be >= 0, stages must be sorted ascending",
         },
     )
@@ -29,7 +29,7 @@ class HeatingStage(BaseModel):
         json_schema_extra={
             "x-help": "Coefficient of Performance (COP) at this power level. COP = heat_output / electrical_input. Typical values: 3.0-5.0 (3-5x more heat than electricity used).",
             "x-unit": "ratio",
-            "x-ui-section": "General",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Must be > 0, typically 2.5-5.5",
         },
     )
@@ -40,7 +40,6 @@ class HeatingStage(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-help": "Define heat pump performance curve by power stages and corresponding COP values. Multiple stages allow accurate modeling of variable-speed compressors.",
-            "x-ui-section": "General",
         },
     )
 
@@ -54,7 +53,6 @@ class HeatingDisabled(BaseModel):
         description="Whether heating system is present/enabled",
         json_schema_extra={
             "x-help": "Set to false to disable heating system optimization entirely. No other fields are required.",
-            "x-ui-section": "General",
         },
     )
 
@@ -79,7 +77,6 @@ class HeatingEnabled(BaseModel):
         description="Whether heating system is present/enabled",
         json_schema_extra={
             "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.",
-            "x-ui-section": "General",
         },
     )
     entity_hp_enabled: EntityId | None = Field(
@@ -87,8 +84,7 @@ class HeatingEnabled(BaseModel):
         alias="entity hp enabled",
         description="HA binary sensor for heat pump enabled status",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant binary sensor indicating if heat pump is enabled and operational. System will only optimize when enabled.",
-            "x-ui-section": "Sensors",
+            "x-help": "Home Assistant binary sensor indicating if heat pump is enabled and operational. System will only optimize when enabled.",
             "x-ui-widget-filter": "binary_sensor",
         },
     )
@@ -99,7 +95,7 @@ class HeatingEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Multiplier for degree-day heat demand calculation. Adjust based on building insulation and heat loss. Higher = more heat needed. Typical: 0.5-2.0.",
             "x-unit": "factor",
-            "x-ui-section": "Configuration",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Must be > 0, typically 0.5-10.0",
         },
     )
@@ -115,7 +111,7 @@ class HeatingEnabled(BaseModel):
             "Raise it if your heating starts at a higher outdoor temperature, lower it for a well-insulated house. "
             "Default: 16 °C.",
             "x-unit": "°C",
-            "x-ui-section": "Configuration",
+            "x-ui-step": 0.1,
             "x-validation-hint": "Between 0 and 30, typically 15-18",
         },
     )
@@ -124,7 +120,6 @@ class HeatingEnabled(BaseModel):
         description="Adjustment mode",
         json_schema_extra={
             "x-help": "Heat pump control mode: 'on/off' = simple binary control, 'power' = variable power control, 'heating curve' = adjust heating curve based on weather.",
-            "x-ui-section": "Configuration",
         },
     )
     stages: list[HeatingStage] = Field(
@@ -136,7 +131,6 @@ class HeatingEnabled(BaseModel):
             "Multiple stages model variable-speed compressors. "
             "Must be sorted by power ascending. "
             "When a 0 W stage is missed this is supplied by the program.",
-            "x-ui-section": "Power Stages",
             "x-validation-hint": "Required for 'power' and 'heating curve' adjustment; must be sorted by max_power",
         },
     )
@@ -144,14 +138,13 @@ class HeatingEnabled(BaseModel):
         default=[],
         description="COP factor per outdoor temperature",
         json_schema_extra={
-            "x-help": "Optional: how the COP changes with the outdoor temperature. "
+            "x-help": "How the COP changes with the outdoor temperature. "
             "Each point gives a factor on all stage COPs at an outdoor temperature; "
             "between points the factor is interpolated linearly, outside them the nearest point's factor is used. "
             "The stage COPs are then the COPs at the temperature where the factor is 1.0 (e.g. 7 °C). "
             "For every interval the factor at the forecast temperature (meteo) is used, "
             "so the heat pump is planned in the warmer hours when the higher COP outweighs the price. "
             "Empty: the stage COPs are used for every temperature.",
-            "x-ui-section": "Power Stages",
             "x-validation-hint": "Sorted by temperature (ascending), factors > 0",
         },
     )
@@ -160,8 +153,7 @@ class HeatingEnabled(BaseModel):
         alias="entity adjust heating curve",
         description="HA entity to adjust heating curve",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant entity to adjust heating curve. Used when adjustment mode is 'heating curve'. Controls water temperature based on outdoor temperature.",
-            "x-ui-section": "Controls",
+            "x-help": "Used to adjust heating curve. Used when adjustment mode is 'heating curve'. Controls water temperature based on outdoor temperature.",
             "x-ui-widget-filter": "number,input_number",
         },
     )
@@ -170,9 +162,9 @@ class HeatingEnabled(BaseModel):
         alias="adjustment factor",
         description="Factor for heating curve adjustment",
         json_schema_extra={
-            "x-help": "Optional: Multiplier for heating curve adjustments. Higher values = more aggressive adjustments. Typical: 0.5-2.0.",
+            "x-help": "Multiplier for heating curve adjustments. Higher values = more aggressive adjustments. Typical: 0.5-2.0.",
             "x-unit": "factor",
-            "x-ui-section": "Configuration",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Typically 0.5-2.0 if specified",
         },
     )
@@ -184,7 +176,6 @@ class HeatingEnabled(BaseModel):
         json_schema_extra={
             "x-help": "Minimum number of consecutive time intervals heat pump must run once started. Prevents excessive on/off cycling which reduces efficiency and equipment life. Typical: 2-4 intervals (2-4 hours).",
             "x-unit": "intervals",
-            "x-ui-section": "Configuration",
             "x-validation-hint": "Must be >= 1, typically 2-4 for 1h intervals",
         },
     )
@@ -193,9 +184,8 @@ class HeatingEnabled(BaseModel):
         alias="entity hp heat produced",
         description="HA entity for heat produced",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor showing total heat energy produced. Used for monitoring and validation.",
+            "x-help": "Home Assistant sensor showing total heat energy produced. Used for monitoring and validation.",
             "x-unit": "kWh",
-            "x-ui-section": "Sensors",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -204,9 +194,8 @@ class HeatingEnabled(BaseModel):
         alias="entity hp heat demand",
         description="HA entity for heat demand",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor showing current heat demand. Can be used instead of degree-day calculation for more accurate demand forecasting.",
+            "x-help": "Home Assistant sensor showing current heat demand. Can be used instead of degree-day calculation for more accurate demand forecasting.",
             "x-unit": "W",
-            "x-ui-section": "Sensors",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -215,9 +204,8 @@ class HeatingEnabled(BaseModel):
         alias="entity avg outside temp",
         description="HA entity for average temperature",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor for outdoor average temperature. Used when working with adjustment = on/off.",
+            "x-help": "Home Assistant sensor for outdoor average temperature. Used when working with adjustment = on/off.",
             "x-unit": "°C",
-            "x-ui-section": "Sensors",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -226,9 +214,8 @@ class HeatingEnabled(BaseModel):
         alias="entity hp cop",
         description="HA entity for heat pump COP",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor showing current COP. Can be used for monitoring or to override stage-based COP calculations.",
+            "x-help": "Current COP, used for monitoring or to override stage-based COP calculations.",
             "x-unit": "ratio",
-            "x-ui-section": "Sensors",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -237,9 +224,8 @@ class HeatingEnabled(BaseModel):
         alias="entity hp power",
         description="HA entity for heat pump power",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant sensor showing current electrical power consumption. Used for monitoring and validation.",
+            "x-help": "Home Assistant sensor showing current electrical power consumption. Used for monitoring and validation.",
             "x-unit": "kW",
-            "x-ui-section": "Sensors",
             "x-ui-widget-filter": "sensor",
         },
     )
@@ -248,9 +234,8 @@ class HeatingEnabled(BaseModel):
         alias="entity hp switch",
         description="HA entity to control heat pump on/off",
         json_schema_extra={
-            "x-help": "Optional: Home Assistant switch to control heat pump on/off. Used by scheduler to execute optimized heating schedule.",
-            "x-ui-section": "Controls",
-            "x-ui-widget-filter": "switch",
+            "x-help": "Home Assistant switch to control heat pump on/off. Used by scheduler to execute optimized heating schedule.",
+            "x-ui-widget-filter": "switch,input_boolean",
         },
     )
 
@@ -261,7 +246,6 @@ class HeatingEnabled(BaseModel):
         json_schema_extra={
             "title": "HeatingConfig",
             "x-ui-group": "Heating",
-            "x-ui-section": "Heating",
             "x-icon": "heat-pump",
             "x-order": 4,
             "x-help": """# Heat Pump Configuration

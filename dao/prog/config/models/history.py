@@ -14,10 +14,9 @@ class HistoryConfig(BaseModel):
         ge=1,
         description="Number of days to retain historical data",
         json_schema_extra={
-            "x-help": "Number of days to retain optimization history in database. Older data is automatically cleaned up. Longer retention enables better trend analysis but increases database size. Minimum 1 day.",
+            "x-help": "Number of days to retain optimization history in database. Older data is automatically cleaned up. Longer retention enables better trend analysis but increases database size. Typical 7-30 days",
             "x-unit": "days",
-            "x-ui-section": "History",
-            "x-validation-hint": "Must be >= 1, typical 7-30 days",
+            "x-validation-hint": "Must be >= 1",
         },
     )
 
@@ -62,6 +61,5 @@ Control how long optimization history is retained in the database.
 - Old data cleaned up automatically
 - Increase for detailed cost analysis
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/History-Configuration",
         },
     )

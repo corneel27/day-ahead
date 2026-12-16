@@ -18,7 +18,8 @@ START = dt.datetime(2026, 11, 11, tzinfo=dt.UTC)
 @pytest.fixture
 def prices():
     config = SimpleNamespace(
-        interval="1hour",
+        config_version=3,
+        optimize=SimpleNamespace(interval="1hour"),
         tibber=SimpleNamespace(
             api_token=Mock(resolve=Mock(return_value="test-token")), api_url=None
         ),

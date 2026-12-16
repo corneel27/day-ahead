@@ -46,18 +46,18 @@ APT_PACKAGES="build-essential pkg-config libmariadb-dev pip python3 python3-venv
 ZYPPER_PACKAGES="pkg-config libmariadb-devel python3-pip python3 npm python3-devel gcc make"
 
 copy_config_if_missing() {
-  if [ ! -f "${DATA_DIR}/options.json" ]; then
-    echo "options.json missing; copy options_example.json"
-    cp "${DATA_DIR}/options_example.json" "${DATA_DIR}/options.json"
+  if [ ! -f "${DATA_DIR}/options.json" ] && [ ! -f "${DATA_DIR}/options.yaml" ] && [ ! -f "${DATA_DIR}/options.yml" ]; then
+    echo "options.yaml missing; copy options_start.yaml"
+    cp "${DATA_DIR}/options_start.yaml" "${DATA_DIR}/options.yaml"
   fi
 
-  if [ ! -f "${DATA_DIR}/secrets.json" ]; then
-    if [ -f "${DATA_DIR}/secrets_vb.json" ]; then
-      echo "secrets.json missing; copy secrets_vb.json"
-      cp "${DATA_DIR}/secrets_vb.json" "${DATA_DIR}/secrets.json"
+  if [ ! -f "${DATA_DIR}/secrets.json" ] && [ ! -f "${DATA_DIR}/secrets.yaml" ] && [ ! -f "${DATA_DIR}/secrets.yml" ]; then
+    if [ -f "${DATA_DIR}/secrets_vb.yaml" ]; then
+      echo "secrets.yaml missing; copy secrets_vb.yaml"
+      (umask 077; cp "${DATA_DIR}/secrets_vb.yaml" "${DATA_DIR}/secrets.yaml")
     else
-      echo "secrets.json missing; create empty secrets.json"
-      printf '{}\n' > "${DATA_DIR}/secrets.json"
+      echo "secrets.yaml missing; create empty secrets.yaml"
+      (umask 077; printf '{}\n' > "${DATA_DIR}/secrets.yaml")
     fi
   fi
 }

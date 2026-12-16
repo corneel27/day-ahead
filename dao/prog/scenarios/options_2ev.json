@@ -14,9 +14,6 @@
   "prices": {
     "source day ahead": "nordpool",
     "entsoe-api-key": "!secret entsoe-api-key",
-    "regular high": 0.5,
-    "regular low": 0.4,
-    "switch to low": 23,
     "energy taxes consumption": {
       "2022-01-01": 0.06729,
       "2023-01-01": 0.12599,
@@ -89,7 +86,6 @@
   "graphical backend": "",
   "graphics": {
     "style": "dark_background",
-    "show": "true",
     "battery balance": "True",
     "prices consumption": "True",
     "prices production": "False",

@@ -1,0 +1,248 @@
+.config-search {
+  max-width: 32rem;
+}
+
+.config-search-jump .accordion-item::details-content {
+  transition: none;
+}
+
+// Main field grid and subsection headings.
+#config-form input[type="checkbox"] {
+  width: 1.8rem;
+  height: 1.8rem;
+  flex: none;
+  margin-top: 0;
+  vertical-align: middle;
+}
+#config-form .input-group-text input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.config-grid {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-5);
+  overflow: hidden;
+}
+
+.config-grid .table > :not(caption) > * > * { vertical-align: top; }
+
+.config-row {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(160px, 3.5fr) minmax(200px, 4.5fr);
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem;
+  align-items: start;
+  border-bottom: 1px solid var(--border-color);
+
+  &:last-child { border-bottom: none; }
+  &:nth-child(even) { background-color: var(--bg-2); }
+  &[hidden] { display: none !important; }
+}
+
+.config-subsection {
+  margin: 0.5rem;
+  border-inline-start: 2px solid var(--border-color);
+}
+
+.config-subsection-header {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+  background-color: var(--secondary-bg);
+  border-bottom: 1px solid var(--border-color);
+}
+
+#config-accordion summary {
+  gap: 0.5rem;
+  list-style: none;
+
+  &::-webkit-details-marker { display: none; }
+}
+
+#config-accordion .accordion-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  margin-inline-start: 0;
+  transition: transform 0.2s ease;
+}
+
+#config-accordion details[open] > summary > .accordion-icon {
+  transform: rotate(180deg);
+}
+
+.config-col-icon {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 0.375rem;
+}
+
+.config-col-key {
+  display: flex;
+  flex-direction: column;
+  padding-top: 0.375rem;
+  min-width: 0;
+  align-self: start;
+
+  > label {
+    margin-bottom: 0;
+    word-break: break-word;
+  }
+}
+
+.config-col-value {
+  min-width: 0;
+  align-self: start;
+}
+
+.config-entity-choices {
+  position: fixed;
+  inset: auto;
+  z-index: 20;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  color: inherit;
+  background: var(--bg-2);
+  border: 1px solid var(--border-color);
+  border-radius: 0.25rem;
+  box-shadow: 0 0.25rem 0.5rem #0003;
+}
+
+.config-entity-choices[hidden] { display: none; }
+.config-entity-choices[data-popper-reference-hidden] { visibility: hidden; }
+
+.config-entity-choice {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: var(--bg-3); }
+}
+
+.config-model-list-row .config-col-value { grid-column: 2 / -1; }
+.config-model-editor[hidden] { display: none; }
+
+// Help controls and content.
+.config-help-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--fg-3);
+  cursor: pointer;
+
+  &:hover, &:focus-visible, &[aria-expanded="true"] {
+    color: var(--info-fg);
+  }
+}
+
+#config-accordion summary > .config-help-btn {
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+}
+
+.config-help-content {
+  min-inline-size: 0;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--bg-3);
+  border-left: 3px solid var(--info-fg);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 0 0.375rem;
+    font-size: 1em;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  h1 { font-size: 1rem; }
+  h2 { font-size: 0.9375rem; }
+
+  :is(p, ul, ol, dl, pre, blockquote, table) { margin-block-end: 0.5rem; }
+  > :last-child { margin-block-end: 0; }
+
+  pre {
+    overflow-x: auto;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--bg-body);
+    border-radius: 0.25rem;
+  }
+}
+
+.config-subsection > .config-help-content { margin: 0.5rem 0.75rem; }
+.accordion-body > .config-help-content,
+.config-col-value > .config-help-content,
+.config-horizontal .config-help-content { margin-bottom: 0.5rem; }
+
+// Nested model fields and hourly inputs.
+#config-form [data-json-add-type] { max-width: 10rem; }
+#config-form [data-json-key] { max-width: 14rem; }
+
+.config-horizontal {
+  display: grid;
+  grid-template-columns: minmax(140px, 3.5fr) minmax(180px, 4.5fr);
+  gap: 0.5rem 1rem;
+  align-items: start;
+
+  > div { min-width: 0; }
+  > .config-schema-heading { padding-top: 0.375rem; }
+}
+
+.config-schema-heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.config-horizontal-section > div {
+  grid-column: 1 / -1;
+  border-left: 2px solid var(--bs-border-color, #dee2e6);
+  padding-left: 1rem;
+  margin-left: 0.25rem;
+}
+
+.config-hour {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  input { min-width: 0; }
+}
+
+// Schedule table columns.
+.config-schedule-time { width: 35%; }
+.config-schedule-action { width: 50%; }
+.config-schedule-remove { width: 15%; }
+
+@media (max-width: 768px) {
+  .config-row {
+    grid-template-columns: 2rem 1fr;
+    gap: 0.5rem;
+  }
+  .config-col-key { grid-column: 2 / -1; }
+  .config-col-value { grid-column: 1 / -1; }
+  .config-model-list-row .config-col-value {
+    grid-column: 1 / -1;
+    padding-left: 1rem;
+  }
+  .config-horizontal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}

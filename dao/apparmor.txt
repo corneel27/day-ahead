@@ -27,7 +27,7 @@ profile day_ahead_opt flags=(attach_disconnected,mediate_deleted) {
   /usr/lib/bashio/** ix,
   /tmp/** rwk,
 
-  # Access to options.json and other files within your addon
+  # Access to options.yaml and other files within your addon
   /data/** rw,
   /config/** rw,
   /share/** rw,

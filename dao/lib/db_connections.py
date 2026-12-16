@@ -38,7 +38,7 @@ def _build_db_da(
     check_create: bool = False,
 ) -> DBmanagerObj | None:
     """Construct a DBmanagerObj for the Day Ahead database."""
-    db = config.database_da
+    db = config.dao.db if config.config_version >= 3 else config.database_da
     kwargs = {
         "db_dialect": db.engine,
         "db_name": db.database,
@@ -68,7 +68,7 @@ def _build_db_ha(
     secrets: dict,
 ) -> DBmanagerObj | None:
     """Construct a DBmanagerObj for the Home Assistant database."""
-    db = config.database_ha
+    db = config.homeassistant.db if config.config_version >= 3 else config.database_ha
     kwargs = {
         "db_dialect": db.engine,
         "db_name": db.database,

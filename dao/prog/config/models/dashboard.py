@@ -16,7 +16,7 @@ class DashboardConfig(BaseModel):
         json_schema_extra={
             "x-help": "Port number for DAO web dashboard. Access at http://homeassistant.local:PORT. Must be between 1024-65535 (non-privileged ports).",
             "x-unit": "port",
-            "x-validation-hint": "1024-65535, default 5000",
+            "x-validation-hint": "1024-65535",
         },
     )
 
@@ -25,7 +25,6 @@ class DashboardConfig(BaseModel):
         loc_by_alias=False,
         json_schema_extra={
             "x-ui-group": "Integration",
-            "x-ui-section": "Dashboard",
             "x-icon": "view-dashboard",
             "x-order": 16,
             "x-help": """# Dashboard Configuration
@@ -61,6 +60,5 @@ Access dashboard at:
 - Use reverse proxy for external access
 - Dashboard updates after each optimization
 """,
-            "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Dashboard",
         },
     )
