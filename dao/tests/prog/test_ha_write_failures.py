@@ -292,3 +292,35 @@ def test_optimization_finishes_after_home_assistant_write_failures(
     assert f"Home Assistant set_value mislukt voor {schedule}" in caplog.text
     expected_error = "text too long" if reject_write else "teruggelezen tekst wijkt af"
     assert expected_error in caplog.text
+
+
+@pytest.mark.parametrize("switch_state", ["off", "on"])
+@pytest.mark.parametrize("reject_reset", [False, True])
+def test_ev_clears_previous_stop_time(switch_state, reject_reset):
+    calc = DaCalc.__new__(DaCalc)
+    calc.debug = False
+    calc.set_value = Mock()
+    calc.turn_on = Mock()
+    calc.turn_off = Mock()
+    calc.call_service = Mock()
+
+    if reject_reset:
+        calc.call_service.side_effect = BadRequest("reset rejected")
+
+    calc._dispatch_ev(
+        "EV", "switch.charger", "number.ampere",
+        switch_state, 16, "input_datetime.stop", None,
+    )
+
+    calc.call_service.assert_called_once_with(
+        entity_id="input_datetime.stop",
+        service="set_datetime",
+        datetime="2000-01-01 00:00:00",
+    )
+
+    if switch_state == "off" and not reject_reset:
+        calc.turn_on.assert_called_once_with(
+            entity_id="switch.charger"
+        )
+    else:
+        calc.turn_on.assert_not_called()

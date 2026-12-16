@@ -41,9 +41,14 @@ class Scenario:
     id: str
     description: str
 
-    # solve anchor: "YYYY-MM-DD HH:MM" (naive, on the hour). The frozen
-    # clock is pinned here and every hourly array starts here.
+    # solve anchor: "YYYY-MM-DD HH:MM" (naive, on the hour). The
+    # price grid and every hourly array start here.
     start: str
+
+    # Actual calculation start relative to the price grid anchor.
+    # Excludes the final minute, when DAO advances to the next interval.
+    # Relative EV deadlines remain anchored to start.
+    start_offset_seconds: int = 0
 
     # hourly €/kWh. cons length defines the fixed (day-ahead) part of the
     # horizon in hours. prod defaults to cons.

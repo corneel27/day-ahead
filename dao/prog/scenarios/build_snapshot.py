@@ -173,7 +173,9 @@ def build_snapshot(scenario: Scenario, *, config: dict | None = None, ev_states:
         "meta": {
             "schema_version": getattr(da_debug, "SCHEMA_VERSION", 1),
             "schema_min_supported": getattr(da_debug, "SCHEMA_MIN_SUPPORTED", 1),
-            "captured_at": start.isoformat(),
+            "captured_at": (start + dt.timedelta(
+                seconds=scenario.start_offset_seconds
+            )).isoformat(),
             "interval": "15min",
             "solver_threads": 1,
             "strategy": "minimize cost",
