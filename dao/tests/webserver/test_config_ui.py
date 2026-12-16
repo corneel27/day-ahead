@@ -161,8 +161,8 @@ class TestConfigForm:
             ("homeassistant", "home-assistant_v2.db", "/homeassistant"),
         ):
             for name, placeholder in (
-                ("database", f"{filename} [DEFAULT]"),
-                ("db_path", f"{directory} [DEFAULT]"),
+                ("database", f"[Not set, defaults to:] {filename}"),
+                ("db_path", f"[Not set, defaults to:] {directory}"),
                 ("password", "[Not set]"),
             ):
                 field = fields[(root, "db", name)]
@@ -174,10 +174,10 @@ class TestConfigForm:
         sections = build_form_sections(ConfigurationV3, config)
         fields = {field["path"]: field for section in sections for field in section["fields"]}
         for path, placeholder in (
-            (("optimize", "max_gap"), "0.005 [DEFAULT]"),
-            (("dao", "dashboard_port"), "5000 [DEFAULT]"),
-            (("dao", "graphics", "style"), "dark_background [DEFAULT]"),
-            (("prices", "prediction", "extension"), "0 [DEFAULT]"),
+            (("optimize", "max_gap"), "[Not set, defaults to:] 0.005"),
+            (("dao", "dashboard_port"), "[Not set, defaults to:] 5000"),
+            (("dao", "graphics", "style"), "[Not set, defaults to:] dark_background"),
+            (("prices", "prediction", "extension"), "[Not set, defaults to:] 0"),
         ):
             field = fields[path]
             assert field["value"] is None
@@ -190,17 +190,23 @@ class TestConfigForm:
         assert updated == config
         assert fields[("meteo", "attempts")]["placeholder"] is None
 
-    def test_choice_defaults_are_distinct_from_explicit_null(self):
-        config = {"meteo": {"history_source": None}}
+    @pytest.mark.parametrize(("name", "default", "override"), [
+        ("history_source", "knmi", "openmeteo"),
+        ("model", "harmonie", "gfs"),
+    ])
+    def test_null_meteo_choices_use_the_default_option(self, name, default, override):
+        config = {"meteo": {name: None}}
         sections = build_form_sections(ConfigurationV3, config)
-        history = next(field for section in sections for field in section["fields"]
-                       if field["path"] == ("meteo", "history_source"))
-        assert history["default_text"] == "knmi"
-        assert history["use_default_option"] is False
-        assert apply_form_values(config, sections, {history["path_key"]: ""}) == config
+        choice = next(field for section in sections for field in section["fields"]
+                      if field["path"] == ("meteo", name))
+        assert choice["default_text"] == default
+        assert choice["use_default_option"] is True
         assert apply_form_values(
-            config, sections, {history["path_key"]: history["default_option"]}
+            config, sections, {choice["path_key"]: choice["default_option"]}
         ) == {"meteo": {}}
+        assert apply_form_values(
+            config, sections, {choice["path_key"]: override}
+        ) == {"meteo": {name: override}}
 
     def test_report_entity_fields_roundtrip(self, sample_config):
         sections = build_form_sections(ConfigurationV3, sample_config)
@@ -440,7 +446,7 @@ class TestConfigUIRoutes:
 
         response = client.get("/v2/config-ui")
         assert response.status_code == 200
-        input_tag = re.search(r'<input\b[^>]*placeholder="0\.005 \[DEFAULT\]"[^>]*>', response.text)
+        input_tag = re.search(r'<input\b[^>]*placeholder="\[Not set, defaults to:\] 0\.005"[^>]*>', response.text)
         assert input_tag is not None
         assert "data-max-gap-input" in input_tag.group()
         assert 'value=""' in input_tag.group()

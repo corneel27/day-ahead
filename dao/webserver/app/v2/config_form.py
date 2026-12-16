@@ -181,7 +181,7 @@ def _database_placeholder(
     if needs_empty and values.get(needs_empty) not in (None, ""):
         default = None
     return (
-        f"{default} [DEFAULT]" if default is not None else "[Not set]",
+        f"[Not set, defaults to:] {default}" if default is not None else "[Not set]",
         {
             "by_engine": by_engine,
             "engine_path": path + ("engine",),
@@ -408,7 +408,7 @@ def _collect_fields(
             placeholder, placeholder_rule = _database_placeholder(database_model, name, values, python_path)
         elif kind in ("choice", "flex") and any(default == _json_value(choice) for choice in choices):
             default_option = _default_option(choices, optional)
-            use_default_option = not configured and value == default
+            use_default_option = value is None or (not configured and value == default)
         elif (
             kind in ("text", "number", "flex")
             and not choices
@@ -417,7 +417,7 @@ def _collect_fields(
             and value is not None
             and (value != "" or default == "" or blank_numeric)
         ):
-            placeholder = placeholder or f"{default_text} [DEFAULT]"
+            placeholder = placeholder or f"[Not set, defaults to:] {default_text}"
             omit_if_empty = True
             # Keep any value that differs from the field default, including defaults
             # supplied by a parent model's factory.

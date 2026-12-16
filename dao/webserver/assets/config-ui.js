@@ -383,19 +383,19 @@ function schemaDefaultText(value) {
 function setSchemaDefaultPlaceholder(input, defaultValue, value, configured, nullable) {
     if (!['string', 'number'].includes(typeof defaultValue)) return
     if (configured && (nullable || (value === '' && defaultValue !== ''))) return
-    input.placeholder = `${schemaDefaultText(defaultValue)} [DEFAULT]`
+    input.placeholder = `[Not set, defaults to:] ${schemaDefaultText(defaultValue)}`
     input.dataset.defaultWhenEmpty = ''
     if (!configured && value === defaultValue) input.value = ''
 }
 
-function addSchemaDefaultOption(select, defaultValue, configured) {
+function addSchemaDefaultOption(select, defaultValue, selectDefault) {
     let value = ''
     const choices = new Set([...select.options].map(option => option.value))
     while (choices.has(value)) value += '_'
-    const option = new Option(`${schemaDefaultText(defaultValue)} [DEFAULT]`, value)
+    const option = new Option(`[Not set, defaults to:] ${schemaDefaultText(defaultValue)}`, value)
     option.dataset.defaultValue = asText(defaultValue)
     select.prepend(option)
-    if (!configured) option.selected = true
+    if (selectDefault) option.selected = true
 }
 
 function usesSchemaDefault(input) {
@@ -488,15 +488,18 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         fixed.className = 'form-control'
         fixed.dataset.flexFixed = ''
         if (type === 'FlexBool') {
-            if (nullable) fixed.add(new Option('[Not set]', ''))
+            const hasDefault = typeof defaultValue === 'boolean'
+            if (nullable && !hasDefault) fixed.add(new Option('[Not set]', ''))
             fixed.add(new Option('True', 'true'))
             fixed.add(new Option('False', 'false'))
             fixed.value = value == null ? '' : String(value).toLowerCase()
+            if (hasDefault) addSchemaDefaultOption(fixed, defaultValue, !configured || value == null)
         } else {
             fixed.type = 'number'
             setNumericStep(fixed, outerSchema['x-ui-step'], type === 'FlexInt' ? '1' : 'any')
             fixed.placeholder = nullable ? '[Not set]' : ''
             fixed.value = entityMode ? '' : (value ?? '')
+            setSchemaDefaultPlaceholder(fixed, defaultValue, value, configured, nullable)
         }
         const entity = document.createElement('input')
         entity.type = 'text'
@@ -504,11 +507,6 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         entity.dataset.flexEntity = ''
         entity.placeholder = '[Not set]'
         entity.value = entityMode ? value : ''
-        if (type === 'FlexBool') {
-            if (typeof defaultValue === 'boolean') addSchemaDefaultOption(fixed, defaultValue, configured)
-        } else {
-            setSchemaDefaultPlaceholder(fixed, defaultValue, value, configured, nullable)
-        }
         setSchemaDefaultPlaceholder(entity, defaultValue, value, configured, nullable)
         const update = () => {
             fixed.hidden = fixed.disabled = toggle.checked
@@ -698,13 +696,10 @@ function newSchemaNode(rawSchema, value, rootSchema) {
         const select = document.createElement('select')
         select.className = 'form-control form-control-sm'
         select.dataset.schemaScalar = 'choice'
-        if (nullableChoice) {
+        const hasDefault = defaultValue != null && schema.enum.includes(defaultValue)
+        if (nullableChoice && !hasDefault) {
             select.dataset.nullableChoice = 'true'
-            const option = document.createElement('option')
-            option.value = ''
-            option.textContent = '[Not set]'
-            option.selected = value == null
-            select.append(option)
+            select.add(new Option('[Not set]', '', false, value == null))
         }
         schema.enum.forEach(choice => {
             const option = document.createElement('option')
@@ -713,9 +708,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             option.selected = choice === value
             select.append(option)
         })
-        if (schema.enum.includes(defaultValue) && defaultValue != null) {
-            addSchemaDefaultOption(select, defaultValue, configured)
-        }
+        if (hasDefault) addSchemaDefaultOption(select, defaultValue, !configured || value == null)
         node.append(select)
         return node
     }
@@ -1548,7 +1541,7 @@ function updateConditionalFields() {
         const defaultValue = !other?.value && Object.hasOwn(rule.by_engine, selectedEngine)
             ? rule.by_engine[selectedEngine]
             : null
-        input.placeholder = defaultValue === null ? '[Not set]' : `${defaultValue} [DEFAULT]`
+        input.placeholder = defaultValue === null ? '[Not set]' : `[Not set, defaults to:] ${defaultValue}`
     })
 }
 

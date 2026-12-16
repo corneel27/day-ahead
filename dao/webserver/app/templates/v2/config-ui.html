@@ -32,10 +32,12 @@
         {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% elif field.optional and (field.kind == 'text' or field.entity_picker) %}placeholder="[Not set]"{% endif %}
         {% if field.placeholder_rule %}data-placeholder-rule="{{ (field.placeholder_rule|tojson)|forceescape }}"{% endif %}
     {% endmacro %}
-    {% macro default_option(field) %}
+    {% macro unset_option(field, allow_unset) %}
         {% if field.default_option is not none %}
             <option value="{{ field.default_option }}" data-default-value="{{ field.default_value }}"
-                    {% if field.use_default_option %}selected{% endif %}>{{ field.default_text }} [DEFAULT]</option>
+                    {% if field.use_default_option %}selected{% endif %}>[Not set, defaults to:] {{ field.default_text }}</option>
+        {% elif allow_unset %}
+            <option value="" {% if field.value is none %}selected{% endif %}>[Not set]</option>
         {% endif %}
     {% endmacro %}
     {% macro unit_suffix(unit, entity_picker=false) %}
@@ -76,8 +78,7 @@
                     </span>
                     <button class="input-group-btn btn-outline theme-secondary" type="button" data-ha-refresh {% if not is_entity %}disabled{% endif %} title="Load entity suggestions" aria-label="Load entity suggestions"><i class="bi bi-magic" aria-hidden="true"></i></button>
                     <select class="form-control" {% if not is_entity %}id="{{ field.id }}"{% endif %} name="{{ field.path_key }}" data-config-path="{{ field.python_path }}" data-flex-enum-fixed {% if is_entity %}hidden disabled{% endif %}>
-                        {{ default_option(field) }}
-                        {% if field.optional %}<option value="" {% if field.value is none %}selected{% endif %}>[Not set]</option>{% endif %}
+                        {{ unset_option(field, field.optional) }}
                         {% for choice in field.choices %}<option value="{{ choice }}" {% if not field.use_default_option and field.value == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}
                     </select>
                     <input class="form-control" type="text" {% if is_entity %}id="{{ field.id }}"{% endif %} name="{{ field.path_key }}" data-config-path="{{ field.python_path }}" data-flex-enum-entity list="{{ field.id }}-suggestions" value="{{ field.value if is_entity and field.value is not none else '' }}" aria-label="{{ field.label }} Home Assistant entity ID" {% if not is_entity %}hidden disabled{% endif %}>
@@ -107,10 +108,7 @@
             </div>
         {% elif field.kind == "choice" %}
             <select class="form-control" id="{{ field.id }}" name="{{ field.path_key }}" data-config-path="{{ field.python_path }}">
-                {{ default_option(field) }}
-                {% if field.optional or (not field.required and field.default_option is none) %}
-                    <option value="" {% if field.value is none %}selected{% endif %}>[Not set]</option>
-                {% endif %}
+                {{ unset_option(field, field.optional or not field.required) }}
                 {% for choice in field.choices %}
                     {% set choice_value = choice.value if choice.value is defined else choice %}
                     <option value="{{ choice_value }}"
