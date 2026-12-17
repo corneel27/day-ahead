@@ -1002,7 +1002,7 @@ When using `meteoserver`:
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `history_source` | string (optional) | No | `"knmi"` | Source for historical weather data (defaults to KNMI) |
+| `history_source` | string (optional) | No | `"knmi"` | Source for historical weather data |
 | `source` | string | No | `"meteoserver"` | Source for meteo forecast data. Options: `meteoserver`, `openmeteo` |
 | `api_key` | [SecretStr](#secretstr) (optional) | No | `null` | Meteoserver API key (can use !secret) _Use !secret for API keys_ |
 | `model` | string (optional) | No | `"harmonie"` | Meteoserver model |

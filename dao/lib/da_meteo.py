@@ -509,10 +509,10 @@ class Meteo:
         )
         count = 0
         data = {}
-        if model == "harmonie":
-            url = "https://data.meteoserver.nl/api/uurverwachting.php"
-        else:
+        if model == "gfs":
             url = "https://data.meteoserver.nl/api/uurverwachting_gfs.php"
+        else:
+            url = "https://data.meteoserver.nl/api/uurverwachting.php"
         while count <= self.meteoserver_attempts:
             try:
                 resp = get(url + parameters, timeout=HTTP_TIMEOUT)

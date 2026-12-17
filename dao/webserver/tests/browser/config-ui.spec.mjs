@@ -187,10 +187,10 @@ test('database placeholders follow the engine and clearing an override restores 
   const haDatabase = field(page, ['homeassistant', 'db', 'database']).locator('input')
 
   await expect(database).toHaveValue('')
-  await expect(database).toHaveAttribute('placeholder', 'day_ahead.db [DEFAULT]')
-  await expect(haDatabase).toHaveAttribute('placeholder', 'home-assistant_v2.db [DEFAULT]')
+  await expect(database).toHaveAttribute('placeholder', '[Not set, defaults to:] day_ahead.db')
+  await expect(haDatabase).toHaveAttribute('placeholder', '[Not set, defaults to:] home-assistant_v2.db')
   await directory.fill('')
-  await expect(directory).toHaveAttribute('placeholder', '../data [DEFAULT]')
+  await expect(directory).toHaveAttribute('placeholder', '[Not set, defaults to:] ../data')
   await database.fill('custom.db')
   await expect(directory).toHaveAttribute('placeholder', '[Not set]')
   await saveAndReload(page)
@@ -199,20 +199,20 @@ test('database placeholders follow the engine and clearing an override restores 
   await database.fill('')
   await saveAndReload(page)
   await expect(database).toHaveValue('')
-  await expect(database).toHaveAttribute('placeholder', 'day_ahead.db [DEFAULT]')
-  await expect(directory).toHaveAttribute('placeholder', '../data [DEFAULT]')
+  await expect(database).toHaveAttribute('placeholder', '[Not set, defaults to:] day_ahead.db')
+  await expect(directory).toHaveAttribute('placeholder', '[Not set, defaults to:] ../data')
 
   await engine.selectOption('mysql')
-  await expect(database).toHaveAttribute('placeholder', 'day_ahead [DEFAULT]')
-  await expect(port).toHaveAttribute('placeholder', '3306 [DEFAULT]')
-  await expect(server).toHaveAttribute('placeholder', 'core-mariadb [DEFAULT]')
-  await expect(haDatabase).toHaveAttribute('placeholder', 'home-assistant_v2.db [DEFAULT]')
+  await expect(database).toHaveAttribute('placeholder', '[Not set, defaults to:] day_ahead')
+  await expect(port).toHaveAttribute('placeholder', '[Not set, defaults to:] 3306')
+  await expect(server).toHaveAttribute('placeholder', '[Not set, defaults to:] core-mariadb')
+  await expect(haDatabase).toHaveAttribute('placeholder', '[Not set, defaults to:] home-assistant_v2.db')
   await engine.selectOption('postgresql')
-  await expect(port).toHaveAttribute('placeholder', '5432 [DEFAULT]')
+  await expect(port).toHaveAttribute('placeholder', '[Not set, defaults to:] 5432')
   await expect(server).toHaveAttribute('placeholder', '[Not set]')
   await engine.selectOption('')
   await expect(directory).toBeVisible()
-  await expect(database).toHaveAttribute('placeholder', 'day_ahead.db [DEFAULT]')
+  await expect(database).toHaveAttribute('placeholder', '[Not set, defaults to:] day_ahead.db')
 })
 
 test('configuration search matches help, descriptions, labels, and field names', async ({ page }) => {
@@ -311,7 +311,7 @@ test('optional text settings can be edited and cleared directly', async ({ page 
   for (const input of [onInput, offInput, service]) {
     await expect(input).toHaveAttribute('placeholder', '[Not set]')
   }
-  await expect(trainingStartInput).toHaveAttribute('placeholder', '2000-01-01 [DEFAULT]')
+  await expect(trainingStartInput).toHaveAttribute('placeholder', '[Not set, defaults to:] 2000-01-01')
   await expect(onInput).toHaveValue('Aan')
   await expect(offInput).toHaveValue('Uit')
   await onInput.fill('auto')
@@ -322,7 +322,7 @@ test('optional text settings can be edited and cleared directly', async ({ page 
   await expect(offInput).toHaveValue('')
   await expect(offInput).toHaveAttribute('placeholder', '[Not set]')
   await expect(trainingStartInput).toHaveValue('')
-  await expect(trainingStartInput).toHaveAttribute('placeholder', '2000-01-01 [DEFAULT]')
+  await expect(trainingStartInput).toHaveAttribute('placeholder', '[Not set, defaults to:] 2000-01-01')
 })
 
 test('model list items start collapsed and fold independently without losing edits', async ({ page }) => {
@@ -358,7 +358,7 @@ test('optional EV costs use a single numeric field with units', async ({ page })
   for (const [key, unit, step] of [['switch_cost', "euro/switch to 'on'", '0.01'], ['low_soc_cost', 'euro/kWh.hour', '0.001']]) {
     const row = itemField(vehicle, key)
     const input = row.locator('input[type="number"]')
-    await expect(input).toHaveAttribute('placeholder', '0 [DEFAULT]')
+    await expect(input).toHaveAttribute('placeholder', '[Not set, defaults to:] 0')
     await expect(input).toHaveAttribute('step', step)
     await expect(row.locator('[data-optional-value]')).toHaveCount(0)
     await expect(row.locator('.input-group-text')).toHaveText(unit)
@@ -467,15 +467,27 @@ test('machine program power values have a delete button in their input group', a
   await expect(row.locator('.input-group > button.input-group-btn.btn-outline.theme-danger[data-schema-array-remove]')).toHaveCount(1)
 })
 
-test('weather history source can be unset', async ({ page }) => {
+test('weather dropdowns offer a single way to clear an override', async ({ page }) => {
   await page.getByRole('button', { name: 'Open all', exact: true }).click()
   const history = field(page, ['meteo', 'history_source']).locator('select')
-  await history.selectOption({ label: '[Not set]' })
+  const model = field(page, ['meteo', 'model']).locator('select')
+  const choices = [
+    { select: history, defaultValue: 'knmi', override: 'openmeteo' },
+    { select: model, defaultValue: 'harmonie', override: 'gfs' },
+  ]
+  for (const { select, override } of choices) {
+    await expect(select.getByRole('option', { name: '[Not set]', exact: true })).toHaveCount(0)
+    await select.selectOption(override)
+  }
   await saveAndReload(page)
-  await expect(history).toHaveValue('')
-  await history.selectOption({ label: 'knmi [DEFAULT]' })
+  for (const { select, defaultValue, override } of choices) {
+    await expect(select).toHaveValue(override)
+    await select.selectOption({ label: `[Not set, defaults to:] ${defaultValue}` })
+  }
   await saveAndReload(page)
-  await expect(history.locator('option:checked')).toHaveText('knmi [DEFAULT]')
+  for (const { select, defaultValue } of choices) {
+    await expect(select.locator('option:checked')).toHaveText(`[Not set, defaults to:] ${defaultValue}`)
+  }
 })
 
 test('EV charge scheduler is editable in a table', async ({ page }) => {
@@ -620,9 +632,9 @@ test('strategy supports fixed choices and Home Assistant entities', async ({ pag
   await expect(entity).toHaveValue('input_select.optimization_strategy')
   await toggle.uncheck()
   await expect(select).toBeEnabled()
-  await select.selectOption({ label: 'minimize cost [DEFAULT]' })
+  await select.selectOption({ label: '[Not set, defaults to:] minimize cost' })
   await saveAndReload(page)
-  await expect(select.locator('option:checked')).toHaveText('minimize cost [DEFAULT]')
+  await expect(select.locator('option:checked')).toHaveText('[Not set, defaults to:] minimize cost')
 })
 
 test('numeric limits validate fixed values without restricting entity IDs', async ({ page }) => {
@@ -660,7 +672,7 @@ test('optimization inputs show their model defaults after clearing an override',
   const gap = field(page, ['optimize', 'max_gap']).locator('[data-max-gap-input]')
   const weight = field(page, ['optimize', 'consumption_weight']).locator('[data-max-gap-input]')
   await expect(weight).toHaveValue('')
-  await expect(weight).toHaveAttribute('placeholder', '10.0 [DEFAULT]')
+  await expect(weight).toHaveAttribute('placeholder', '[Not set, defaults to:] 10.0')
 
   await gap.fill('0.001')
   await saveAndReload(page)
@@ -669,7 +681,7 @@ test('optimization inputs show their model defaults after clearing an override',
   await gap.fill('')
   await saveAndReload(page)
   await expect(gap).toHaveValue('')
-  await expect(gap).toHaveAttribute('placeholder', '0.005 [DEFAULT]')
+  await expect(gap).toHaveAttribute('placeholder', '[Not set, defaults to:] 0.005')
 })
 
 test('boiler and nested flex settings switch between fixed and entity values', async ({ page }) => {
@@ -731,7 +743,7 @@ test('existing battery edits apply missing defaults and survive save', async ({ 
   const name = itemField(battery, 'name').locator('input')
   const penalty = itemField(battery, 'penalty_low_soc').locator('input')
   await expect(penalty).toHaveValue('')
-  await expect(penalty).toHaveAttribute('placeholder', '0.0025 [DEFAULT]')
+  await expect(penalty).toHaveAttribute('placeholder', '[Not set, defaults to:] 0.0025')
   await name.fill('Renamed battery')
   await penalty.fill('0.01')
   await expect(battery.locator('[data-json-error]')).toBeEmpty()
@@ -741,7 +753,7 @@ test('existing battery edits apply missing defaults and survive save', async ({ 
   await penalty.fill('')
   await saveAndReload(page)
   await expect(penalty).toHaveValue('')
-  await expect(penalty).toHaveAttribute('placeholder', '0.0025 [DEFAULT]')
+  await expect(penalty).toHaveAttribute('placeholder', '[Not set, defaults to:] 0.0025')
   await expect(battery.locator('[data-json-error]')).toBeEmpty()
 })
 

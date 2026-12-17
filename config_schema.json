@@ -2205,7 +2205,7 @@
             }
           ],
           "default": "knmi",
-          "description": "Source for historical weather data (defaults to KNMI)",
+          "description": "Source for historical weather data",
           "title": "History Source"
         },
         "source": {

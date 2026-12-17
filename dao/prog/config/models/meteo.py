@@ -14,7 +14,7 @@ class MeteoConfig(BaseModel):
 
     history_source: Literal["knmi", "openmeteo"] | None = Field(
         default="knmi",
-        description="Source for historical weather data (defaults to KNMI)",
+        description="Source for historical weather data",
     )
 
     source: Literal["meteoserver", "openmeteo"] = Field(
