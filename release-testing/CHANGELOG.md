@@ -1,5 +1,8 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
+# 2026.12.1.rc1
+Fix unbound error (reported by @JT)
+
 # 2026.12.0.rc2
 
 ### New features and changes
