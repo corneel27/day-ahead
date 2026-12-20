@@ -4121,6 +4121,8 @@ class DaCalc(DaBase):
             ].entity_set_operating_mode_off
             bat_name = self.battery_options[b].name
             stop_inverter_id = self.battery_options[b].entity_stop_inverter
+            # set start value of new_state
+            new_state = battery_state_off_value if abs(netto_vermogen_bat) <= 20 else battery_state_on_value
             if abs(netto_vermogen_bat) <= 20:
                 netto_vermogen_bat = 0
                 new_state = battery_state_off_value
