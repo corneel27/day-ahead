@@ -1,5 +1,21 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
+# 2026.12.2.rc1
+This is a big change with 
+- Config V3 (= config version 3)
+  - all in YAML format (options.yaml), no json anymore
+  - secrets also converted to secrets.yaml
+  - no more aliases, all spaces are replaced with _
+  - tariffs are now grouped per date
+  - reduced hours on batteries are defined as windows
+  - full seamless migration to v3: v2 config is backed up and the secrets.json and options.json stay in place, making a rollback easy
+  - atomic config save
+  - switched to monaco UI editor (supports block-folding)
+- a UI config editor:
+  - Home Assistant entity id suggestions
+  - field validation
+  - field-search function
+
 # 2026.12.1.rc1
 Fix unbound error (reported by @JT)
 
