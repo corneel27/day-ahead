@@ -13,12 +13,12 @@ live Home Assistant and no database connection required for the latter.
 Usage::
 
     with RecordingIO(out_dir="../data/debug_snapshots") as rec:
-        dacalc = DaCalc("../data/options.json")
+        dacalc = DaCalc("../data/options.yaml")
         dacalc.calc_optimum()
     print(rec.snapshot_path)
 
     with ReplayIO(rec.snapshot_path):
-        dacalc = DaCalc("../data/options.json")  # never touches disk/DB/HA
+        dacalc = DaCalc("../data/options.yaml")  # never touches disk/DB/HA
         dacalc.calc_optimum()
 
 Both classes are context managers that must be entered *before* any
@@ -138,7 +138,7 @@ def _sanitize_config(config: Any) -> dict:
 
 
 # Bouwt uit een gesaneerde snapshot-dict weer een gevalideerd pydantic-configobject, 
-# nodig om DaBase te kunnen construeren zonder een echte options.json.
+# nodig om DaBase te kunnen construeren zonder een echte options.yaml.
 def _rehydrate_config(sanitized: dict):
     """Reconstruct a validated pydantic config object from a sanitised
     snapshot dict. ``SecretStr`` fields come back as the literal
@@ -162,18 +162,18 @@ def _config_hash(sanitized: dict) -> str:
     return "sha256:" + hashlib.sha256(blob).hexdigest()
 
 
-# Weigert de snapshot te schrijven als een echte geheime waarde uit secrets.json 
+# Weigert de snapshot te schrijven als een echte geheime waarde uit het secrets-bestand
 # letterlijk in de inhoud voorkomt; vangt lekken die de typecontrole mist.
 def _assert_no_secret_leak(blob: str, secret_values: list[str]) -> None:
     """Defence in depth alongside type-based exclusion above: a raw key
-    pasted into options.json instead of a ``!secret`` reference never
+    pasted into options.yaml instead of a ``!secret`` reference never
     becomes a ``SecretStr`` the sanitiser can catch by type, but it *is* a
-    value that also lives in secrets.json — this catches that case."""
+    value that also lives in the secrets file — this catches that case."""
     leaked = [v for v in secret_values if v and v in blob]
     if leaked:
         raise RuntimeError(
             f"Refusing to write snapshot: {len(leaked)} secret value(s) "
-            f"from secrets.json appear in the sanitised snapshot content. "
+            f"from the secrets file appear in the sanitised snapshot content. "
             f"This should be impossible after type-based SecretStr "
             f"redaction and indicates either a new secret-bearing field "
             f"that isn't SecretStr-typed, or a secret value that also "
@@ -2989,17 +2989,23 @@ def _find_unredacted_secrets(value: Any, path: str = "") -> list[str]:
     return found
 
 
-# Laadt een live options.json via een wegwerpkopie (nooit het origineel) en vergelijkt de confighash met die van de snapshot.
+# Laadt een live options.yaml via een wegwerpkopie (nooit het origineel) en vergelijkt de confighash met die van de snapshot.
 def _check_config_drift(config_path_str: str, stored_hash: str | None) -> dict:
     """Copy-then-load: never opens the real config file for writing,
     and asserts (not just assumes) that it comes out byte-identical."""
     import shutil
     import tempfile
 
-    config_path = Path(config_path_str).resolve()
+    from dao.prog.config.loader import (
+        ConfigurationLoader,
+        configuration_path,
+        secrets_file_path,
+    )
+
+    config_path = configuration_path(Path(config_path_str).absolute())
     if not config_path.exists():
         raise UsageError(f"Config not found: {config_path}")
-    secrets_path = config_path.parent / "secrets.json"
+    secrets_path = secrets_file_path(config_path.parent / "secrets.yaml")
 
     before_hash = hashlib.sha256(config_path.read_bytes()).hexdigest()
 
@@ -3007,9 +3013,7 @@ def _check_config_drift(config_path_str: str, stored_hash: str | None) -> dict:
         tmp_config = Path(tmp) / config_path.name
         shutil.copy2(config_path, tmp_config)
         if secrets_path.exists():
-            shutil.copy2(secrets_path, Path(tmp) / "secrets.json")
-
-        from dao.prog.config.loader import ConfigurationLoader
+            shutil.copy2(secrets_path, Path(tmp) / secrets_path.name)
 
         loader = ConfigurationLoader(tmp_config)
         live_config = loader.load_and_validate()
@@ -3070,7 +3074,9 @@ def _offline_unguard(saved) -> None:
 
 # Voert een echte calc_optimum()-run uit binnen RecordingIO en schrijft de snapshot en het resultaat weg.
 def cmd_capture(args: argparse.Namespace, data_dir: Path) -> int:
-    config_path = Path(args.config).resolve() if args.config else data_dir / "options.json"
+    from dao.prog.config.loader import configuration_path
+
+    config_path = configuration_path(Path(args.config).absolute() if args.config else data_dir / "options.yaml")
     if not config_path.exists():
         raise UsageError(f"Config not found: {config_path}")
     out_dir = Path(args.out_dir).resolve() if args.out_dir else data_dir / "debug_snapshots"
@@ -3293,11 +3299,13 @@ def cmd_verify(args: argparse.Namespace, data_dir: Path) -> int:
                 )
 
     if args.secrets:
-        secrets_path = Path(args.secrets).resolve()
+        from dao.prog.config.loader import read_configuration, secrets_file_path
+
+        secrets_path = secrets_file_path(Path(args.secrets).absolute())
         if not secrets_path.exists():
             raise UsageError(f"Secrets file not found: {secrets_path}")
         with open(secrets_path, encoding="utf-8") as f:
-            secret_values = list(json.load(f).values())
+            secret_values = read_configuration(f, secrets_path).values()
         blob = json.dumps(snapshot, default=str)
         leaked_values = [v for v in secret_values if v and v in blob]
         if leaked_values:
@@ -4517,7 +4525,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--config",
         default=None,
-        help="Path to options.json (default: <data-dir>/options.json). "
+        help="Path to options.yaml (default: <data-dir>/options.yaml). "
         "capture loads this directly, like an unwrapped run would — "
         "including any in-place config migration ConfigurationLoader "
         "performs. It is the only da_debug command that touches your real "
@@ -4593,8 +4601,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("verify", parents=[common], help="Schema version, config hash, secret scan, integrity.")
     p.add_argument("snapshot")
-    p.add_argument("--config", default=None, help="Optionally compare against a live options.json (copy-then-load; never mutates it).")
-    p.add_argument("--secrets", default=None, help="Optionally scan the snapshot for literal secret values from this secrets.json.")
+    p.add_argument("--config", default=None, help="Optionally compare against a live options.yaml (copy-then-load; never mutates it).")
+    p.add_argument("--secrets", default=None, help="Optionally scan the snapshot for literal secret values from this secrets.yaml.")
 
     p = sub.add_parser("diff", parents=[common], help="Compare two snapshots (inputs) or two .result.json files.")
     p.add_argument("first")

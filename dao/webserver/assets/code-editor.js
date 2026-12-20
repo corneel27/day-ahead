@@ -1,36 +1,47 @@
-import Prism from 'prismjs'
-import 'prismjs/components/prism-json'
-
-import 'prismjs/themes/prism.css'
-import 'prismjs/plugins/line-numbers/prism-line-numbers'
-import 'prismjs/plugins/line-numbers/prism-line-numbers.css'
-
-import {
-    registerTemplate,
-    Template,
-} from '@webcoder49/code-input/code-input.mjs'
-
-import Indent from '@webcoder49/code-input/plugins/indent.mjs'
-import FindAndReplace from '@webcoder49/code-input/plugins/find-and-replace.mjs'
-
-import '@webcoder49/code-input/code-input.css'
-import '@webcoder49/code-input/plugins/prism-line-numbers.css'
-import '@webcoder49/code-input/plugins/find-and-replace.css'
+import * as monaco from 'monaco-editor/editor/editor.api.js'
+import 'monaco-editor/features/codicon/register.js'
+import 'monaco-editor/editor/contrib/folding/browser/folding.js'
+import 'monaco-editor/editor/contrib/find/browser/findController.js'
+import 'monaco-editor/languages/definitions/yaml/register.js'
+import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import './code-editor.scss'
 
+self.MonacoEnvironment = { getWorker: () => new EditorWorker() }
 
-registerTemplate(
-    'syntax-highlighted',
-    new Template(
-        (codeElement) => {
-            Prism.highlightElement(codeElement)
-        },
-        true,  // preElementStyled
-        true,  // isCode; zorgt voor language-* class
-        false, // includeCodeInputInHighlightFunc
-        [
-            new Indent(true, 4, true),
-            new FindAndReplace()
-        ]
-    )
-)
+const theme = () => document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'vs-dark' : 'vs'
+monaco.editor.setTheme(theme())
+new MutationObserver(() => monaco.editor.setTheme(theme())).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-bs-theme'],
+})
+
+document.querySelectorAll('[data-code-editor]').forEach(container => {
+    const textarea = container.querySelector('textarea')
+    const editorElement = document.createElement('div')
+    editorElement.className = 'monaco-container'
+    container.append(editorElement)
+    const editor = monaco.editor.create(editorElement, {
+        value: textarea.value,
+        language: container.dataset.language || 'plaintext',
+        readOnly: textarea.readOnly,
+        theme: theme(),
+        automaticLayout: true,
+        folding: true,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        tabSize: 4,
+    })
+    const hadFocus = document.activeElement === textarea
+    textarea.hidden = true
+    if (hadFocus) editor.focus()
+    container.addEventListener('config:focus-editor', event => {
+        editor.focus()
+        event.preventDefault()
+    })
+    editor.onDidChangeModelContent(() => {
+        textarea.value = editor.getValue()
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    textarea.form?.addEventListener('reset', () => {
+        setTimeout(() => editor.setValue(textarea.value), 0)
+    })
+})

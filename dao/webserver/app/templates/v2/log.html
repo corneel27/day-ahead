@@ -31,12 +31,8 @@
 </div>
 
 <code class="mt-3">{{filename}}</code>
-<code-input
-    template="syntax-highlighted"
-    class="line-numbers flex-grow-1"
-    style="overflow:auto;"
->
-    <textarea name="config" data-code-input-fallback readonly>{{ logdata }}</textarea>
-</code-input>
+<div data-code-editor class="flex-grow-1">
+    <textarea name="config" readonly>{{ logdata }}</textarea>
+</div>
 
 {% endblock %}

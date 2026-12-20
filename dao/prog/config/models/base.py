@@ -4,7 +4,7 @@ Base models and utilities for Pydantic configuration.
 This module provides:
 - FlexValue: Base class for values that can be literals OR Home Assistant entity IDs
 - FlexFloat / FlexInt / FlexBool: Typed variants — same flex behaviour, typed resolve()
-- SecretStr: Secure handling of secrets loaded from secrets.json
+- SecretStr: Secure handling of secrets loaded from secrets.yaml
 - Base configuration utilities
 """
 
@@ -375,17 +375,17 @@ class DAOConfigBaseModel(BaseModel):
 
 class SecretStr(str):
     """
-    A secret string reference that gets resolved from secrets.json.
+    A secret string reference that gets resolved from secrets.yaml.
 
     Subclasses ``str`` so it is usable everywhere a plain string is expected.
     Stores the value as-is: either "!secret key_name" for secret references,
     or a plain string value for non-secrets.
 
-    Example in options.json:
-        {"db_password": "!secret db_password"}
+    Example in options.yaml:
+        password: '!secret db_password'
 
-    Gets resolved to actual value from secrets.json:
-        {"db_password": "my_actual_password_123"}
+    Gets resolved to actual value from secrets.yaml:
+        db_password: "my_actual_password_123"
     """
 
     @classmethod
@@ -408,7 +408,7 @@ class SecretStr(str):
         return {
             "type": "string",
             "x-help": 'Secret reference or plain string. Use "!secret key_name" format to '
-            "reference secrets from secrets.json. Plain strings are also accepted.",
+            "reference secrets from secrets.yaml. Plain strings are also accepted.",
         }
 
     def is_secret_reference(self) -> bool:
@@ -432,7 +432,7 @@ class SecretStr(str):
         For non-secret values (plain strings), returns the value as-is.
 
         Args:
-            secrets: Dictionary of secrets loaded from secrets.json
+            secrets: Dictionary of secrets loaded from secrets.yaml
 
         Returns:
             The resolved secret value, or the raw value if not a secret reference.
@@ -456,7 +456,7 @@ class CopTemperaturePoint(BaseModel):
         json_schema_extra={
             "x-help": "Outdoor temperature in °C at which the factor applies.",
             "x-unit": "°C",
-            "x-ui-section": "General",
+            "x-ui-step": 0.1,
         },
     )
     factor: float = Field(
@@ -466,7 +466,7 @@ class CopTemperaturePoint(BaseModel):
             "x-help": "Factor applied to every stage COP at this outdoor temperature. "
             "1.0 at the temperature the stage COPs are given for (e.g. 7 °C, the A7 rating point).",
             "x-unit": "factor",
-            "x-ui-section": "General",
+            "x-ui-step": 0.01,
             "x-validation-hint": "Must be > 0",
         },
     )

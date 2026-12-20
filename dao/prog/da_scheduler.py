@@ -84,7 +84,7 @@ class DaScheduler(DaBase):
 
 
 def main():
-    da_sched = DaScheduler("../data/options.json")
+    da_sched = DaScheduler("../data/options.yaml")
     da_sched.scheduler()
 
 

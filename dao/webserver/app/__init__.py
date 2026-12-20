@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+from posixpath import normpath
 
 from flask import Flask, abort, request, send_from_directory
 
@@ -30,7 +32,6 @@ def isolate_preview_tasks():
     if not app.config["DAO_WEB_PREVIEW"]:
         return None
     task_endpoints = {
-        "v1.run_process", "v1.status", "v1.show_log",
         "v2.tasks", "v2.task_exec", "v2.task_cancel", "v2.task_state",
         "api.run_api",
     }
@@ -49,23 +50,32 @@ def isolate_preview_tasks():
     return None
 
 
-# The development preview keeps its configuration and output outside dao/data.
-if os.environ.get("DAO_WEB_DATA_DIR"):
-    @app.route("/static/data/<path:filename>")
-    def development_data(filename):
-        if filename.split("/", 1)[0] not in ("images", "log"):
-            abort(404)
-        return send_from_directory(os.environ["DAO_WEB_DATA_DIR"], filename)
+@app.before_request
+def serve_public_data():
+    if request.endpoint != "static" or request.method not in ("GET", "HEAD"):
+        return None
+    filename = Path(normpath(request.view_args["filename"]))
+    if filename.parts[:1] != ("data",):
+        return None
+    if len(filename.parts) < 3 or filename.parts[1] not in ("images", "log"):
+        abort(404)
+
+    try:
+        data_dir = Path(os.environ.get("DAO_WEB_DATA_DIR") or Path(app.static_folder) / "data").resolve()
+        target = (data_dir / filename.relative_to("data")).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        abort(404)
+    if not target.is_relative_to(data_dir / filename.parts[1]):
+        abort(404)
+    return send_from_directory(data_dir, target.relative_to(data_dir))
 
 # Initialize the app before importing modules that register routes.
 # isort: off
 from . import routes as routes  # noqa: E402
-from .v1.routes import app as v1  # noqa: E402
 from .v2.routes import v2  # noqa: E402
 from .api.routes import api  # noqa: E402
 # isort: on
 
-app.register_blueprint(v1, name="v1", url_prefix="/v1")
 app.register_blueprint(v2, name="v2", url_prefix="/v2")
 app.register_blueprint(api, name="api", url_prefix="/api")
 

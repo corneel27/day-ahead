@@ -15,6 +15,23 @@ async function openTaskMenu(page) {
   await page.getByRole('button', { name: 'Pick action' }).click()
 }
 
+test('task menu displays each action on one line', async ({ page }) => {
+  await openTaskMenu(page)
+  const items = page.locator('form .menu .menu-item')
+  expect(await items.count()).toBeGreaterThan(1)
+  const layout = await items.evaluateAll(elements => elements.map(element => ({
+    width: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    whiteSpace: getComputedStyle(element).whiteSpace,
+    top: element.getBoundingClientRect().top,
+  })))
+  for (const [index, item] of layout.entries()) {
+    expect(item.whiteSpace).toBe('nowrap')
+    expect(item.scrollWidth).toBeLessThanOrEqual(item.width)
+    if (index) expect(item.top).toBeGreaterThan(layout[index - 1].top)
+  }
+})
+
 test.afterEach(async ({ page }) => {
   expect(pageErrors.get(page)).toEqual([])
 })

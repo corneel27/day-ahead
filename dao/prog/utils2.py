@@ -6,7 +6,7 @@ from dao.prog.config.loader import ConfigurationLoader
 
 
 def get_weather_data():
-    loader = ConfigurationLoader(Path("../data/options.json"))
+    loader = ConfigurationLoader(Path("../data/options.yaml"))
     config = loader.load_and_validate()
     db_da = make_db_da(config, loader.secrets)
     start_ts = datetime.datetime(year=2022, month=1, day=1).timestamp()

@@ -1,11 +1,16 @@
-dao/data
-!dao/data/options_example.json
+dao/data/*
+!dao/data/options_example.yaml
 !dao/data/options_start.json
 !dao/data/secrets_vb.json
+!dao/data/options_start.yaml
+!dao/data/secrets_vb.yaml
 
 dao/prog/tst_py
 dao/prog/miplib
-dao/tests
+dao/tests/*
+!dao/tests/config/
+!dao/tests/webserver/
+!dao/tests/webserver/test_config_ui.py
 to_do
 whl
 .idea/

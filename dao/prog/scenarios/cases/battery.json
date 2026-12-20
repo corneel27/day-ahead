@@ -66,6 +66,28 @@
     }
   },
   {
+    "id": "battery-reduced-hours-mid-slot",
+    "description": "A zero cap starts partway through a slot, takes precedence over a higher cap, and ends at 14:00",
+    "start": "2026-01-14 00:00",
+    "prices": {
+      "cons": [0.20, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20,
+               0.20, -0.10, -0.10, -0.15,
+               0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.22]
+    },
+    "states": { "sensor.ess_battery_soc": "30" },
+    "config_patch": {
+      "battery[0].reduced_hours": [
+        { "from": 1205, "till": 1400, "power": 0 },
+        { "from": 1200, "till": 1400, "power": 1000 }
+      ]
+    },
+    "expect": {
+      "solved": true,
+      "battery_flat_during": { "start": "12:00", "end": "14:00", "max_kwh": 0.001 },
+      "battery_charges_during": { "start": "14:00", "end": "14:15", "min_kwh": 0.1 }
+    }
+  },
+  {
     "id": "battery-no-cross-charge-discharge",
     "description": "Three batteries, midday dip then evening spike - no battery should charge while another discharges in the same interval",
     "start": "2026-01-14 00:00",

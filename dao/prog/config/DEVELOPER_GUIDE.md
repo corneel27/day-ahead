@@ -1,14 +1,15 @@
 # Day Ahead Optimizer - Pydantic Configuration Developer Guide
 
-**Last Updated**: 2026-03-12  
-**Configuration Version**: v0  
-**Pydantic Version**: 2.10.3
+- **Last updated** 2026-12-15
+- **Configuration version** V3
+- **Pydantic version** 2.x ([project dependencies](../../requirements.txt))
 
 This guide explains how to maintain and extend the Pydantic-based configuration system.
 
 ---
 
 ## Table of Contents
+
 1. [Overview](#overview)
 2. [JSON Schema Extensions](#json-schema-extensions)
 3. [Making a Key Required/Optional](#making-a-key-requiredoptional)
@@ -19,25 +20,54 @@ This guide explains how to maintain and extend the Pydantic-based configuration 
 8. [Working with Secrets (SecretStr)](#working-with-secrets-secretstr)
 9. [Working with Dynamic Values (FlexValue)](#working-with-dynamic-values-flexvalue)
 10. [Creating a New Model](#creating-a-new-model)
-10. [Migration Workflows](#migration-workflows)
-11. [Testing Requirements](#testing-requirements)
-12. [Common Pitfalls](#common-pitfalls)
+11. [Migration Workflows](#migration-workflows)
+12. [Testing Requirements](#testing-requirements)
+13. [Common Pitfalls](#common-pitfalls)
+14. [Summary Checklist](#summary-checklist)
+15. [Automated Documentation](#automated-documentation)
 
 ---
 
 ## Overview
 
-The configuration system consists of:
-- **Pydantic Models**: Type-safe configuration models in `dao/prog/config/versions/`
-- **Migrations**: Version migration logic in `dao/prog/config/migrations/`
-- **Documentation**: `SETTINGS.md` and `config_schema.json` generated from code; run `python scripts/generate_docs.py` before committing, CI validates they are up to date
+### Models and file format
 
-**Documentation:**
-- ✅ `config_schema.json` auto-generated from Pydantic schema
-- ✅ `SETTINGS.md` auto-generated from json schema
-- ✅ **All fields MUST have descriptions** — CI build fails otherwise
-- ⚠️ Never edit generated docs manually — they are regenerated from code!
-- ⚠️ Run `python scripts/generate_docs.py` before committing model changes
+[ConfigurationV3](versions/v3.py) defines the root configuration independently of the older root models. Reusable sections live under [models/](models/), with device models under [models/devices/](models/devices/). The starter and full examples are [options_start.yaml](../../data/options_start.yaml) and [options_example.yaml](../../data/options_example.yaml). The generated [settings reference](../../../SETTINGS.md) and [JSON schema](../../../config_schema.json) describe the V3 keys.
+
+V3 uses snake_case keys and groups related settings. The migration handles these common changes.
+
+| Legacy setting | V3 setting |
+| --- | --- |
+| `database da`, `database ha` | `dao.db`, `homeassistant.db` |
+| `time_zone`, `country`, `logging level` | `dao.time_zone`, `dao.country`, `dao.log_level` |
+| `dashboard.port`, `history.save_days` | `dao.dashboard_port`, `dao.keep_history_days` |
+| `graphics`, `graphical backend` | `dao.graphics`, `dao.graphics.backend` |
+| `homeassistant.protocol api`, `ip address`, `ip port` | `homeassistant.address` as an HTTP(S) origin |
+| Flat Meteoserver settings or `weather` section | `meteo`, including `source`, `history_source`, `api_key`, `model`, and `attempts` |
+| Root `interval`, `strategy`, `max gap`, `consumption weight` | `optimize.interval`, `optimize.strategy`, `optimize.max_gap`, `optimize.consumption_weight` |
+| Baseload list and calculation settings | `baseload.fixed`, `baseload.calc`, `baseload.calc_period_days` |
+| Separate date-indexed pricing components | Dated entries in `prices.tariffs` with `from`, `consumption`, and `production` |
+| `electric vehicle` | `electric_vehicle` |
+
+`battery[].reduced_hours` is a list of daily windows with inclusive `from`, exclusive `till`, and `power` in watts. Times use 24-hour HHMM, with `2400` for end of day. A window can cross midnight, and the lowest limit applies to any optimization interval that overlaps multiple windows. Migration merges adjacent legacy hours with identical limits. Solar `orientation` becomes clockwise `azimuth` from north using `(orientation + 180) % 360`, including battery-connected panels and individual strings.
+
+V3 normalization accepts legacy spellings for compatibility. Quote secret references in YAML, for example `password: '!secret database_password'`. Use canonical field names for new settings, examples, and form paths. The root serializer and schema use field names even when requested with `by_alias=True`. A tariff's Python field `from_date` and a battery window's `from_time` appear as `from` on disk.
+
+### Loading, migration, and dashboard saves
+
+- [ConfigurationLoader](loader.py) is the runtime entry point. For standard filenames it prefers `options.yaml`, then `options.yml`, then `options.json`. It selects the secrets file independently in the same suffix order. An explicitly named fixture such as `options_example.yaml` is read by that name.
+- `ConfigurationLoader.load_and_validate()` can write files. It upgrades unversioned configurations through V0, V1, V2, and V3, backing up the source as `options_unversioned.<ext>` or `options_vN.<ext>`. A legacy YAML file is replaced after validation. A JSON input, including V3 JSON, produces a YAML sibling and leaves the JSON in place. If the selected secrets file is JSON, migration also writes a YAML copy.
+- Migration writes unsupported model fields and shadowed V2 values as comments. Conflicting values for supported settings can abort migration. Ordinary V3 validation follows each model's extra-field policy. `ConfigurationLoader.save()` merges top-level data with the loaded options and retains the migration comments when rewriting YAML.
+- The add-on runs migrations and validation through [check_config.py](../check_config.py) before starting the scheduler and again when options or secrets change. For read-only validation of an existing V3 file, use `load_v3_configuration(path)`. It requires an explicit integer `config_version: 3`.
+- **Admin → Config** validates and saves the submitted V3 text. **Admin → Config UI (beta)** validates the current V3 file, redirects to the raw editor when the file needs repair, and applies form changes with a comment-preserving YAML writer. The form writer checks the rendered values before replacing the file. **Admin → Secrets** edits the selected secrets file separately.
+
+For a migration check from the repository root, copy your fixture and any corresponding secrets into a disposable directory before running the startup check. The following example validates the bundled V3 YAML.
+
+```bash
+config_test_dir="$(mktemp -d)"
+cp dao/data/options_example.yaml "$config_test_dir/options.yaml"
+python -m dao.prog.check_config "$config_test_dir/options.yaml"
+```
 
 ---
 
@@ -63,13 +93,13 @@ These go in `json_schema_extra` dict within `Field()`:
 |-----------|------|---------|---------|
 | `x-help` | `str` | Detailed help text with markdown, examples, and tips | See example below |
 | `x-unit` | `str` | Physical unit of measurement | `"kWh"`, `"W"`, `"%"`, `"degrees"` |
-| `x-ui-section` | `str` | UI form section/grouping hint | `"Battery Specifications"`, `"SOC Limits"`, `"Power Configuration"` |
 | `x-validation-hint` | `str` | Explain validation constraints | `"Must be > 0, typically 40-100 kWh"` |
-| `x-ui-widget` | `str` | Suggested UI widget type | `"entity-picker"`, `"slider"`, `"time-picker"` |
-| `x-ui-widget-filter` | `str` | Filter for HA entity picker | `"sensor"`, `"switch"`, `"binary_sensor"` |
+| `x-ui-widget` | `str` | Special editor supported by the form | `"schedule-table"`, `"object-table"` |
+| `x-ui-widget-filter` | `str` | Comma-separated domains for the HA entity picker | `"number,input_number,sensor"` |
+| `x-ui-rules` | `dict` | Conditional form visibility | See [MeteoConfig](models/meteo.py) |
+| `x-ui-group` | `str` | Group override for fields in the form | `"Optimization"` |
+| `x-order` | `int` | Field sort order in the form | `1`, `2`, `3` |
 | `x-docs-url` | `str` | External documentation URL | `"https://github.com/.../wiki/Battery"` |
-
-**Note:** `x-ui-section` is a **hint** for UI builders on how to group related fields. Documentation generators may ignore it.
 
 #### Model-Level Extensions
 
@@ -78,7 +108,7 @@ These go in `ConfigDict` `json_schema_extra`:
 | Extension | Type | Purpose | Example |
 |-----------|------|---------|---------|
 | `x-ui-group` | `str` | TOC section grouping | `"Energy"`, `"Devices"`, `"Integration"` |
-| `x-icon` | `str` | Icon identifier (mapped to emoji) | `"battery-charging"`, `"solar-panel"`, `"ev-plug"` |
+| `x-icon` | `str` | Icon identifier (mapped to emoji) | `"battery-charging"`, `"solar-panel"`, `"car-electric"` |
 | `x-order` | `int` | Sort order within group | `1`, `2`, `3`, ... |
 | `x-help` | `str` | Detailed model help (markdown) | Multi-line markdown with examples |
 | `x-docs-url` | `str` | External documentation URL | `"https://github.com/.../wiki/Battery-Configuration"` |
@@ -111,19 +141,13 @@ class BatteryConfig(BaseModel):
 - Large systems: 20-50 kWh
 - Tesla Powerwall 2: 13.5 kWh
 - LG RESU 10H: 9.8 kWh""",
-            
+
             # Physical unit
             "x-unit": "kWh",
-            
-            # UI section grouping hint
-            "x-ui-section": "Battery Specifications",
-            
+
             # Validation explanation
             "x-validation-hint": "Must be > 0, typically 5-50 kWh for home systems",
-            
-            # UI widget suggestion
-            "x-ui-widget": "number-input",
-            
+
             # External documentation
             "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Battery-Capacity"
         }
@@ -137,11 +161,11 @@ from pydantic import BaseModel, Field, ConfigDict
 
 class BatteryConfig(BaseModel):
     """Battery configuration for optimization."""
-    
+
     name: str = Field(description="Battery identifier")
     capacity: float = Field(gt=0, description="Battery capacity in kWh")
     # ... more fields ...
-    
+
     model_config = ConfigDict(
         extra='allow',
         populate_by_name=True,
@@ -149,13 +173,13 @@ class BatteryConfig(BaseModel):
         json_schema_extra={
             # TOC section grouping
             'x-ui-group': 'Energy',
-            
+
             # Icon identifier (mapped to 🔋 emoji)
             'x-icon': 'battery-charging',
-            
+
             # Sort order (1 = first in group)
             'x-order': 1,
-            
+
             # Detailed model-level help
             'x-help': '''# Battery Configuration
 
@@ -175,52 +199,55 @@ The optimizer decides when to charge/discharge based on:
 - SOC limits and constraints
 
 ## Tips
-- Set upper_limit to 80-90% for longer battery life
+- Set upper_limit to the maximum state of charge you want the optimizer to use
 - Configure charge/discharge stages for accurate optimization
-- Monitor battery degradation with cycle_cost setting
+- Model battery degradation costs with cycle_cost
 - Use optimal_lower_level for cost optimization''',
-            
+
             # External documentation
             'x-docs-url': 'https://github.com/corneel27/day-ahead/wiki/Battery-Configuration'
         }
     )
 ```
 
-### UI Sections
+### Form Layout and Conditional Fields
 
-Use `x-ui-section` to hint at logical grouping of related fields within a form:
+The form groups fields using `x-ui-group` and `x-order`. The [form builder](../../webserver/app/v2/config_form.py) also defines the setup order of several sections and models. Ordinary controls are inferred from the field type. Use a supported `x-ui-widget` for a special editor.
 
-**Purpose:** Helps UI builders organize fields into logical sections/groups. Documentation generators may ignore this.
+Use `x-ui-rules` to show a field when a related setting matches a condition. This example follows the rule for `meteo.api_key`.
 
-**Common Sections:**
-- **"Battery Specifications"**: Core capacity and identification
-- **"SOC Limits"**: State of charge boundaries
-- **"Power Configuration"**: Power levels and stages
-- **"Efficiency Parameters"**: Conversion efficiencies
-- **"Cost & Degradation"**: Economic parameters
-- **"Control Entities"**: Home Assistant entity controls
-- **"Panel Orientation"**: Solar panel positioning
-- **"Temperature Parameters"**: Heating/cooling settings
-- **"Connection Settings"**: Database/API connections
-- **"Authentication"**: Credentials and tokens
+```python
+{
+    "x-ui-rules": {
+        "effect": "SHOW",
+        "condition": {
+            "scope": "#/properties/source",
+            "schema": {"enum": ["meteoserver"]},
+        },
+    },
+}
+```
 
-**Note:** This is a **hint**, not a requirement. UI builders can group fields differently based on their UX needs.
+The scope is relative to the containing model. For mutually exclusive data shapes, use a Pydantic discriminated union with a `Literal` field for each branch. The `boiler` and `heating` settings provide examples. Test both branches when changing a discriminator.
 
 ### UI Groups
 
-Use `x-ui-group` to organize models into logical documentation sections:
+Use `x-ui-group` to organize models into logical documentation sections. The form has its own group order and maps some models into sections based on their V3 paths.
 
 | Group | Purpose | Examples |
 |-------|---------|----------|
-| `"Energy"` | Energy systems | BatteryConfig, SolarConfig, GridConfig |
-| `"Devices"` | Controllable devices | EVConfig, MachinesConfig |
-| `"Heating"` | Heating systems | HeatingConfig, BoilerConfig |
-| `"Integration"` | External integrations | DatabaseConfig, TibberConfig, DashboardConfig, NotificationsConfig |
+| `"Energy"` | Grid, battery storage, and solar generation | GridConfig, BatteryConfigV3, SolarConfig |
+| `"Devices"` | Controllable appliances and vehicles | MachineConfig, EVConfig |
+| `"Heating"` | Space heating and hot water | HeatingEnabled, BoilerEnabled |
+| `"Integration"` | Databases and external integrations | DatabaseConfig, HADatabaseConfig, TibberConfig |
 | `"Pricing"` | Price data sources | PricingConfig |
-| `"DAO"` | Core DAO settings | SchedulerConfig and configuration root fields |
-| `"Reporting"` | Reporting & history | ReportConfig, HistoryConfig |
-| `"Visualization"` | Graphics | GraphicsConfig |
-| `"HASS"` | Home Assistant | HomeAssistantConfig |
+| `"DAO"` | Core DAO settings | DaoConfig |
+| `"Reporting"` | Reporting and visualization | ReportConfig, GraphicsConfig |
+| `"Notifications"` | Notification settings | NotificationsConfig |
+| `"Scheduler"` | Scheduled tasks | SchedulerConfig |
+| `"HASS"` | Home Assistant connection | HomeAssistantConfigV3 |
+
+See the table of contents in the [generated settings reference](../../../SETTINGS.md) for the full list.
 
 ### Icon Identifiers
 
@@ -230,20 +257,20 @@ Use `x-icon` with these identifiers (mapped to emojis in documentation):
 |------------|-------|----------|
 | `"battery-charging"` | 🔋 | Battery systems |
 | `"solar-panel"` | ☀️ | Solar panels |
-| `"ev-plug"` | 🚗 | Electric vehicles |
-| `"thermometer"` | 🌡️ | Heating systems |
+| `"car-electric"` | 🚗 | Electric vehicles |
+| `"heat-pump"` | 🌡️ | Heating systems |
 | `"water-boiler"` | 💧 | Boiler/DHW |
 | `"washing-machine"` | 🧺 | Appliances/machines |
 | `"database"` | 💾 | Databases |
 | `"chart-line"` | 📈 | Graphics/charts |
-| `"report"` | 📉 | Reports |
+| `"chart-bar"` | 📉 | Reports |
 | `"bell"` | 🔔 | Notifications |
-| `"clock"` | 🕐 | Scheduler/time |
-| `"home"` | 🏠 | Home Assistant |
-| `"lightning"` | ⚡ | Grid/power/Tibber |
-| `"history"` | ⏰ | History tracking |
-| `"dashboard"` | 📊 | Dashboard UI |
-| `"currency"` | 💰 | Pricing |
+| `"clock-outline"` | 🕐 | Scheduler/time |
+| `"home-assistant"` | 🏠 | Home Assistant |
+| `"lightning-bolt"` | ⚡ | Grid/power/Tibber |
+| `"database-clock"` | ⏰ | History tracking |
+| `"view-dashboard"` | 📊 | Dashboard UI |
+| `"currency-eur"` | 💰 | Pricing |
 
 ### Writing Good Help Text
 
@@ -299,12 +326,11 @@ Use `x-validation-hint` to explain constraints in human terms:
 ### Best Practices
 
 1. **Always add extensions to new fields**:
-   - Minimum: `x-ui-section`, `x-unit` (if applicable)
+   - Add `x-unit` where applicable
    - Recommended: Add `x-help` for complex fields
    - Optional: `x-ui-widget`, `x-ui-widget-filter` for UI hints
 
 2. **Be consistent**:
-   - Use same section names across similar fields
    - Use standard unit abbreviations (kWh, W, %, °C, etc.)
    - Follow existing patterns for help text structure
 
@@ -325,141 +351,113 @@ Use `x-validation-hint` to explain constraints in human terms:
 
 ### Migration Considerations
 
-Extensions are **metadata only** and do **not** affect:
-- Configuration validation
-- Runtime behavior  
-- Backward compatibility
-
-You can add/modify extensions without creating migrations!
+Changes to descriptions, help, icons, and layout typically need only a documentation regeneration. Some extensions are consumed in code. For example, `DAOConfigBaseModel` can read `x-enum-values` during validation, and the form uses `x-ui-rules` to control visibility. When changing metadata consumed by validation or form handling, test the affected configurations and check whether their meaning has changed.
 
 ---
 
 ## Making a Key Required/Optional
 
-### Quick Reference: When Do You Need Migration?
+### Quick Reference for Migrations
 
-| Change | Example | Migration Needed? | Reason |
-|--------|---------|-------------------|--------|
-| Add field with default | `field: str = Field(default="x")` | ❌ No | Pydantic treats it as optional |
-| Add field with None | `field: str \| None = None` | ❌ No | Already optional |
-| Add required field (no default) | `field: str` | ✅ Yes | Old configs will fail validation |
-| Change optional → has default | `None` → `Field(default="x")` | ❌ No | Less strict, backward compatible |
-| Change has default → required | `Field(default="x")` → `field: str` | ✅ Yes | Removing default breaks old configs |
-| Change default value | `default="old"` → `default="new"` | ❌ No* | *Unless behavior changes significantly |
+| Change | Example | Compatibility check |
+|--------|---------|---------------------|
+| Add a defaulted field | `field: str = Field(default="x")` | Load an old file that omits the field and verify that the default preserves behavior. |
+| Add a nullable field with a default | `field: str \| None = None` | Omission and explicit null both remain valid. |
+| Add a required field | `field: str = Field(description="...")` | Supply a value for old files in a migration. |
+| Remove a default | `Field(default="x")` becomes `Field(...)` | Migrate files that omit the field. |
+| Remove null from a type | `str \| None` becomes `str` | Check files that explicitly set null, even if the field has a default. |
+| Change a default | `default="old"` becomes `default="new"` | Evaluate the effect on existing files that omit the field. |
 
 ### Switching from Optional to Required
 
-**⚠️ BREAKING CHANGE** - Requires version migration!
+Adding a field without a default requires a migration for existing files. This example uses a hypothetical battery setting and a future V4 schema.
 
 #### Step 1: Update the Model
 
 ```python
-# dao/prog/config/versions/v0.py (or new version)
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
-    max_charge_power: float
-    
-    # BEFORE: Optional field
-    # efficiency: float | None = None
-    
-    # AFTER Option 1: "Required" with default - NO MIGRATION NEEDED
-    efficiency: float = Field(default=0.95, ge=0.0, le=1.0)
-    
-    # AFTER Option 2: Truly required - NEEDS MIGRATION
-    # efficiency: float = Field(ge=0.0, le=1.0)  # No default!
+from dao.prog.config.models.devices.battery import BatteryConfigV3
+
+
+class BatteryConfigV4(BatteryConfigV3):
+    efficiency: float = Field(ge=0.0, le=1.0, description="Battery efficiency rating")
 ```
 
-#### Step 2: Create Migration (only if truly required without default)
+If omission should remain valid for new files, use a default such as `Field(default=0.95, ge=0.0, le=1.0, description="Battery efficiency rating")`. That default applies to missing values. If an earlier version accepts explicit null, handle that input separately.
 
-**Skip this step if your field has a default value!**
-
-Only create a migration if you're making a field required WITHOUT a default:
+#### Step 2: Create Migration for Existing Files
 
 ```python
-# dao/prog/config/migrations/v0_to_v1.py
-def migrate_v0_to_v1(old_config: dict) -> dict:
-    """Migrate from v0 to v1."""
-    new_config = old_config.copy()
-    
-    # Add required field to all batteries
-    if 'battery' in new_config:
-        for battery in new_config['battery']:
-            if 'efficiency' not in battery:
-                battery['efficiency'] = 0.95  # Provide migration default
-    
-    new_config['config_version'] = 1
+# dao/prog/config/migrations/v3_to_v4.py
+from copy import deepcopy
+
+
+def migrate_v3_to_v4(old_config: dict) -> dict:
+    """Supply an efficiency for batteries that omitted it or set it to null."""
+    new_config = deepcopy(old_config)
+
+    for battery in new_config.get("battery", []):
+        if battery.get("efficiency") is None:
+            battery["efficiency"] = 0.95
+
+    new_config["config_version"] = 4
     return new_config
-
-# Register in dao/prog/config/migrations/migrator.py
-from .v0_to_v1 import migrate_v0_to_v1
-
-MIGRATIONS: dict[tuple[int, int], callable] = {
-    (0, 1): migrate_v0_to_v1,
-}
 ```
 
-#### Step 3: Update Version Number
+#### Step 3: Update the Version Model
+
+Define `ConfigurationV4` with `config_version: Literal[4] = 4`, and declare its battery list with the new model.
 
 ```python
-# dao/prog/config/versions/v1.py
-class ConfigurationV1(BaseModel):
-    config_version: Literal[1] = 1
-    # ... rest of model
+battery: list[BatteryConfigV4] = Field(
+    default_factory=list,
+    description="Battery configurations",
+)
 ```
 
-#### Step 4: Update Loader
+#### Step 4: Register the Model and Migration
 
-```python
-# dao/prog/config/loader.py
-from .versions.v1 import ConfigurationV1
-
-CURRENT_VERSION = 1
-VERSION_MODELS = {
-    0: ConfigurationV0,
-    1: ConfigurationV1,  # Add new version
-}
-```
+Add `(3, 4): migrate_v3_to_v4` to `MIGRATIONS` and `4: ConfigurationV4` to `VERSION_MODELS`. See [Migration Workflows](#migration-workflows) for the other entry points to update.
 
 #### Step 5: Test
 
 ```python
 # dao/tests/config/test_migrations.py
-def test_v0_to_v1_adds_efficiency():
+from dao.prog.config.migrations.v3_to_v4 import migrate_v3_to_v4
+
+
+def test_v3_to_v4_adds_efficiency():
     old_config = {
-        "config_version": 0,
-        "battery": [{"name": "Test", "capacity": 10, "max_charge_power": 5}]
+        "config_version": 3,
+        "battery": [{}, {"efficiency": None}, {"efficiency": 0.9}],
     }
-    
-    new_config = migrate_v0_to_v1(old_config)
-    
-    assert new_config['config_version'] == 1
-    assert new_config['battery'][0]['efficiency'] == 0.95
+
+    new_config = migrate_v3_to_v4(old_config)
+
+    assert new_config["config_version"] == 4
+    assert new_config["battery"] == [
+        {"efficiency": 0.95},
+        {"efficiency": 0.95},
+        {"efficiency": 0.9},
+    ]
+    assert "efficiency" not in old_config["battery"][0]
 ```
 
 ### Switching from Required to Optional
 
-**✅ NON-BREAKING** - No migration needed!
+Making a field omittable keeps existing explicit values valid. Check callers before making `None` a possible result.
 
 ```python
-# dao/prog/config/versions/v0.py
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
-    
-    # BEFORE: Required field (no default)
-    # efficiency: float
-    
-    # AFTER Option 1: Optional with default
-    efficiency: float = Field(default=0.95, description="Efficiency rating")
-    
-    # AFTER Option 2: Truly optional (can be None)
+from pydantic import BaseModel, Field
+
+
+class BatteryExample(BaseModel):
+    # Before: efficiency: float = Field(description="Efficiency rating")
     efficiency: float | None = Field(default=None, description="Efficiency rating")
 ```
 
-**Note**: Making a field optional never breaks existing configs - they'll just keep providing the value.
+In Pydantic 2, the `| None` annotation permits null and the default permits omission. Use a numeric default when callers need a number even if the user leaves the field out.
 
 ---
 
@@ -467,55 +465,53 @@ class BatteryV0(BaseModel):
 
 ### Safe Default Changes (Non-Breaking)
 
-Changes that don't affect existing behavior:
+A new default affects every file that omits the field. For example, a new optional display preference can keep the existing appearance when omitted.
 
 ```python
-# dao/prog/config/versions/v0.py
-class GraphicsV0(BaseModel):
-    # BEFORE
-    # style: str = "default"
-    
-    # AFTER - More permissive default
-    style: str = "dark_background"  # ✅ Safe - just changes new configs
+from pydantic import BaseModel, Field
+
+
+class GraphicsExample(BaseModel):
+    show_grid_lines: bool = Field(
+        default=True,
+        description="Show grid lines on charts",
+    )
 ```
 
 ### Breaking Default Changes
 
-If the new default changes behavior significantly:
+A different optimization interval affects existing files that rely on the V3 hourly default. The following examples show two ways to preserve that behavior.
 
-#### Option 1: Keep Old Default, Document New Recommendation
+#### Option 1: Keep the Old Default
 
 ```python
-class SchedulerV0(BaseModel):
-    # Keep old default for backward compatibility
-    interval: str = "5min"  # Recommended: 15min for most users
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class OptimizeExample(BaseModel):
+    interval: Literal["1hour", "15min"] = Field(
+        default="1hour",
+        description="Optimization interval. Use 15min for quarter-hour calculations.",
+    )
 ```
 
-```python
-# Update documentation
-"""
-interval: Optimization interval
-    Default: "5min" (for backward compatibility)
-    Recommended: "15min" for typical home installations
-    Options: "5min", "15min", "30min", "1h"
-"""
-```
+Set `optimize.interval: 15min` explicitly in an example for quarter-hour optimization.
 
-#### Option 2: Create New Version with Migration
+#### Option 2: Materialize the Old Default During Migration
+
+If a future V4 were to default to `15min`, carry forward the old effective value when migrating V3 files.
 
 ```python
-# dao/prog/config/migrations/v0_to_v1.py
-def migrate_v0_to_v1(old_config: dict) -> dict:
-    new_config = old_config.copy()
-    
-    # Only update if using old default
-    if 'scheduler' in new_config:
-        scheduler = new_config['scheduler']
-        if scheduler.get('interval') == '5min':
-            # Migrate to new recommended default
-            scheduler['interval'] = '15min'
-    
-    new_config['config_version'] = 1
+# Alternate example for dao/prog/config/migrations/v3_to_v4.py
+from copy import deepcopy
+
+
+def migrate_v3_to_v4(old_config: dict) -> dict:
+    new_config = deepcopy(old_config)
+    new_config.setdefault("optimize", {}).setdefault("interval", "1hour")
+    new_config["config_version"] = 4
     return new_config
 ```
 
@@ -525,27 +521,18 @@ def migrate_v0_to_v1(old_config: dict) -> dict:
 
 ### Adding a New Optional Field
 
-**✅ NON-BREAKING** - Add directly to current version:
+Add a defaulted field directly to the owning V3 model when omission preserves existing behavior. Check whether older versions share that class before changing it.
 
 ```python
-# dao/prog/config/models/devices/battery.py
-class BatteryConfig(BaseModel):
-    name: str
-    capacity: float
-    max_charge_power: float
-    efficiency: float | None = None
-    
-    # NEW: Add optional field
-    temperature_sensor: str | None = Field(
-        default=None,
-        description="Home Assistant entity ID for battery temperature sensor"
-    )
+# dao/prog/config/models/devices/battery.py, inside BatteryConfigV3
+temperature_sensor: EntityId | None = Field(
+    default=None,
+    description="Home Assistant entity ID for the battery temperature sensor",
+    json_schema_extra={"x-ui-widget-filter": "sensor"},
+)
 ```
 
-**Important**: After adding the field:
-1. Commit and push your changes
-2. GitHub Actions will automatically regenerate `SETTINGS.md` and `config_schema.json`
-3. The new field will appear in the documentation automatically!
+Test both omitted and explicit values. Run `python scripts/generate_docs.py` and commit the regenerated `SETTINGS.md` and `config_schema.json` with the model changes.
 
 ### Adding a New Required Field
 
@@ -557,14 +544,16 @@ See the [Validators](#validators) section for `field_validator` (single field) a
 
 ### Adding Computed Fields
 
-```python
-from pydantic import computed_field
+Use a normal property for derived values read only by Python callers. Use `@computed_field` when the derived value belongs in serialized output. The settings generator uses serialization mode, so review the generated schema and round-trip behavior before using a computed field on a persisted model.
 
-class BatteryV0(BaseModel):
-    capacity: float  # kWh
-    voltage: float   # V
-    
-    @computed_field
+```python
+from pydantic import BaseModel, Field, computed_field
+
+
+class BatteryExample(BaseModel):
+    capacity: float = Field(gt=0, description="Capacity in kWh")
+
+    @computed_field(description="Capacity in watt-hours")
     @property
     def capacity_wh(self) -> float:
         """Capacity in Watt-hours."""
@@ -577,7 +566,7 @@ class BatteryV0(BaseModel):
 
 ### Built-in Field constraints
 
-**Prefer built-in constraints over custom validators whenever possible.** Built-in constraints are translated directly into `config_schema.json` (e.g. `"minimum"`, `"maxLength"`), which means the UI and documentation automatically reflect them. Custom validators run only in Python and are invisible to the schema.
+**Prefer built-in constraints over custom validators whenever possible.** Built-in constraints are translated into schema keywords such as `minimum` and `maxLength`. The form can use those keywords. Describe custom rules in help text or a validation hint so users can see them before saving.
 
 Before writing a custom validator, check whether a built-in `Field` constraint is enough:
 
@@ -603,8 +592,8 @@ Full reference: [Pydantic field constraints docs](https://docs.pydantic.dev/late
 Use `@field_validator` when a constraint applies to a **single field** and cannot be expressed with `Field(gt=, le=, ...)` alone.
 
 - Must be a `@classmethod`
-- Receives the (already type-coerced) field value; return the (possibly transformed) value or raise `ValueError`
-- `mode='before'` runs before type coercion; `mode='after'` (default) runs after
+- Return the field value, optionally transformed, or raise `ValueError`.
+- `mode='before'` receives the raw value. The default `mode='after'` receives the parsed value.
 
 ```python
 from pydantic import BaseModel, Field, field_validator
@@ -624,7 +613,7 @@ class BatteryConfig(BaseModel):
 
 Use `@model_validator` when a constraint involves **two or more fields**, or when you need to mutate the constructed model (e.g. prepend a sentinel entry to a list).
 
-- `mode='after'` receives `self` (the fully constructed model); can read and write fields; always `return self`
+- `mode='after'` receives the constructed model as `self`. Return it after validation.
 - `mode='before'` receives the raw input `dict`; useful for pre-processing before field parsing
 
 ```python
@@ -632,8 +621,10 @@ from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
 class HeatingEnabled(BaseModel):
-    adjustment: Literal['on/off', 'power', 'heating curve'] = 'power'
-    stages: list = Field(default=[])
+    adjustment: Literal["on/off", "power", "heating curve"] = Field(
+        default="power", description="Method used to control the heat pump"
+    )
+    stages: list[float] = Field(default_factory=list, description="Power stages in watts")
 
     @model_validator(mode='after')
     def validate_stages(self) -> 'HeatingEnabled':
@@ -661,29 +652,29 @@ Use `EntityId` (defined in `dao/prog/config/models/base.py`) for **any field tha
 
 `EntityId` subclasses `str` so it works everywhere a plain string is expected (f-strings, HA API calls) without any callsite changes.
 
-### Why Not `str`?
+### Why Use the Configuration Type?
 
 A plain `str` field accepts any string, including typos like `"sensor_battery_soc"` (missing the dot). `EntityId` validates the `domain.object_id` format at parse time — bad configs fail loudly rather than silently producing wrong results at runtime.
 
-Additionally, because `EntityId` is registered as a named `$ref` in the JSON schema, UI builders can automatically render an entity picker widget without needing any `x-ui-widget` hint.
+The form recognizes the `EntityId` type and renders an entity picker. Use `x-ui-widget-filter` to narrow the suggestions by domain.
 
 ### Field Declaration
 
 ```python
-from .base import EntityId
+from pydantic import BaseModel, Field
+
+from dao.prog.config.models.base import EntityId
 
 class BatteryConfig(BaseModel):
-    entity_actual_level: Optional[EntityId] = Field(
+    entity_actual_level: EntityId | None = Field(
         default=None,
-        alias="entity actual level",
         description="HA sensor for current battery SOC (%)",
         json_schema_extra={
             "x-ui-widget-filter": "sensor",
         },
     )
-    entity_switch: Optional[EntityId] = Field(
+    entity_switch: EntityId | None = Field(
         default=None,
-        alias="entity switch",
         description="HA switch to control battery charge/discharge",
         json_schema_extra={
             "x-ui-widget-filter": "switch",
@@ -693,13 +684,25 @@ class BatteryConfig(BaseModel):
 
 ### Validation
 
-`EntityId` accepts strings matching `domain.object_id` where the domain starts with a letter. Invalid values raise `ValueError` at parse time:
+`EntityId` accepts strings matching `domain.object_id` where the domain starts with a letter. Run the check through Pydantic validation, for example with `TypeAdapter`. Direct construction of the string subclass bypasses validation.
 
 ```python
-EntityId("sensor.battery_soc")   # ✅ valid
-EntityId("input_number.target")  # ✅ valid
-EntityId("battery_soc")          # ❌ raises ValueError — missing domain
-EntityId("0.45")                 # ❌ raises ValueError — domain starts with digit
+from pydantic import TypeAdapter, ValidationError
+
+from dao.prog.config.models.base import EntityId
+
+
+adapter = TypeAdapter(EntityId)
+assert adapter.validate_python("sensor.battery_soc") == "sensor.battery_soc"
+assert adapter.validate_python("input_number.target") == "input_number.target"
+
+for invalid in ("battery_soc", "0.45"):
+    try:
+        adapter.validate_python(invalid)
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError(f"Expected validation to reject {invalid!r}")
 ```
 
 ---
@@ -708,37 +711,40 @@ EntityId("0.45")                 # ❌ raises ValueError — domain starts with 
 
 Use `SecretStr` (defined in `dao/prog/config/models/base.py`) for **any field that holds a credential** — API tokens, database passwords, or long-lived access tokens. Never type such fields as plain `str`.
 
-### Why Not `str`?
+### Why Use the Configuration Type?
 
-A plain `str` field accepts `"!secret key_name"` as a literal string — it is never looked up in `secrets.json`. `SecretStr` parses the `!secret` prefix and performs the lookup at runtime.
+A plain `str` field accepts `"!secret key_name"` as a literal string — it is never looked up in `secrets.yaml`. `SecretStr` parses the `!secret` prefix and performs the lookup at runtime.
 
 ### Field Declaration
 
 ```python
-from .base import SecretStr
+from pydantic import BaseModel, Field
 
-class MyServiceV0(BaseModel):
+from dao.prog.config.models.base import SecretStr
+
+class MyServiceConfig(BaseModel):
     model_config = {"extra": "allow"}
 
     api_key: SecretStr = Field(
         description="API key for My Service (use !secret for security)",
         json_schema_extra={
-            "x-help": "Store in secrets.json. Use: !secret my_service_api_key",
-            "x-ui-section": "Integration",
+            "x-help": "Store in secrets.yaml. Use: !secret my_service_api_key",
         },
     )
-    password: Optional[SecretStr] = Field(
+    password: SecretStr | None = Field(
         default=None,
         description="Password (optional, use !secret)",
     )
 ```
 
-Do **not** use `SecretStr | str` or `str | SecretStr` union types. `SecretStr` already handles both cases:
+Use `SecretStr` for both literals and references. In YAML, quote the reference such as `api_key: '!secret my_key'` and store the matching value in `secrets.yaml`.
 
-| Config value | Stored as `secret_key` | `resolve()` returns |
+| Config value | Stored string | `resolve()` returns |
 |---|---|---|
-| `"!secret my_key"` | `"my_key"` | Value looked up from `secrets.json` |
-| `"plain_text_value"` | `"plain_text_value"` | The literal string itself (fallback) |
+| `"!secret my_key"` | `"!secret my_key"` | The value for `my_key`, or the key name if it is missing |
+| `"plain_text_value"` | `"plain_text_value"` | The literal string |
+
+Calls that require a credential can enforce stricter behavior. For example, `HomeAssistantConfigV3.resolve_connection()` detects a missing token secret and reports an error.
 
 ### Resolving at the Call Site
 
@@ -753,19 +759,19 @@ if isinstance(config.my_service.api_key, SecretStr):
     api_key = config.my_service.api_key.resolve(loader.secrets)
 ```
 
-For `Optional[SecretStr]` fields, check for `None` first:
+For `SecretStr | None` fields, check for `None` first:
 
 ```python
-api_key: str | None = (
-    config.my_service.api_key.resolve(loader.secrets)
-    if config.my_service.api_key is not None
+password: str | None = (
+    config.my_service.password.resolve(loader.secrets)
+    if config.my_service.password is not None
     else None
 )
 ```
 
 ### Serialization
 
-`SecretStr` is a plain `str` subclass with no custom serializer. `model_dump()` returns the raw stored string — `"!secret key_name"` for references, or the literal value for plain-text passwords — exactly as it appears in `options.json`. This means round-tripping through `model_dump()` / `model_validate()` preserves the original config representation. The resolved (plain-text) value is never stored inside `SecretStr`, so serialization can never leak it.
+A model dump preserves the stored string. It includes literal credentials when the configuration supplies them directly. Resolve references on demand and avoid logging full dumps of real configurations.
 
 ---
 
@@ -803,9 +809,11 @@ Always use a typed subclass rather than `FlexValue` directly. The subclass deter
 Do **not** use `float | FlexFloat` or bare `FlexValue`. Use just the typed subclass — bare literals are wrapped automatically via `parse_from_literal`.
 
 ```python
-from .base import FlexFloat, FlexInt, FlexBool, FlexStr, FlexEnum
+from pydantic import BaseModel, Field
 
-class MyDeviceV0(BaseModel):
+from dao.prog.config.models.base import FlexFloat
+
+class MyDeviceConfig(BaseModel):
     model_config = {"extra": "allow"}
 
     max_power: FlexFloat = Field(
@@ -816,7 +824,7 @@ class MyDeviceV0(BaseModel):
             "x-ui-widget-filter": "sensor,input_number",
         },
     )
-    penalty: Optional[FlexFloat] = Field(
+    penalty: FlexFloat | None = Field(
         default=None,
         description="Penalty cost per unit (can be HA entity)",
     )
@@ -827,14 +835,13 @@ For fields with a sensible default, wrap the default in the typed subclass:
 ```python
     degree_days_factor: FlexFloat = Field(
         default=FlexFloat(value=1.0),
-        alias="degree days factor",
         description="Degree days factor (can be HA entity)",
     )
 ```
 
 ### Resolving at the Call Site
 
-Pass a callable `(entity_id: str) -> str` as the only argument. In `DaBase`/`DaCalc` this is always `lambda eid: self.get_state(eid).state`. Define it once per method and reuse.
+Pass a callable `(entity_id: str) -> str` as the only argument. In `DaBase` and `DaCalc`, a state getter can be `lambda eid: self.get_state(eid).state`. Define it once per method and reuse.
 
 Note: Unlike the old API, **no type argument** is passed — the type is encoded in the subclass:
 
@@ -855,9 +862,11 @@ Use `FlexEnum` when a field has a fixed set of allowed values *or* a HA entity I
 Declare the allowed values once in the field default. The default value is required to provide the allowed set for validation and documentation.
 
 ```python
-from .base import FlexEnum
+from pydantic import Field
 
-class SchedulerConfig(DAOConfigBaseModel):
+from dao.prog.config.models.base import DAOConfigBaseModel, FlexEnum
+
+class OptimizeExample(DAOConfigBaseModel):
     strategy: FlexEnum = Field(
         default=FlexEnum(
             value="minimize cost",
@@ -867,17 +876,22 @@ class SchedulerConfig(DAOConfigBaseModel):
     )
 ```
 
-All DAO config models inherit from `DAOConfigBaseModel`, so no further setup is needed.
+Models that inherit from `DAOConfigBaseModel` can populate choices from the `FlexEnum` default or from explicit `x-enum-values` metadata. Verify that the containing model applies those choices to input and test how the runtime caller handles entity-backed values. In V3, the `optimize.strategy` form gets its choices from the field default.
 
 ### Testing
 
 In tests where you know the value is literal, pass a no-op getter that asserts it is never called:
 
 ```python
+from dao.prog.config.models.base import FlexFloat
+
+
 def no_ha_calls(entity_id: str) -> str:
     raise AssertionError(f"Unexpected HA lookup: {entity_id}")
 
-result = flex_val.resolve(no_ha_calls)  # safe when value is a literal
+
+assert FlexFloat(value=1000).resolve(no_ha_calls) == 1000.0
+assert FlexFloat(value="input_number.power_limit").resolve(lambda entity_id: "750") == 750.0
 ```
 
 ---
@@ -886,17 +900,19 @@ result = flex_val.resolve(no_ha_calls)  # safe when value is a literal
 
 ### Step 1: Define the Model
 
-**⚠️ IMPORTANT**: All fields MUST have descriptions or the build will fail!
+Give each public field a description so the generator can document it.
 
 ```python
 # dao/prog/config/models/heat_pump.py
 from pydantic import BaseModel, Field
 
-class HeatPumpV0(BaseModel):
+from dao.prog.config.models.base import EntityId
+
+class HeatPumpConfig(BaseModel):
     """Heat pump configuration."""
-    
+
     model_config = {"extra": "allow"}  # Preserve unknown keys
-    
+
     # ✅ REQUIRED: All fields must have description
     name: str = Field(description="Heat pump name")
     cop: float = Field(
@@ -909,12 +925,12 @@ class HeatPumpV0(BaseModel):
         gt=0,
         description="Maximum power output in kW"
     )
-    entity_id: str = Field(
+    entity_id: EntityId = Field(
         description="Home Assistant entity ID for heat pump control"
     )
-    
+
     # Optional features - still need descriptions!
-    temperature_sensor: str | None = Field(
+    temperature_sensor: EntityId | None = Field(
         default=None,
         description="Optional temperature sensor entity ID for monitoring"
     )
@@ -928,32 +944,34 @@ class HeatPumpV0(BaseModel):
 
 ### Step 2: Add to Root Configuration
 
-```python
-# dao/prog/config/versions/v0.py
-from ..models.heat_pump import HeatPumpV0
+For this example, add the import and field to [ConfigurationV3](versions/v3.py). The optional section can be omitted from existing files.
 
-class ConfigurationV0(BaseModel):
-    config_version: Literal[0] = 0
-    
-    # Existing fields...
-    battery: list[BatteryV0] = Field(default_factory=list)
-    
-    # NEW: Add your model
-    heat_pump: list[HeatPumpV0] | None = Field(
-        default=None,
-        description="Heat pump configurations"
-    )
+```python
+# Add the import in dao/prog/config/versions/v3.py
+from ..models.heat_pump import HeatPumpConfig
 ```
+
+```python
+# Add the field inside ConfigurationV3
+heat_pump: list[HeatPumpConfig] | None = Field(
+    default=None,
+    description="Heat pump configurations",
+)
+```
+
+Wire the new section into its consumer and check how the configuration form presents it.
 
 ### Step 3: Add Tests
 
 ```python
 # dao/tests/config/test_heat_pump.py
 import pytest
-from dao.prog.config.models.heat_pump import HeatPumpV0
+from pydantic import ValidationError
+
+from dao.prog.config.models.heat_pump import HeatPumpConfig
 
 def test_heat_pump_basic():
-    hp = HeatPumpV0(
+    hp = HeatPumpConfig(
         name="Main HP",
         cop=3.5,
         max_power=5.0,
@@ -963,40 +981,27 @@ def test_heat_pump_basic():
     assert hp.cop == 3.5
 
 def test_heat_pump_cop_validation():
-    with pytest.raises(ValueError, match="greater than or equal to 1.0"):
-        HeatPumpV0(
+    with pytest.raises(ValidationError) as error:
+        HeatPumpConfig(
             name="Bad HP",
             cop=0.5,  # Invalid COP
             max_power=5.0,
             entity_id="climate.heat_pump"
         )
+    assert error.value.errors()[0]["loc"] == ("cop",)
+    assert error.value.errors()[0]["type"] == "greater_than_equal"
 ```
 
-### Step 4: Documentation Auto-Updates
+### Step 4: Regenerate Documentation
 
-**No manual documentation needed!** 📚
+Run the generator locally and commit the generated files with your model change.
 
-When you commit your new model:
-1. Push your changes to GitHub
-2. GitHub Actions detects the model change
-3. Automatically regenerates `SETTINGS.md` and `config_schema.json`
-4. Commits the updated docs back to your branch
-5. Your PR gets a comment confirming docs were updated
-
-**Manual regeneration (for local testing)**:
 ```bash
-# Generate documentation and schema
 python scripts/generate_docs.py
+git diff -- SETTINGS.md config_schema.json
 ```
 
-The documentation will automatically include:
-- ✅ All fields with their types
-- ✅ Required/optional status
-- ✅ Default values
-- ✅ Field descriptions from `Field(description=...)`
-- ✅ Validation constraints
-- ✅ Model docstrings
-
+The JSON schema includes constraints and model metadata. The settings reference uses it to list field types, required status, defaults, descriptions, and model help. The [CI workflow](../../../.github/workflows/check-model-docs.yml) regenerates both files to check for drift and can comment on a pull request when the checked-in files are out of date.
 
 ---
 
@@ -1004,95 +1009,82 @@ The documentation will automatically include:
 
 ### Creating a New Version
 
-1. **Copy previous version**:
-```bash
-cp dao/prog/config/versions/v0.py dao/prog/config/versions/v1.py
-```
+Start with the current V3 model. The V4 filenames and symbols below illustrate a future change.
 
-2. **Update version number**:
-```python
-# dao/prog/config/versions/v1.py
-from typing import Literal
+1. Add `dao/prog/config/versions/v4.py` with a root model for the new version. Keep V3 and its compatibility behavior available.
 
-class ConfigurationV1(BaseModel):
-    config_version: Literal[1] = 1  # Change from 0 to 1
-    # ... rest of model
-```
+   ```python
+   from typing import Literal
 
-3. **Make your changes** (add fields, change types, etc.)
+   from ..models.base import DAOConfigBaseModel
 
-4. **Create migration function**:
-```python
-# dao/prog/config/migrations/v0_to_v1.py
-def migrate_v0_to_v1(old_config: dict) -> dict:
-    """Migrate configuration from v0 to v1.
-    
-    Changes:
-    - Added required 'efficiency' field to battery
-    - Changed scheduler.interval default from "5min" to "15min"
-    """
-    new_config = old_config.copy()
-    
-    # Add efficiency to batteries
-    if 'battery' in new_config:
-        for battery in new_config['battery']:
-            if 'efficiency' not in battery:
-                battery['efficiency'] = 0.95
-    
-    # Update scheduler interval if using old default
-    if 'scheduler' in new_config:
-        if new_config['scheduler'].get('interval') == '5min':
-            new_config['scheduler']['interval'] = '15min'
-    
-    new_config['config_version'] = 1
-    return new_config
-```
 
-5. **Register migration**:
-```python
-# dao/prog/config/migrations/migrator.py
-from .v0_to_v1 import migrate_v0_to_v1
+   class ConfigurationV4(DAOConfigBaseModel):
+       config_version: Literal[4] = 4
+       # Declare the remaining fields and version-specific behavior here.
+   ```
 
-MIGRATIONS: dict[tuple[int, int], callable] = {
-    (-1, 0): migrate_unversioned_to_v0,
-    (0, 1): migrate_v0_to_v1,
-}
-```
+2. Apply the schema changes. If a nested model is shared across versions, give the new version its own subclass or model when changing behavior needed by an older version.
+3. Add a migration for the adjacent version pair. Start with `migrate_v3_to_v4()` in the [required field example](#step-2-create-migration-for-existing-files). Transform a copy, preserve explicit user choices where possible, and set the target `config_version`.
+4. Register the new entry in [migrations/migrator.py](migrations/migrator.py), alongside the existing chain.
 
-6. **Update loader**:
-```python
-# dao/prog/config/loader.py
-from .versions.v1 import ConfigurationV1
+   ```python
+   from .v3_to_v4 import migrate_v3_to_v4
 
-CURRENT_VERSION = 1
-VERSION_MODELS = {
-    0: ConfigurationV0,
-    1: ConfigurationV1,
-}
-```
+   MIGRATIONS = {
+       (-1, 0): migrate_unversioned_to_v0,
+       (0, 1): migrate_v0_to_v1,
+       (1, 2): migrate_v1_to_v2,
+       (2, 3): migrate_v2_to_v3,
+       (3, 4): migrate_v3_to_v4,
+   }
+   ```
 
-7. **Test migration**:
-```python
-# dao/tests/config/test_migrations.py
-def test_migrate_v0_to_v1():
-    old_config = {
-        "config_version": 0,
-        "battery": [{"name": "Test", "capacity": 10}],
-        "scheduler": {"interval": "5min"}
-    }
-    
-    new_config = migrate_v0_to_v1(old_config)
-    
-    assert new_config['config_version'] == 1
-    assert new_config['battery'][0]['efficiency'] == 0.95
-    assert new_config['scheduler']['interval'] == '15min'
-```
+5. Register the model in [loader.py](loader.py). `CURRENT_VERSION` comes from the registry.
+
+   ```python
+   from .versions.v4 import ConfigurationV4
+
+   VERSION_MODELS = {
+       0: ConfigurationV0,
+       1: ConfigurationV1,
+       2: ConfigurationV2,
+       3: ConfigurationV3,
+       4: ConfigurationV4,
+   }
+   CURRENT_VERSION = max(VERSION_MODELS)
+   ```
+
+6. Update version-specific loading and normalization, the startup check, the dashboard readers and form, the schema generator, and the starter and example YAML files. Today these paths use V3 explicitly.
+7. Test the direct upgrade from the previous version, the full migration chain, and the saved file. Run the new root model against the migrated result and check that reload produces the expected values. Test backups and unchanged source files on validation failures.
 
 ### Backward Compatibility Promise
 
-- **Old configs MUST continue to work** (via migration)
-- **Migration is automatic** (user doesn't need to do anything)
-- **Loud warnings** alert users to config problems
+Older files use the migration chain automatically when loaded by `ConfigurationLoader`. Preserve the meaning of supported settings during migration. The loader backs up the source and reports validation errors when migration cannot produce a valid configuration.
+
+A direct test can cover a real transformation without writing files.
+
+```python
+from dao.prog.config.migrations.v2_to_v3 import migrate_v2_to_v3
+from dao.prog.config.versions.v3 import ConfigurationV3
+
+
+def test_v2_to_v3_moves_location():
+    old_config = {
+        "config_version": 2,
+        "time_zone": "Europe/Amsterdam",
+        "country": "NL",
+        "prices": {"tariffs": [{"from": "2025-01-01"}]},
+    }
+
+    migrated = migrate_v2_to_v3(old_config)
+    config = ConfigurationV3.model_validate(migrated)
+
+    assert config.config_version == 3
+    assert config.dao.time_zone == "Europe/Amsterdam"
+    assert config.dao.country == "NL"
+    assert old_config["time_zone"] == "Europe/Amsterdam"
+```
 
 ---
 
@@ -1100,230 +1092,222 @@ def test_migrate_v0_to_v1():
 
 ### Model Tests
 
-Every model should have tests:
+Test valid input, invalid input, defaults, and any extra-field behavior the model promises. This example uses a V3 battery with only its required settings.
 
 ```python
-# dao/tests/config/test_battery.py
 import pytest
-from dao.prog.config.models.devices.battery import BatteryConfig
+from pydantic import ValidationError
 
-def test_battery_basic():
-    """Test basic battery creation."""
-    battery = BatteryConfig(
-        name="Test Battery",
-        capacity=10.0,
-        max_charge_power=5.0
-    )
+from dao.prog.config.models.devices.battery import BatteryConfigV3
+
+
+@pytest.fixture
+def battery_options():
+    stages = [{"power": 0, "efficiency": 1}, {"power": 1000, "efficiency": 0.95}]
+    return {
+        "name": "Test Battery",
+        "capacity": 10.0,
+        "entity_actual_level": "sensor.battery_soc",
+        "charge_stages": stages,
+        "discharge_stages": stages,
+        "dc_to_bat_efficiency": 0.95,
+        "bat_to_dc_efficiency": 0.95,
+        "cycle_cost": 0.05,
+    }
+
+
+def test_battery_basic(battery_options):
+    battery = BatteryConfigV3.model_validate(battery_options)
     assert battery.name == "Test Battery"
     assert battery.capacity == 10.0
 
-def test_battery_validation():
-    """Test battery validation rules."""
-    with pytest.raises(ValueError):
-        BatteryConfig(
-            name="Bad Battery",
-            capacity=-5.0,  # Invalid: negative capacity
-            max_charge_power=5.0
-        )
 
-def test_battery_optional_fields():
-    """Test optional fields have correct defaults."""
-    battery = BatteryConfig(name="Test", capacity=10, max_charge_power=5)
-    assert battery.efficiency is None
+def test_battery_validation(battery_options):
+    battery_options["capacity"] = -5.0
+    with pytest.raises(ValidationError, match="capacity"):
+        BatteryConfigV3.model_validate(battery_options)
 
-def test_battery_extra_fields_preserved():
-    """Test unknown fields are preserved (extra='allow')."""
-    battery = BatteryConfig(
-        name="Test",
-        capacity=10,
-        max_charge_power=5,
-        custom_field="custom_value"
-    )
-    assert battery.model_extra['custom_field'] == "custom_value"
+
+def test_battery_optional_fields(battery_options):
+    battery = BatteryConfigV3.model_validate(battery_options)
+    assert battery.reduced_hours == []
+
+
+def test_battery_extra_fields_preserved(battery_options):
+    battery_options["custom_field"] = "custom_value"
+    battery = BatteryConfigV3.model_validate(battery_options)
+    assert battery.model_extra["custom_field"] == "custom_value"
 ```
 
 ### Integration Tests
 
-Test with real configuration:
+Copy the bundled configuration to a temporary directory when testing the startup loader. Loading can create a backup or rewrite the file if it needs migration.
 
 ```python
-# dao/tests/config/test_integration.py
-def test_load_example_config():
-    """Test loading the example configuration."""
-    from pathlib import Path
-    from dao.prog.config.loader import ConfigurationLoader
-    
-    loader = ConfigurationLoader(Path("dao/data/options.json"))
-    config = loader.load_and_validate()
-    assert config.config_version == 0
-    assert len(config.battery) > 0
+from pathlib import Path
+from shutil import copyfile
+
+from dao.prog.config.loader import ConfigurationLoader
+from dao.prog.config.versions.v3 import ConfigurationV3
+
+
+def test_load_example_config(tmp_path):
+    options = tmp_path / "options.yaml"
+    copyfile(Path("dao/data/options_example.yaml"), options)
+    config = ConfigurationLoader(options).load_and_validate()
+
+    assert isinstance(config, ConfigurationV3)
+    assert config.config_version == 3
+    assert config.battery
 ```
 
 ### Migration Tests
 
-Test every migration:
+Use the registry to exercise the full chain. Assert the migrated value as well as the version.
 
 ```python
-# dao/tests/config/test_migrations.py
+from dao.prog.config.loader import CURRENT_VERSION
+from dao.prog.config.migrations.migrator import migrate_config
+from dao.prog.config.versions.v3 import ConfigurationV3
+
+
 def test_all_migrations():
-    """Test migrating through all versions."""
-    from dao.prog.config.migrations.migrator import migrate_config
-    from dao.prog.config.loader import CURRENT_VERSION
-    
-    # Start with unversioned config
     old_config = {
-        "battery": [{"name": "Test", "capacity": 10}]
+        "database da": {"engine": "sqlite"},
+        "prices": {"tariffs": [{"from": "2025-01-01"}]},
     }
-    
+
     result = migrate_config(old_config, target_version=CURRENT_VERSION)
-    
-    # Should migrate to current version
-    assert result['config_version'] == CURRENT_VERSION
+    config = ConfigurationV3.model_validate(result)
+
+    assert config.config_version == CURRENT_VERSION
+    assert config.dao.db.engine == "sqlite"
 ```
+
+### Running the Tests
+
+Run the focused suite from the repository root in the [development environment](../../../DEVELOP.md).
+
+```bash
+python -m pytest -c pytest-dev.ini dao/tests/config dao/tests/webserver/test_config_ui.py
+```
+
+The [configuration tests](../../tests/config/) include model, migration, and round-trip examples. Run the [dashboard configuration tests](../../tests/webserver/test_config_ui.py) for changes to form rendering, submission, and saved YAML.
 
 ---
 
 ## Common Pitfalls
 
-### 1. Forgetting `extra="allow"`
+### 1. Losing Unknown Fields
 
-**Problem**: Unknown fields are rejected by Pydantic.
+Pydantic's default extra-field policy ignores unknown keys. Where the configuration model supports extensions, preserve them with `extra="allow"`. Follow the owning model's policy. For example, the root model allows extra values, while `BatteryPowerWindow` rejects invalid keys.
 
 ```python
-# ❌ BAD - rejects unknown fields
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
+from pydantic import BaseModel, ConfigDict, Field
 
-# ✅ GOOD - preserves unknown fields
-class BatteryV0(BaseModel):
-    model_config = {"extra": "allow"}
-    
-    name: str
-    capacity: float
+
+class BatteryExample(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: str = Field(description="Battery name")
+    capacity: float = Field(gt=0, description="Battery capacity in kWh")
 ```
 
 ### 2. Making Fields Required Without Migration
 
-**Problem**: Existing configs break.
+Check whether existing configuration files provide the field. Supply a compatible default if omission should remain valid. If the new schema requires an explicit value, supply it in a [migration](#switching-from-optional-to-required).
 
 ```python
-# ❌ BAD - breaks existing configs
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
-    efficiency: float  # Newly required!
+from pydantic import BaseModel, Field
 
-# ✅ GOOD - optional or with default
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
-    efficiency: float = 0.95  # Has default
 
-# ✅ BETTER - optional with migration in next version
-class BatteryV0(BaseModel):
-    name: str
-    capacity: float
-    efficiency: float | None = None  # Optional in v0
-    
-# Then in v1 with migration:
-class BatteryV1(BaseModel):
-    name: str
-    capacity: float
-    efficiency: float = 0.95  # Required with default
+class BatteryExample(BaseModel):
+    efficiency: float = Field(
+        default=0.95, ge=0.0, le=1.0, description="Battery efficiency rating"
+    )
 ```
 
 ### 3. Changing Field Types Without Migration
 
-**Problem**: Type mismatches cause validation errors.
+Changing a type can invalidate older inputs. Normalize legacy input before validation when the accepted formats have a clear conversion. V3's battery-hour conversion is one example. The following example illustrates a small single-field conversion.
 
 ```python
-# ❌ BAD - changes type without migration
-# v0: interval: str = "15min"
-# v1: interval: int = 15  # BREAKING!
+from typing import Literal
 
-# ✅ GOOD - union type allows both
-class SchedulerV1(BaseModel):
-    interval: str | int = "15min"
-    
-    @field_validator('interval')
+from pydantic import BaseModel, Field, field_validator
+
+
+class OptimizeExample(BaseModel):
+    interval: Literal["1hour", "15min"] = Field(
+        default="1hour",
+        description="Optimization interval",
+    )
+
+    @field_validator("interval", mode="before")
     @classmethod
-    def normalize_interval(cls, v):
-        if isinstance(v, int):
-            return f"{v}min"
-        return v
+    def normalize_legacy_interval(cls, value):
+        if type(value) is int:
+            return {60: "1hour", 15: "15min"}.get(value, value)
+        return value
 ```
 
-### 4. Using Mutable Defaults
+### 4. Using Collection Defaults
 
-**Problem**: Shared mutable default values.
+Use `default_factory` for mutable collections and nested models. It makes per-instance construction explicit. Pydantic also copies ordinary unhashable defaults such as lists.
 
 ```python
-# ❌ BAD - all instances share same list!
-class ConfigV0(BaseModel):
-    battery: list[BatteryV0] = []
+from pydantic import BaseModel, Field
 
-# ✅ GOOD - use default_factory
-class ConfigV0(BaseModel):
-    battery: list[BatteryV0] = Field(default_factory=list)
+from dao.prog.config.models.devices.battery import BatteryConfigV3
+
+
+class ConfigurationExample(BaseModel):
+    battery: list[BatteryConfigV3] = Field(
+        default_factory=list,
+        description="Battery configurations",
+    )
 ```
 
-### 5. Forgetting to Update CURRENT_VERSION
+### 5. Forgetting to Register a New Version
 
-**Problem**: New version not recognized.
-
-```python
-# dao/prog/config/loader.py
-
-# ❌ BAD - forgot to update
-CURRENT_VERSION = 0  # Should be 1!
-VERSION_MODELS = {
-    0: ConfigurationV0,
-    1: ConfigurationV1,  # New version not used
-}
-
-# ✅ GOOD - update both
-CURRENT_VERSION = 1
-VERSION_MODELS = {
-    0: ConfigurationV0,
-    1: ConfigurationV1,
-}
-```
+Adding a version module alone leaves `CURRENT_VERSION` at the highest existing registry entry. Register the root model in `VERSION_MODELS` and the adjacent step in `MIGRATIONS`. See [Creating a New Version](#creating-a-new-version) for the version-specific entry points.
 
 ---
 
 ## Summary Checklist
 
 ### Adding Optional or Defaulted Field
-- [ ] Add field with `Field(default=X, description="...")` or `field: Type | None = None`
+
+- [ ] Add the field with a description and a compatible default.
 - [ ] Add tests for new field
 - [ ] Regenerate docs: `python scripts/generate_docs.py`
-- [ ] **✅ No migration needed!**
+- [ ] Check that omission preserves the behavior of existing files.
 
 ### Adding Truly Required Field (no default)
+
 - [ ] Create new version (vN+1)
 - [ ] Add field WITHOUT default: `field: Type = Field(description="...")`
 - [ ] Create migration to add field to old configs
-- [ ] Update `CURRENT_VERSION` in loader
+- [ ] Register the new model in `VERSION_MODELS` and check version-specific readers.
 - [ ] Register migration in `migrations/migrator.py`
 - [ ] Add migration tests
 - [ ] Regenerate docs: `python scripts/generate_docs.py`
-- [ ] **⚠️ Migration required!**
 
 ### Changing Defaults
+
 - [ ] Assess if breaking or non-breaking
-- [ ] If breaking: create new version + migration
-- [ ] If non-breaking: update in current version
+- [ ] Use a new version and migration when existing files would otherwise change meaning.
 - [ ] Update Field description if needed
 - [ ] Test both old and new configs
 - [ ] Regenerate docs: `python scripts/generate_docs.py`
 
 ### Creating New Model
+
 - [ ] Create model file in `dao/prog/config/models/`
 - [ ] Add comprehensive docstring to the model class
 - [ ] Add Field descriptions for all fields
 - [ ] Set `model_config = {"extra": "allow"}` if needed
-- [ ] Add to root `ConfigurationVN`
+- [ ] Add to the owning model, such as the root `ConfigurationV3`, and wire up the consumer.
 - [ ] Write comprehensive tests
 - [ ] Regenerate docs: `python scripts/generate_docs.py`
 
@@ -1338,9 +1322,8 @@ python scripts/generate_docs.py
 git diff SETTINGS.md config_schema.json
 ```
 
-CI validates that the generated files are up to date — the build fails if models were changed without regenerating the docs. Never edit those files manually.
+Update descriptions and help text in the models and commit the regenerated files. The [Check Model Documentation workflow](../../../.github/workflows/check-model-docs.yml) fails if regeneration produces a diff.
 
 ---
 
-**Questions?** See [PLAN.md](PLAN.md) for overall architecture, or [.github/workflows/README.md](.github/workflows/README.md) for workflow details.
-
+See the [repository developer guide](../../../DEVELOP.md) for environment setup and the wider test suite.

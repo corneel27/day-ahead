@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          grep '^pydantic' dao/requirements.txt | xargs pip install
+          grep -E '^pydantic|^PyYAML' dao/requirements.txt | xargs pip install
       
       - name: Generate schema and documentation (with validation)
         id: generate
