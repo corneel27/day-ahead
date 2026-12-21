@@ -92,6 +92,18 @@ class MachineConfig(BaseModel):
             "x-ui-widget-filter": "input_datetime,datetime",
         },
     )
+    entity_plan_locked: EntityId | None = Field(
+        default=None,
+        alias="entity plan locked",
+        description="Preserve the existing machine schedule while the lock is on",
+        json_schema_extra={
+            "x-help": "Set after saving both calculated times. Keep the selected "
+            "program unchanged until completion. Only an explicit off releases "
+            "the lock. A locked plan takes precedence over instant start and "
+            "will not repeat the next day.",
+            "x-ui-widget-filter": "input_boolean,binary_sensor,switch",
+        },
+    )
     entity_instant_start: EntityId | None = Field(
         default=None,
         alias="entity instant start",
