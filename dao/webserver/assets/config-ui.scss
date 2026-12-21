@@ -210,6 +210,11 @@
   overflow-wrap: anywhere;
 }
 
+.phase-advanced {
+  > summary > i { transition: transform 0.15s ease; }
+  &[open] > summary > i { transform: rotate(90deg); }
+}
+
 .config-horizontal-section > div {
   grid-column: 1 / -1;
   border-left: 2px solid var(--bs-border-color, #dee2e6);

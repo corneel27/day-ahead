@@ -56,6 +56,12 @@
                 <div data-json-tree></div>
                 <div class="small fg-danger mt-1" data-json-error role="alert"></div>
             </div>
+        {% elif field.name in ("phase_connection", "historical_measurement") and field.kind == "json" %}
+            <div data-phase-editor="{{ field.name }}">
+                <textarea class="form-control" id="{{ field.id }}" name="{{ field.path_key }}"
+                          data-config-path="{{ field.python_path }}">{{ field.value_json }}</textarea>
+                <div class="small fg-danger" data-json-error role="alert"></div>
+            </div>
         {% elif use_code_editor %}
             <div class="form-text mb-1">YAML format</div>
             <div data-code-editor data-language="yaml">
