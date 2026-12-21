@@ -15,6 +15,8 @@ from pydantic import BaseModel
 
 from dao.prog.config.models.base import EntityId, FlexEnum, FlexValue
 from dao.prog.config.models.database import DatabaseConfig, HADatabaseConfig
+from dao.prog.config.models.historical_measurement import GridPhaseHistory, HistoricalMeasurement
+from dao.prog.config.models.phase import GridPhaseLimits, PhaseConnection
 
 _UI_GROUP_ALIASES = {
     "Energy": "Grid",
@@ -85,6 +87,8 @@ _V3_ROOT_GROUPS = {
     "boiler": "Boiler",
     "heating": "Heating",
     "electric_vehicle": "EV",
+    "chargers": "EV",
+    "charger_groups": "EV",
     "machines": "Machines",
     "report": "Reporting & Stats",
     "scheduler": "Scheduler",
@@ -343,7 +347,14 @@ def _collect_fields(
                             break
                 target_model = active_branch
 
-        if _is_model(target_model) and not issubclass(target_model, FlexValue):
+        # Keep optional phase settings together. Flattening creates invalid
+        # empty measurements and phase lists on an unchanged form submission.
+        phase_object = optional and annotation in (
+            GridPhaseHistory, GridPhaseLimits, HistoricalMeasurement, PhaseConnection,
+        )
+        if phase_object and not supplied:
+            value = None
+        if not phase_object and _is_model(target_model) and not issubclass(target_model, FlexValue):
             model_values = value if isinstance(value, dict) else {}
             if path + (name,) == ("boiler",) and value is None:
                 model_values = {"boiler_present": False}
@@ -389,7 +400,7 @@ def _collect_fields(
         if value is not None and isinstance(value, (BaseModel, date, datetime)):
             value = _json_value(value)
 
-        omit_if_empty = False
+        omit_if_empty = phase_object
         placeholder = extra.get("x-placeholder")
         placeholder_rule = None
         configured = supplied and not from_default

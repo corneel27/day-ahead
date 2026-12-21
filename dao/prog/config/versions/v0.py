@@ -8,13 +8,14 @@ get migrated to this version with no format changes.
 
 from typing import Literal
 
-from pydantic import ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from ..models.base import DAOConfigBaseModel, FlexEnum, FlexFloat, SecretStr
 from ..models.dashboard import DashboardConfig
 from ..models.database import DatabaseConfig, HADatabaseConfig
 from ..models.devices.battery import BatteryConfig
 from ..models.devices.boiler import BoilerConfig
+from ..models.devices.charger import ChargerConfig, ChargerGroupConfig, validate_charger_references
 from ..models.devices.ev import EVConfig
 from ..models.devices.heating import HeatingConfig
 from ..models.devices.machines import MachineConfig
@@ -294,6 +295,22 @@ class ConfigurationV0(DAOConfigBaseModel):
         alias="electric vehicle",
         description="Electric vehicle configurations",
     )
+    chargers: list[ChargerConfig] = Field(
+        default_factory=list,
+        description='Optional physical EV chargers',
+        json_schema_extra={
+            'x-ui-section': 'Chargers',
+            'x-help': 'Configure each physical charger independently of the EV, including its current limit, fixed phase mapping and optional shared group. Link an EV by setting its charger field.',
+        },
+    )
+    charger_groups: list[ChargerGroupConfig] = Field(
+        default_factory=list,
+        description='Optional shared EV charging current limits',
+        json_schema_extra={
+            'x-ui-section': 'Charger Groups',
+            'x-help': 'Define independent groups of chargers with a shared current limit per physical grid phase. Group constraints and individual charger limits are applied even when grid.phase_limits is omitted.',
+        },
+    )
     machines: list[MachineConfig] = Field(
         default_factory=list,
         description="Appliance/machine configurations",
@@ -338,3 +355,8 @@ class ConfigurationV0(DAOConfigBaseModel):
             raise ValueError("When using meteoserver, you need to specify meteoserver_key")
         else:
             return v
+
+    @model_validator(mode="after")
+    def validate_charger_and_group_references(self):
+        validate_charger_references(self.chargers, self.charger_groups, self.electric_vehicle)
+        return self

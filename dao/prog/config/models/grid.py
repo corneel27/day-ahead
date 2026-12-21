@@ -6,6 +6,8 @@ Grid configuration models.
 from pydantic import BaseModel, ConfigDict, Field
 
 from .base import EntityId
+from .phase import GridPhaseLimits
+from .historical_measurement import GridPhaseHistory
 
 
 class GridConfig(BaseModel):
@@ -14,12 +16,33 @@ class GridConfig(BaseModel):
     max_power: float = Field(
         default=17,
         gt=0,
-        description="Maximum grid power in kW",
+        description='Maximum total grid power in kW',
         json_schema_extra={
-            "x-help": "Maximum power available from grid connection in kilowatts. Based on your main fuse/circuit breaker rating. Typical residential: 1-phase=7.4kW (32A), 3-phase=17kW (25A) or 25kW (35A). Prevents optimization from exceeding grid capacity.",
-            "x-unit": "kW",
-            "x-ui-step": 0.1,
-            "x-validation-hint": "Must be > 0",
+            'x-help': 'Existing limit on total modeled grid import and export power. Typical residential nominal capacities: 1 x 32 A = 7.36 kW; 3 x 25 A = 17.25 kW; 3 x 35 A = 24.15 kW. This does not independently limit individual phase currents. Configure phase_limits for that purpose. Neither planning constraint replaces real-time load balancing or electrical protection.',
+            'x-unit': 'kW',
+            'x-ui-step': 0.1,
+            'x-validation-hint': 'Must be greater than 0; choose for the installed grid connection',
+            'x-ui-section': 'Power Configuration',
+        },
+    )
+
+    phase_history: GridPhaseHistory | None = Field(
+        default=None,
+        description="Optional historical measurements of physical grid phases",
+        json_schema_extra={
+            "x-ui-section": "Phase Connection",
+            "x-help": "Historical net AC measurements by grid phase. Optional "
+                      "history_start excludes measurements from earlier wiring or "
+                      "metering configurations. Leave unset for existing planning.",
+        },
+    )
+
+    phase_limits: GridPhaseLimits | None = Field(
+        default=None,
+        description='Optional per-phase import and export current limits',
+        json_schema_extra={
+            'x-help': 'Enable phase-aware grid planning for mapped AC devices. Uses existing production forecasts and scheduled power. Reserve current for unmodeled loads and generation. Omitting this setting preserves the existing total grid power planning; separately configured charger/group limits still apply. Planning only, not electrical protection.',
+            'x-ui-section': 'Power Configuration',
         },
     )
 
@@ -64,10 +87,9 @@ Based on your main fuse/circuit breaker:
 
 ## Why This Matters
 
-Optimizer ensures combined consumption never exceeds this limit:
-- Prevents main fuse from tripping
-- Ensures legal compliance with grid connection
-- Coordinates multiple high-power devices (EV, heat pump, boiler)
+The optimizer constrains modeled total grid power and coordinates high-power devices (EV, heat pump, boiler).
+Optional phase limits add constraints for mapped devices on individual phases.
+Forecast and scheduling constraints do not guarantee actual current limits or replace electrical protection.
 
 ## Tips
 

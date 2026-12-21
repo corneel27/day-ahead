@@ -13,6 +13,7 @@ Day Ahead Optimizer (DAO) plant het gebruik van onder meer een thuisbatterij, wa
 - [Gebruikershandleiding](dao/DOCS.md) voor het dashboard, apparaten en integraties. Open **Documentation** in het DAO-dashboard voor de handleiding bij je geïnstalleerde versie.
 - [Instellingenreferentie](SETTINGS.md) voor V3-configuratiesleutels en [voorbeeldconfiguratie](dao/data/options_example.yaml) voor een volledig YAML-voorbeeld.
 - [GitHub-wiki](https://github.com/corneel27/day-ahead/wiki) voor aanvullende voorbeelden uit de community.
+- [Fasebewuste planning en gedeelde laadlimieten](docs/phase-aware-configuration.md)
 
 ## Bijdragen
 

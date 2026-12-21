@@ -72,3 +72,43 @@ def format_ev_charge_schedule(
     return ", ".join(
         format_period(start, end, ampere) for start, end, ampere in charge_periods
     )
+
+
+
+def available_ev_interval_hours(
+    interval_start: dt.datetime,
+    calculation_start: dt.datetime,
+    deadline: dt.datetime,
+    interval_hours: float,
+) -> float:
+    """Return charging time available before the deadline, in hours."""
+    effective_start = max(interval_start, calculation_start)
+    remaining = (deadline - effective_start).total_seconds() / 3600
+    return max(0.0, min(interval_hours, remaining))
+
+
+def ev_stop_time(
+    calculation_start: dt.datetime,
+    energy_kwh: float,
+    power_kw: float,
+    interval_hours: float,
+) -> str | None:
+    """Return a stop time if charging ends before the next interval.
+
+    Use AC energy divided by active AC power, independently of the
+    stage fraction and the duration available before the EV deadline.
+    """
+    if energy_kwh <= 0 or power_kw <= 0:
+        return None
+
+    duration_seconds = energy_kwh / power_kw * 3600
+    interval_seconds = interval_hours * 3600
+
+    if duration_seconds >= interval_seconds - 0.5:
+        return None
+
+    stop = dt.datetime.fromtimestamp(
+        round(calculation_start.timestamp() + duration_seconds),
+        tz=calculation_start.tzinfo,
+    )
+    return stop.strftime("%Y-%m-%d %H:%M:%S")

@@ -6,6 +6,8 @@ Battery configuration models.
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from ..base import EntityId, FlexFloat, FlexInt
+from ..phase import PhaseConnection
+from ..historical_measurement import HistoricalMeasurement
 from .solar import LegacySolarConfig, SolarConfig
 
 
@@ -124,6 +126,27 @@ class BatteryPowerWindow(BaseModel):
 
 class BatteryConfig(BaseModel):
     """Battery configuration for optimization."""
+
+    historical_measurement: HistoricalMeasurement | None = Field(
+        default=None,
+        description="Optional historical AC measurement",
+        json_schema_extra={
+            "x-ui-section": "Phase Connection",
+            "x-help": "Historical device measurements for calculated phase baseload. "
+                      "Use either a total sensor with known phase allocation or "
+                      "individual phase sensors. Configure only physical AC flows; "
+                      "do not include internal DC flows or overlapping meters.",
+        },
+    )
+
+    phase_connection: PhaseConnection | None = Field(
+        default=None,
+        description='Optional physical AC connection for phase planning',
+        json_schema_extra={
+            'x-ui-section': 'Phase Connection',
+            'x-help': 'Configure the AC-side connection of the battery inverter, including hybrid inverters. Charging and discharging both use this connection. DC-coupled solar is included through the inverter AC flow; do not model its internal DC power as a separate grid phase. Without a mapping, the device is not individually included in the grid phase balance.',
+        },
+    )
 
     name: str = Field(
         description="Battery name/identifier",

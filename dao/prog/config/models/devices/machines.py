@@ -4,9 +4,13 @@ Appliance/machine configuration models (washing machine, dishwasher, etc.).
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+import math
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..base import EntityId
+from ..phase import PhaseConnection
+from ..historical_measurement import HistoricalMeasurement
 
 
 class MachineProgram(BaseModel):
@@ -19,13 +23,38 @@ class MachineProgram(BaseModel):
         },
     )
     power: list[Annotated[float, Field(json_schema_extra={"x-ui-step": 100})]] = Field(
-        description="Power consumption in watts for each time interval",
+        description="Power consumption in watts for each 15-minute program step",
         json_schema_extra={
-            "x-help": "Power profile as list of watts per time interval. Length defines program duration. Example: [2000, 2000, 500, 500, 100] for 5-hour wash cycle.",
+            "x-help": "Power profile as watts per 15-minute step. Length defines duration. Example: [2000, 2000, 500, 500, 100] for a 75-minute program.",
             "x-unit": "W",
-            "x-validation-hint": "List of power values, one per interval (typically 1h each)",
+            "x-ui-section": "Machine Specifications",
+            "x-validation-hint": "List of power values, one per 15-minute step",
         },
     )
+
+    peak_power_w: float | None = Field(
+        default=None,
+        ge=0,
+        allow_inf_nan=False,
+        description='Optional active peak power for the entire program',
+        json_schema_extra={
+            'x-unit': 'W',
+            'x-help': 'Use only when the existing 15-minute power profile does not adequately describe the active peak power. If configured, the optimizer reserves this power for phase import planning throughout the program. The original profile remains the basis for energy and cost calculations. Omit for normal profile-based planning.',
+            'x-ui-section': 'Power Configuration',
+            'x-validation-hint': 'Finite and nonnegative; not below the maximum profile value; a positive peak requires a nonempty profile',
+        },
+    )
+
+    @model_validator(mode="after")
+    def validate_peak_power(self):
+        if self.peak_power_w is not None:
+            if any(not math.isfinite(w) or w < 0 for w in self.power):
+                raise ValueError("Power profile must be finite and nonnegative")
+            if self.peak_power_w < max(self.power, default=0):
+                raise ValueError("Peak power must cover every profile value")
+            if not self.power and self.peak_power_w != 0:
+                raise ValueError("An empty program cannot have positive peak power")
+        return self
 
     model_config = ConfigDict(
         extra="allow",
@@ -52,6 +81,35 @@ class MachineConfig(BaseModel):
             "x-validation-hint": "At least 1 program required, include 'off' program",
         },
     )
+    historical_measurement: HistoricalMeasurement | None = Field(
+        default=None,
+        description="Optional historical AC measurement",
+        json_schema_extra={
+            "x-ui-section": "Phase Connection",
+            "x-help": "Historical device measurements for calculated phase baseload. "
+                      "Use either a total sensor with known phase allocation or "
+                      "individual phase sensors. Configure only physical AC flows; "
+                      "do not include internal DC flows or overlapping meters.",
+        },
+    )
+
+    phase_connection: PhaseConnection | None = Field(
+        default=None,
+        description='Optional physical AC connection for phase planning',
+        json_schema_extra={
+            'x-ui-section': 'Phase Connection',
+            'x-help': 'Configure the physical AC connection of the appliance. The existing 15-minute program profile is used for phase planning, including the highest overlapping power within longer intervals. See optional program peak_power_w for an unknown or underestimated active peak. Without a mapping, the device is not individually included in the grid phase balance.',
+        },
+    )
+
+    @model_validator(mode="after")
+    def validate_phase_profiles(self):
+        if self.phase_connection is not None:
+            for program in self.programs:
+                if any(not math.isfinite(w) or w < 0 for w in program.power):
+                    raise ValueError("Phase-mapped machine profiles must be finite and nonnegative")
+        return self
+
     entity_start_window: EntityId = Field(
         alias="entity start window",
         description="HA entity for start window datetime",
@@ -127,12 +185,12 @@ The system optimizes when to start appliances within time windows:
 
 Each program defines power consumption over time:
 - **Power profile**: List of watts per time interval
-- **Duration**: Length of power list (e.g., 5 values = 5 hours)
+- **Duration**: Length of power list (e.g., 5 values = 75 minutes)
 - **'off' program**: Required, with zero power consumption
 
 Examples:
-- Eco wash: `[1800, 1800, 400, 400, 100]` (5 hours)
-- Quick wash: `[2200, 500, 100]` (3 hours)
+- Eco wash: `[1800, 1800, 400, 400, 100]` (75 minutes)
+- Quick wash: `[2200, 500, 100]` (45 minutes)
 - Off: `[]` or `[0]`
 
 ## Time Windows

@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..base import CopTemperaturePoint, EntityId, FlexFloat
+from ..phase import PhaseConnection
+from ..historical_measurement import HistoricalMeasurement
 
 
 class HeatingStage(BaseModel):
@@ -79,6 +81,27 @@ class HeatingEnabled(BaseModel):
             "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.",
         },
     )
+    historical_measurement: HistoricalMeasurement | None = Field(
+        default=None,
+        description="Optional historical AC measurement",
+        json_schema_extra={
+            "x-ui-section": "Phase Connection",
+            "x-help": "Historical device measurements for calculated phase baseload. "
+                      "Use either a total sensor with known phase allocation or "
+                      "individual phase sensors. Configure only physical AC flows; "
+                      "do not include internal DC flows or overlapping meters.",
+        },
+    )
+
+    phase_connection: PhaseConnection | None = Field(
+        default=None,
+        description='Optional physical AC connection for phase planning',
+        json_schema_extra={
+            'x-ui-section': 'Phase Connection',
+            'x-help': 'Configure the electrical connection of the heat pump. Existing electrical power settings determine modeled current. Configure the connection here to include space heating in phase planning. A shared DHW boiler can inherit this connection; both mappings must agree if supplied. Without a mapping, the device is not individually included in the grid phase balance.',
+        },
+    )
+
     entity_hp_enabled: EntityId | None = Field(
         default=None,
         alias="entity hp enabled",

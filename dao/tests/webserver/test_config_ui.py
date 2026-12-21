@@ -257,6 +257,8 @@ class TestConfigForm:
         assert groups[("boiler", "boiler_present")] == "Boiler"
         assert groups[("heating", "stages")] == "Heating"
         assert groups[("electric_vehicle",)] == "EV"
+        assert groups[("chargers",)] == "EV"
+        assert groups[("charger_groups",)] == "EV"
         assert groups[("machines",)] == "Machines"
 
         fields = {field["path"]: field for section in sections for field in section["fields"]}
@@ -281,6 +283,36 @@ class TestConfigForm:
         assert ("baseload", "calc") in all_paths
         assert ("baseload", "calc_period_days") in all_paths
         assert ("boiler", "boiler_present") in all_paths
+
+    def test_optional_phase_settings_roundtrip(self, sample_config):
+        sections = build_form_sections(ConfigurationV3, sample_config)
+        settings = {
+            ("grid", "phase_limits"): {"max_current_per_phase": [25, 20, 16]},
+            ("grid", "phase_history"): {"per_phase": {"L1": "sensor.grid_l1"}},
+            ("boiler", "historical_measurement"): {"total": "sensor.boiler"},
+            ("boiler", "phase_connection"): {"phases": ["L2"]},
+            ("heating", "historical_measurement"): {"per_phase": {"L3": "sensor.heat_pump"}},
+            ("heating", "phase_connection"): {"phases": ["L3"]},
+        }
+        fields = {
+            f["path"]: f for section in sections for f in section["fields"]
+            if f["path"][:2] in settings
+        }
+        assert fields.keys() == settings.keys()
+        assert all(f["kind"] == "json" and f["value_json"] == "" for f in fields.values())
+        blank = {f["path_key"]: f["value_json"] for f in fields.values()}
+        unchanged = apply_form_values(sample_config, sections, blank)
+        assert unchanged == sample_config
+        ConfigurationV3.model_validate(unchanged)
+
+        form = {fields[path]["path_key"]: json.dumps(v) for path, v in settings.items()}
+        updated = apply_form_values(sample_config, sections, form)
+        ConfigurationV3.model_validate(updated)
+        reloaded = build_form_sections(ConfigurationV3, updated)
+        saved = {f["path"]: f for s in reloaded for f in s["fields"]}
+        for path, value in settings.items():
+            assert json.loads(saved[path]["value_json"]) == value
+        assert apply_form_values(updated, reloaded, blank) == sample_config
 
     def test_modal_subforms_for_nested_objects(self, sample_config):
         sections = build_form_sections(ConfigurationV3, sample_config)
@@ -316,6 +348,32 @@ class TestConfigForm:
 
 
 class TestConfigUIRoutes:
+    def test_optional_phase_fields_yaml_save(self, client, monkeypatch, tmp_path):
+        path = tmp_path / "options.yaml"
+        path.write_bytes(EXAMPLE.read_bytes())
+        monkeypatch.setattr(v2_routes, "app_datapath", str(tmp_path) + "/")
+        phase = json.dumps(["boiler", "phase_connection"])
+        meter = json.dumps(["heating", "historical_measurement"])
+        configured = {phase: "phases: [L2]", meter: "total: sensor.heat_pump"}
+        blank = {phase: "", meter: ""}
+        for form in (blank, configured, blank):
+            response = client.post("/v2/config-ui", data=form)
+            assert "Config updated successfully" in response.text
+            with path.open(encoding="utf-8") as file:
+                saved = read_configuration(file, path)
+            ConfigurationV3.model_validate(saved)
+            if form == configured:
+                assert saved["boiler"]["phase_connection"] == {"phases": ["L2"]}
+                assert saved["heating"]["historical_measurement"] == {"total": "sensor.heat_pump"}
+            else:
+                assert "phase_connection" not in saved["boiler"]
+                assert "historical_measurement" not in saved["heating"]
+
+        original = path.read_bytes()
+        response = client.post("/v2/config-ui", data={phase: "phases: []", meter: "{}"})
+        assert "Configuration validation failed" in response.text
+        assert path.read_bytes() == original
+
     def test_config_ui_get_renders_form(self, client, monkeypatch, tmp_path, sample_config):
         options_file = tmp_path / "options.json"
         options_file.write_text(json.dumps(sample_config), encoding="utf-8")
