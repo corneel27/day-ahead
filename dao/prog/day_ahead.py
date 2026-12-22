@@ -1969,11 +1969,13 @@ class DaCalc(DaBase):
             ):
                 if ev_phase_aware_instant_charge[e]:
                     ready_index = U - 1
-                elif instant_charge:
-                    ready_index = max(0, intervals_needed[e] - 1)
                 else:
                     for u in range(U):
-                        if (tijd[u] + dt.timedelta(seconds=self.interval_s)) >= ready:
+                        interval_start = max(tijd[u], start_dt)
+                        interval_end = interval_start + dt.timedelta(
+                            hours=hour_fraction[u]
+                        )
+                        if interval_end >= ready:
                             ready_index = u
                             break
             if ready_index == U:
@@ -2127,19 +2129,12 @@ class DaCalc(DaBase):
 
                 for u in range(ready_u[e] + 1):
                     # laden, alles uitgedrukt in vermogen kW
-                    # uur-fractie van dit interval: het laatste interval loopt
-                    # maar tot de deadline, de rest is een heel interval
                     if ev_phase_aware_instant_charge[e]:
                         hr_fraction = hour_fraction[u]
-                    elif u == ready_u[e] and not ev_allow_charge_shortfall[e]:
-                        hr_fraction = (ev_ready_dt[e] - tijd[u]).total_seconds() / 3600
-                    elif u == ready_u[e]:
-                        hr_fraction = available_ev_interval_hours(
-                            tijd[u], start_dt, ev_ready_dt[e],
-                            hour_fraction[u],
-                        )
                     else:
-                        hr_fraction = hour_fraction[u]
+                        hr_fraction = available_ev_interval_hours(
+                            tijd[u], start_dt, ev_ready_dt[e], hour_fraction[u],
+                        )
 
                     # stage_factor is een fractie van hr_fraction, niet van een
                     # heel uur. De minimale duty verschilt dus per interval. Is
@@ -4282,7 +4277,6 @@ class DaCalc(DaBase):
                 cs = max(
                     active_stages, key=lambda k: stage_factor[e][k][0].x
                 )
-                stage_fraction = stage_factor[e][cs][0].x
                 new_ampere_state = ev_charge_stages[e][cs]["ampere"]
                 if new_ampere_state > 0:
                     new_switch_state = "on"
@@ -4297,17 +4291,26 @@ class DaCalc(DaBase):
                             "geen stop-entiteit geconfigureerd.", self.ev_options[e].name,
                         )
                         new_state_stop_laden = None
-                elif (stage_fraction < 1) and (
-                    energy_needed[e] > (ev_accu_in[e][0].x + 0.01)
-                ):
-                    # stage_fraction is een deel van dit interval, niet van
-                    # een heel uur. daarom maal hour_fraction[0].
-                    new_ts = (
-                        start_dt.timestamp()
-                        + stage_fraction * hour_fraction[0] * 3600
-                    )
-                    stop_laden = dt.datetime.fromtimestamp(int(new_ts))
-                    new_state_stop_laden = stop_laden.strftime("%Y-%m-%d %H:%M")
+                elif entity_stop_laden is not None:
+                    # Derive charging duration from planned AC energy
+                    # and power, including partial intervals.
+                    power_kw = ev_charge_stages[e][cs]["power"]
+                    energy_kwh = stage_consumption[e][cs][0].x
+                    if power_kw > 0:
+                        stop_laden = start_dt + dt.timedelta(
+                            hours=energy_kwh / power_kw
+                        )
+                        stop_laden = (
+                            stop_laden + dt.timedelta(seconds=30)
+                        ).replace(second=0, microsecond=0)
+                        stop_laden = min(stop_laden, ev_ready_dt[e])
+                        interval_end = start_dt + dt.timedelta(
+                            hours=hour_fraction[0]
+                        )
+                        if stop_laden < interval_end:
+                            new_state_stop_laden = stop_laden.strftime(
+                                "%Y-%m-%d %H:%M"
+                            )
             ev_name = self.ev_options[e].name
             logging.info(f"Berekeningsuitkomst voor opladen van {ev_name}:")
             logging.info(
@@ -5481,8 +5484,9 @@ class DaCalc(DaBase):
             return
         if not try_ha_write(self.set_value, charging_ampere, value=ampere):
             return
-        if stop_entity is not None and stop_time is not None and not try_ha_write(
-            self.call_service, stop_entity, service="set_datetime", datetime=stop_time,
+        if stop_entity is not None and not try_ha_write(
+            self.call_service, stop_entity, service="set_datetime",
+            datetime=stop_time or "2000-01-01 00:00:00",
         ):
             return
         if switch_state == "off":

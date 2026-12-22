@@ -518,10 +518,17 @@ electrical protection.
 An unsuccessful optimization does not automatically revoke previous
 device commands. Changes to different devices are not atomic.
 
-For EVs with a mapped charger, charging duration accounts for the actual calculation start
-and deadline, including when both occur within the same interval.
-When a stop entity is configured, partial charging duration is
-derived from planned AC energy and active charging power.
+Scheduled charging uses the time between the actual calculation start and
+the deadline, including when both occur in one interval. For immediate
+charging with a mapped charger, DAO uses the full planning horizon because
+shared limits can extend the time needed.
+
+DAO derives partial charging duration from planned AC energy and active
+charging power. Mapped chargers use second precision. Scheduled charging
+without a charger mapping retains minute rounding, capped at the deadline.
+When starting or continuing charging with a stop entity and no earlier stop
+is needed, DAO resets the previous stop to `2000-01-01 00:00:00` ready for
+the next calculation.
 
 Without a stop entity, charging may continue until the vehicle stops
 charging or a subsequent calculation changes the charging command.
