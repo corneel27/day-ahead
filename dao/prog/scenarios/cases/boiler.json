@@ -370,7 +370,6 @@
 
       "boiler.boiler_heated_by_heatpump": true,
       "heating.adjustment": "power",
-      "heating.degree_days_factor.value": 10,
       "boiler.cooling_rate.value": 0.45
     },
     "expect": {
