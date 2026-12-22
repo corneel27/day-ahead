@@ -338,5 +338,43 @@
       },
       "boiler_heatpump_exclusive": true
     }
+  },
+  {
+    "id": "boiler_act_temp_is_just_above_boiler_min_temp_and_drops_below_in_first_interval",
+    "description": "Boiler heated by the power-mode heat pump boiler_act_temp is just above boiler_min_temp (set_temp_hysterese), minlength 3hours, wp is running 1 hour (issue KOETJE10)",
+    "start": "2026-12-21 00:00",
+    "prices": {
+      "cons": [0.25, 0.24, 0.23, 0.23, 0.24, 0.26, 0.28, 0.3, 0.29, 0.27, 0.25, 0.24, 0.23, 0.22, 0.23, 0.25, 0.28, 0.31, 0.33, 0.31, 0.28, 0.26, 0.25, 0.24]
+    },
+    "temp": [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+
+    "heatpump_hours": 1,
+    "states": {
+      "binary_sensor.heatpump_heating": "on",
+      "sensor.hp_heat_produced": "50",
+      "sensor.boiler_gemeten": "42.2",
+      "sensor.boiler_ingesteld": "50",
+      "sensor.hysterese_hot_water": "8"
+    },
+    "config_patch": {
+      "heating.min_run_length": 3,
+      "heating.entity_heat_produced": "sensor.hp_heat_produced",
+      "heating.degree_days_factor.value": 1.0,
+      "heating.stages": [
+        {"max_power": 0, "cop": 8.0},
+        {"max_power": 450, "cop": 4.4},
+        {"max_power": 650, "cop": 4.8},
+        {"max_power": 1000, "cop": 4.0},
+        {"max_power": 1250, "cop": 3.9}
+      ],
+
+      "boiler.boiler_heated_by_heatpump": true,
+      "heating.adjustment": "power",
+      "heating.degree_days_factor.value": 10,
+      "boiler.cooling_rate.value": 0.45
+    },
+    "expect": {
+      "solved": true
+    }
   }
 ]
