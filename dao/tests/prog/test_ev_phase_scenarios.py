@@ -192,3 +192,36 @@ def test_phase_aware_instant_charge(
     if mode == "small-no-stop":
         assert measured["first"][1] == pytest.approx(target, abs=0.003)
         assert "geen stop-entiteit geconfigureerd" in measured["log"]
+
+
+@pytest.mark.parametrize("instant", [False, True])
+def test_three_phase_car_on_single_phase_charger(instant):
+    base = load(["6.7"])[0]
+    config = {
+        **base.config_patch,
+        "chargers": [{"id": "shed", "max_current": 16, "group": "shared", "phase_mapping": ["L2"]}],
+        "charger_groups": [{"name": "shared", "max_current_per_phase": [5, 16, 5]}],
+        "electric_vehicle[1].charger": "shed",
+        "electric_vehicle[1].charge_stages": [
+            {"ampere": 0, "efficiency": 1.0}, {"ampere": 16, "efficiency": 0.95},
+        ],
+    }
+    ev = {
+        **base.ev,
+        "other": {**base.ev["other"], "instant_charge": instant,
+                  "wished_level": 65.0, "ready": "+2h"},
+    }
+    scenario = replace(base, id=f"single-terminal-{instant}", description="Single-phase charger",
+                       config_patch=config, ev=ev, expect={"solved": True})
+    original_checks = runner.run_tier_a
+    powers = []
+
+    def observe(rc):
+        if rc.num_solutions > 0:
+            powers.extend(p for (e, u), p in dict(rc.mv.items("p_ev")).items() if e == 1)
+        return original_checks(rc)
+
+    with patch.object(runner, "run_tier_a", side_effect=observe):
+        result = runner.run_scenario(scenario, threads=1)
+    assert result.status == runner.STATUS_PASS, result.failures
+    assert max(powers) == pytest.approx(3.68, abs=1e-5)

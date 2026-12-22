@@ -77,6 +77,14 @@ the main grid connection. Different groups can have independent limits.
 
 ## 3. Charger phase rotation
 
+For a physically single-phase charger use one grid phase, for example
+`{"id": "shed", "max_current": 16, "phase_mapping": ["L2"]}`.
+The only local terminal is L1, wired to grid L2. Leave `single_phase_terminal`
+at L1. Even a three-phase EV is planned at 3.68 kW at 16 A and 230 V
+before losses. This assumes the EV supports single-phase charging.
+The mapping describes fixed wiring and does not switch phases during charging.
+Omitting the mapping retains the three-phase default.
+
 The three entries in `phase_mapping` are the physical grid phases at the
 charger's input terminals L1, L2 and L3, respectively. Each grid phase must
 appear exactly once. With the default `single_phase_terminal` of `L1`, the
@@ -287,8 +295,9 @@ Use either `total` or `per_phase`, not both.
 
 - Single-phase devices can use a total measurement.
 - Multi-phase totals require explicit fixed power fractions.
-- Chargers require per-terminal measurements, translated using
-  the existing `phase_mapping`.
+- Three-phase chargers require per-terminal measurements, translated using
+  `phase_mapping`. A single-phase charger accepts `total` or local terminal
+  `L1`. Both refer to its sole physical grid phase.
 - Standalone PV production measurements are positive magnitudes,
   unless separate directional measurements are configured.
 - Bidirectional battery and hybrid inverter measurements use

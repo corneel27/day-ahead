@@ -633,7 +633,8 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             row.dataset.modelKey = key
             const label = document.createElement('label')
             label.className = 'fw-semibold'
-            const title = key === 'historical_measurement' ? 'Measurements' : schemaTitle(propertySchema, key)
+            const title = key === 'historical_measurement' ? 'Measurements'
+                : key === 'phase_mapping' ? 'Phase connection' : schemaTitle(propertySchema, key)
             label.textContent = title
             const resolvedProperty = {...dereferenceSchema(propertySchema, rootSchema)}
             if (key === 'historical_measurement') {
@@ -680,7 +681,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
                 node.append(row)
             }
         })
-        if (mapping && terminal) terminal.linkMapping(mapping)
+        if (mapping && terminal) terminal.linkMapping(mapping, meter)
         linkPhaseFields(connection, meter, meterRow)
         return node
     }

@@ -1722,6 +1722,7 @@ class DaCalc(DaBase):
         ev_position = []
         #  now_dt = dt.datetime.now()
         ev_charge_stages = []
+        chargers_by_id = {charger.id: charger for charger in self.config.chargers}
         ampere_factor = []
         ev_instant_charge = []
         # Phase-aware EVs may have an unmet charging target.
@@ -1834,10 +1835,11 @@ class DaCalc(DaBase):
             charge_three_phase = self.ev_options[e].charge_three_phase.resolve(
                 self.ha_getter
             )
-            if charge_three_phase:
-                ampere_f = 3
-            else:
-                ampere_f = 1
+            ampere_f = 3 if charge_three_phase else 1
+            charger_id = self.ev_options[e].charger
+            if charger_id is not None:
+                # Use the same physical phases for energy, power and current limits.
+                ampere_f = len(chargers_by_id[charger_id].grid_phases(ampere_f))
             ampere_factor.append(ampere_f)
             max_power.append(max_ampere * ampere_f * 230 / 1000)  # vermogen in kW
             logging.info(f"Instellingen voor laden van EV: {self.ev_options[e].name}")

@@ -800,7 +800,7 @@ Physical charger wiring and current limits. EV configurations reference its uniq
 | `max_current` | number | Yes | — | Maximum charging current per active phase (Unit: `A`) _Finite; greater than 0 and at most 1000 A_ |
 | `group` | string (optional) | No | `null` | Optional charger group name _Must reference an existing charger group if set_ |
 | `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
-| `phase_mapping` | list[unknown] | No | `['L1', 'L2', 'L3']` | Grid phases at charger terminals L1, L2, L3 _Exactly three entries, each of L1, L2 and L3 once_ |
+| `phase_mapping` | list[unknown] or list[unknown] | No | `['L1', 'L2', 'L3']` | Physical charger connection _One grid phase or all three in terminal order_ |
 | `single_phase_terminal` | string | No | `"L1"` | Input terminal used for single-phase charging _L1, L2 or L3_. Options: `L1`, `L2`, `L3` |
 
 <details>
@@ -824,7 +824,7 @@ Historical device measurements for calculated phase baseload. Use either a total
 
 **`phase_mapping`**
 
-The list is ordered by charger input terminal. For example, `["L2", "L3", "L1"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `["L1", "L2", "L3"]`.
+A single entry such as `["L2"]` connects the only terminal (L1) to grid L2. This limits even a three-phase EV to single-phase charging. For three-phase wiring the list is ordered by charger input terminal. For example, `["L2", "L3", "L1"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `["L1", "L2", "L3"]`.
 
 **`single_phase_terminal`**
 

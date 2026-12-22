@@ -875,45 +875,64 @@
           "title": "Historical Measurement"
         },
         "phase_mapping": {
+          "anyOf": [
+            {
+              "maxItems": 1,
+              "minItems": 1,
+              "prefixItems": [
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            }
+          ],
           "default": [
             "L1",
             "L2",
             "L3"
           ],
-          "description": "Grid phases at charger terminals L1, L2, L3",
-          "maxItems": 3,
-          "minItems": 3,
-          "prefixItems": [
-            {
-              "enum": [
-                "L1",
-                "L2",
-                "L3"
-              ],
-              "type": "string"
-            },
-            {
-              "enum": [
-                "L1",
-                "L2",
-                "L3"
-              ],
-              "type": "string"
-            },
-            {
-              "enum": [
-                "L1",
-                "L2",
-                "L3"
-              ],
-              "type": "string"
-            }
-          ],
+          "description": "Physical charger connection",
           "title": "Phase Mapping",
-          "type": "array",
-          "x-help": "The list is ordered by charger input terminal. For example, `[\"L2\", \"L3\", \"L1\"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `[\"L1\", \"L2\", \"L3\"]`.",
+          "x-help": "A single entry such as `[\"L2\"]` connects the only terminal (L1) to grid L2. This limits even a three-phase EV to single-phase charging. For three-phase wiring the list is ordered by charger input terminal. For example, `[\"L2\", \"L3\", \"L1\"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `[\"L1\", \"L2\", \"L3\"]`.",
           "x-ui-section": "Phase Connection",
-          "x-validation-hint": "Exactly three entries, each of L1, L2 and L3 once"
+          "x-validation-hint": "One grid phase or all three in terminal order"
         },
         "single_phase_terminal": {
           "default": "L1",

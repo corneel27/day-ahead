@@ -172,3 +172,12 @@ def test_real_configuration_loader(tmp_path):
     plan = select(cfg)
     assert plan.phases == ("L1",)
     assert plan.corrections["solar:0"].measurement.total == "sensor.pv"
+
+
+def test_single_terminal_accepts_total_on_monitored_phase():
+    cfg = config()
+    cfg.chargers = [NS(id="a", phase_mapping=("L2",), historical_measurement=meter("ev"))]
+    cfg.electric_vehicle = [NS(charger="a")]
+    assert "charger:a" in select(cfg, charger_ids=["a"]).corrections
+    cfg.grid.phase_history = GridPhaseHistory(per_phase={"L1": "sensor.grid1"})
+    assert not select(cfg, charger_ids=["a"]).corrections

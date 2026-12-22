@@ -1,12 +1,12 @@
 """Optional physical EV chargers and per-phase shared charger groups.
 
-phase_mapping lists the physical grid phases at charger terminals L1, L2, L3.
+phase_mapping lists the physical grid phases at terminal L1 alone or terminals L1, L2, L3.
 For example, STR rotation is ["L2", "L3", "L1"].
 """
 
 import math
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..phase import PHASES, Phase
 from ..historical_measurement import HistoricalMeasurement
@@ -55,13 +55,13 @@ class ChargerConfig(BaseModel):
         },
     )
 
-    phase_mapping: tuple[Phase, Phase, Phase] = Field(
+    phase_mapping: tuple[Phase] | tuple[Phase, Phase, Phase] = Field(
         default=("L1", "L2", "L3"),
-        description='Grid phases at charger terminals L1, L2, L3',
+        description='Physical charger connection',
         json_schema_extra={
             'x-ui-section': 'Phase Connection',
-            'x-help': 'The list is ordered by charger input terminal. For example, `["L2", "L3", "L1"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `["L1", "L2", "L3"]`.',
-            'x-validation-hint': 'Exactly three entries, each of L1, L2 and L3 once',
+            'x-help': 'A single entry such as `["L2"]` connects the only terminal (L1) to grid L2. This limits even a three-phase EV to single-phase charging. For three-phase wiring the list is ordered by charger input terminal. For example, `["L2", "L3", "L1"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `["L1", "L2", "L3"]`.',
+            'x-validation-hint': 'One grid phase or all three in terminal order',
         },
     )
     single_phase_terminal: Phase = Field(
@@ -76,12 +76,14 @@ class ChargerConfig(BaseModel):
 
     def grid_phases(self, phase_count: int) -> tuple[Phase, ...]:
         """Physical grid phases used by a one- or three-phase EV."""
+        if phase_count not in (1, 3):
+            raise ValueError(f"Invalid phase count: {phase_count}")
+        if len(self.phase_mapping) == 1:
+            return self.phase_mapping
         if phase_count == 1:
             terminals = (self.single_phase_terminal,)
-        elif phase_count == 3:
-            terminals = PHASES
         else:
-            raise ValueError(f"Invalid phase count: {phase_count}")
+            terminals = PHASES
         return tuple(self.phase_mapping[PHASES.index(terminal)] for terminal in terminals)
 
     @field_validator("max_current")
@@ -93,10 +95,20 @@ class ChargerConfig(BaseModel):
 
     @field_validator("phase_mapping")
     @classmethod
-    def mapping_is_permutation(cls, mapping: tuple[Phase, Phase, Phase]) -> tuple[Phase, Phase, Phase]:
-        if set(mapping) != set(PHASES):
+    def mapping_is_permutation(cls, mapping: tuple[Phase, ...]) -> tuple[Phase, ...]:
+        if len(mapping) == 3 and set(mapping) != set(PHASES):
             raise ValueError("phase_mapping must contain L1, L2, L3 exactly once")
         return mapping
+
+    @model_validator(mode="after")
+    def validate_single_terminal(self):
+        if len(self.phase_mapping) == 1:
+            if self.single_phase_terminal != "L1":
+                raise ValueError("A single-phase charger has only terminal L1")
+            meter = self.historical_measurement
+            if meter and meter.per_phase and set(meter.per_phase) != {"L1"}:
+                raise ValueError("Use total or terminal L1 for a single-phase charger")
+        return self
 
     model_config = ConfigDict(
         extra="forbid",

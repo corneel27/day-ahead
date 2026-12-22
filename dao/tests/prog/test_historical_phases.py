@@ -126,3 +126,25 @@ def test_channel_mismatch_rejected():
     with pytest.raises(ValueError, match="channels"):
         device_phase_energy(frame(L2=[1, 2, 3]), HistoricalMeasurement(per_phase={"L1": "sensor.a"}),
                             PhaseConnection(phases=["L1", "L2"]), flow="load")
+
+
+@pytest.mark.parametrize("phase", ["L1", "L2", "L3"])
+@pytest.mark.parametrize("channel", ["total", "L1"])
+def test_single_terminal_charger(phase, channel):
+    meter = {"total": "sensor.ev"} if channel == "total" else {"per_phase": {"L1": "sensor.ev"}}
+    charger = ChargerConfig(id="test", max_current=16, phase_mapping=[phase],
+                            historical_measurement=meter)
+    assert charger.grid_phases(1) == charger.grid_phases(3) == (phase,)
+    assert ChargerConfig.model_validate_json(charger.model_dump_json()) == charger
+    result = charger_phase_energy(frame(**{channel: [1, None, -1]}), charger)
+    assert result[phase].iloc[0] == 1
+    assert result[phase].iloc[1:].isna().all()
+    assert (result.drop(columns=phase) == 0).all().all()
+
+
+def test_single_terminal_rejects_disconnected_channels():
+    with pytest.raises(ValueError, match="terminal L1"):
+        ChargerConfig(id="test", max_current=16, phase_mapping=["L2"], single_phase_terminal="L2")
+    with pytest.raises(ValueError, match="terminal L1"):
+        ChargerConfig(id="test", max_current=16, phase_mapping=["L2"],
+                      historical_measurement={"per_phase": {"L2": "sensor.ev"}})

@@ -52,7 +52,7 @@ def select_phase_history(
             return
         if measurement is None:
             raise ValueError(f"Missing historical measurement for {owner}")
-        if charger is not None and measurement.per_phase is None:
+        if charger is not None and len(charger.phase_mapping) > 1 and measurement.per_phase is None:
             raise ValueError(f"Per-phase history required for {owner}")
         corrections[owner] = HistoricalCorrection(measurement, flow, connection, charger)
 
@@ -62,6 +62,8 @@ def select_phase_history(
         raise ValueError("Unknown or unassigned modeled charger")
     for key in sorted(set(charger_ids)):
         charger = chargers[key]
+        if not set(charger.phase_mapping).intersection(grid.per_phase):
+            continue
         add(f"charger:{key}", charger.historical_measurement, "load", charger=charger)
 
     for category, devices, flow in (

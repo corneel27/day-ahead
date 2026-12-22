@@ -50,10 +50,18 @@ def _check_channels(values, signals):
 def charger_phase_energy(values: pd.DataFrame, charger) -> pd.DataFrame:
     """Translate measured charger terminals using its physical phase mapping.
 
-    Total charging energy does not identify which terminals were used in
+    On a three-phase charger, total energy does not identify which terminals were used in
     history, even if the currently assigned EV has a fixed phase count.
     """
     measurement = charger.historical_measurement
+    if measurement is not None and len(charger.phase_mapping) == 1:
+        # The sole local terminal is L1, regardless of its physical grid phase.
+        signals = measurement.per_phase or {"total": measurement.total}
+        _check_channels(values, signals)
+        channel = "L1" if measurement.per_phase else "total"
+        result = pd.DataFrame(0.0, index=values.index, columns=PHASES)
+        result[charger.phase_mapping[0]] = _signed(values[channel], signals[channel], "load")
+        return result
     if measurement is None or measurement.per_phase is None:
         raise ValueError("Charger phase history requires per-phase measurements")
     signals = measurement.per_phase

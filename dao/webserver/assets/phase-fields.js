@@ -251,7 +251,8 @@ function measurement(root, initial, help, sensor, charger, grid = false) {
             content.append(element('div', 'form-text fg-danger', conflict))
             return
         }
-        const hint = grid ? 'Use signed power (positive import, negative export) or separate import and export sensors. Leave unmeasured phases blank.'
+        const hint = state.gridPhase ? 'AC measurement on grid ' + state.gridPhase + ' (charger terminal L1).'
+            : grid ? 'Use signed power (positive import, negative export) or separate import and export sensors. Leave unmeasured phases blank.'
             : mode === 'total'
             ? charger ? 'Existing total only. Charger phase history requires measurements per terminal.'
                 : phases.length === 1 ? 'Total AC measurement on ' + phases[0] + '.' : 'Uses the configured fixed power shares.'
@@ -261,6 +262,7 @@ function measurement(root, initial, help, sensor, charger, grid = false) {
         for (const key of mode === 'total' ? ['total'] : phases) content.append(channel(key).container)
     }
     root.append(controls, content)
+    root.hasLegacyTotal = Boolean(initial?.total)
     root.hasMeasurement = () => mode !== 'off'
     root.setConnection = next => {
         const signature = JSON.stringify(next)
@@ -416,17 +418,30 @@ function gridHistory(root, initial, help, sensor) {
 
 function chargerMapping(root, initial) {
     const orders = ['123', '231', '312', '132', '213', '321'].map(order => [...order].map(n => 'L' + n))
+    let single = initial?.length === 1
+    root.startedSingle = single
+    let gridPhase = initial?.[0] ?? 'L1'
+    const grid = choices('Grid phase', lines.map(p => [p, p]), gridPhase, next => { gridPhase = next })
     const mapping = select('Grid phases at charger terminals L1, L2, L3',
-        orders.map(order => [order.join(','), order.join(' / ')]), (initial ?? lines).join(','))
+        orders.map(order => [order.join(','), order.join(' / ')]), (single ? lines : initial ?? lines).join(','))
     const preview = element('div', 'form-text')
-    root.append(mapping, preview)
-    root.order = () => mapping.value.split(',')
+    const body = element('div', 'mt-2')
+    const render = () => body.replaceChildren(...(single ? [grid.group] : [mapping, preview]))
+    const wiring = choices('Charger connection', [['single', 'Single phase'], ['three', 'Three phases']],
+        single ? 'single' : 'three', next => {
+            single = next === 'single'
+            render()
+        })
+    root.append(wiring.group, body)
+    render()
+    root.order = () => single ? [gridPhase] : mapping.value.split(',')
     root.readPhase = () => {
+        if (single) return [gridPhase]
         if (!mapping.value) throw new Error('Select the physical phase order of the charger.')
         return initial == null && mapping.value === lines.join(',') ? undefined : root.order()
     }
     const show = () => {
-        preview.textContent = lines.map((p, i) => 'Terminal ' + p + ' → grid ' + root.order()[i]).join(' · ')
+        preview.textContent = lines.map((p, i) => 'Terminal ' + p + ' → grid ' + mapping.value.split(',')[i]).join(' · ')
     }
     mapping.addEventListener('change', show)
     show()
@@ -437,15 +452,23 @@ function singleTerminal(root, initial) {
     const info = element('div', 'form-text')
     const selector = choices('Single-phase terminal', lines.map(p => [p, p]), terminal, next => { terminal = next })
     root.append(selector.group, info)
-    root.linkMapping = mapping => {
+    let single = false
+    root.linkMapping = (mapping, meter) => {
+        const row = root.closest('[data-model-key]')
         const show = () => {
-            info.textContent = 'Single-phase charging uses grid ' + mapping.order()[lines.indexOf(terminal)] + '.'
+            const order = mapping.order()
+            single = order.length === 1
+            row.hidden = single
+            info.textContent = single ? '' : 'Single-phase charging uses grid ' + order[lines.indexOf(terminal)] + '.'
+            meter.setConnection(single
+                ? {phases: ['L1'], total: true, gridPhase: order[0]}
+                : {phases: lines, total: !mapping.startedSingle && meter.hasLegacyTotal})
         }
         root.addEventListener('change', show)
         mapping.addEventListener('change', show)
         show()
     }
-    root.readPhase = () => initial == null && terminal === 'L1' ? undefined : terminal
+    root.readPhase = () => single || (initial == null && terminal === 'L1') ? undefined : terminal
 }
 
 export function phaseField(key, value, help, sensor, charger = false) {
