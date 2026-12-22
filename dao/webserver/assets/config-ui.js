@@ -453,9 +453,9 @@ const measurementHelp = 'DAO uses historical AC readings to remove separately pl
 function linkPhaseFields(connection, meter, row) {
     if (!connection || !meter) return
     const update = () => {
-        meter.setConnection(connection.phaseState())
-        const hidden = !connection.phaseState().phases.length && !meter.hasMeasurement()
-        row.classList.toggle('d-none', hidden)
+        const state = connection.phaseState()
+        meter.setConnection(state)
+        row.hidden = state.phases.length === 0 && !meter.hasMeasurement()
     }
     connection.addEventListener('change', update)
     meter.addEventListener('change', update)

@@ -199,6 +199,7 @@
   gap: 0.5rem 1rem;
   align-items: start;
 
+  &[hidden] { display: none !important; }
   > div { min-width: 0; }
   > .config-schema-heading { padding-top: 0.375rem; }
 }
