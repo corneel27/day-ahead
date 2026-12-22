@@ -608,14 +608,19 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             wrapper.append(table)
             node.append(wrapper)
         }
-        let connection, meter, meterRow
+        let connection, meter, meterRow, mapping, terminal
         if (schema.properties.phase_connection && schema.properties.historical_measurement) {
             const index = properties.findIndex(([key]) => key === 'historical_measurement')
             const [reading] = properties.splice(index, 1)
             properties.splice(properties.findIndex(([key]) => key === 'phase_connection') + 1, 0, reading)
         }
+        if (schema.properties.phase_mapping) {
+            properties.sort(([a], [b]) => Number(a === 'historical_measurement') - Number(b === 'historical_measurement'))
+        }
         properties.forEach(([key, propertySchema]) => {
             const phaseSetting = key === 'phase_connection' || key === 'historical_measurement'
+                || (schema.title === 'ChargerConfig' && ['phase_mapping', 'single_phase_terminal'].includes(key))
+                || (schema.title === 'ChargerGroupConfig' && key === 'max_current_per_phase')
             // DC panels share the battery inverter's AC connection. Keep any existing
             // values on round-trip without offering a second AC measurement.
             if (phaseSetting && rootSchema.properties?.solar && schema.title === 'SolarConfig') {
@@ -647,6 +652,8 @@ function newSchemaNode(rawSchema, value, rootSchema) {
                 ? phaseField(key, value?.[key], addSchemaHelp, phaseSensor, Boolean(schema.properties.phase_mapping))
                 : newSchemaNode(propertySchema, value?.[key], rootSchema)
             control.append(widget)
+            if (key === 'phase_mapping') mapping = widget
+            if (key === 'single_phase_terminal') terminal = widget
             if (key === 'phase_connection') connection = widget
             if (key === 'historical_measurement') {
                 meter = widget
@@ -673,6 +680,7 @@ function newSchemaNode(rawSchema, value, rootSchema) {
                 node.append(row)
             }
         })
+        if (mapping && terminal) terminal.linkMapping(mapping)
         linkPhaseFields(connection, meter, meterRow)
         return node
     }
@@ -1444,6 +1452,14 @@ for (const editor of phaseEditors) {
     }
     editor.addEventListener('input', editor.syncPhase)
     editor.addEventListener('change', editor.syncPhase)
+    if (field.limitsEnabled) editor.syncPhase()
+}
+
+const gridLimits = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_limits')
+const gridHistory = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_history')
+if (gridLimits && gridHistory) {
+    gridLimits.closest('[data-config-field]').after(gridHistory.closest('[data-config-field]'))
+    gridHistory.phaseControl.linkLimits(gridLimits.phaseControl)
 }
 
 for (const editor of phaseEditors) {

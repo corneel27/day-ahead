@@ -56,7 +56,7 @@
                 <div data-json-tree></div>
                 <div class="small fg-danger mt-1" data-json-error role="alert"></div>
             </div>
-        {% elif field.name in ("phase_connection", "historical_measurement") and field.kind == "json" %}
+        {% elif field.name in ("phase_connection", "historical_measurement", "phase_limits", "phase_history") and field.kind == "json" %}
             <div data-phase-editor="{{ field.name }}">
                 <textarea class="form-control" id="{{ field.id }}" name="{{ field.path_key }}"
                           data-config-path="{{ field.python_path }}">{{ field.value_json }}</textarea>
@@ -226,7 +226,7 @@
                 <script type="application/json" data-model-list-initial>{{ field.value|tojson }}</script>
                 <div class="vstack gap-2" data-model-list-items></div>
                 <button class="btn btn-sm btn-outline theme-primary mt-2" type="button"
-                        data-model-list-add><i class="bi bi-plus" aria-hidden="true"></i> Add {{ 'EV' if field.name == 'electric_vehicle' else field.label|lower|replace('machines', 'machine')|replace('tariffs', 'tariff')|replace('batteries', 'battery') }}</button>
+                        data-model-list-add><i class="bi bi-plus" aria-hidden="true"></i> Add {{ 'EV' if field.name == 'electric_vehicle' else 'charger' if field.name == 'chargers' else 'charger group' if field.name == 'charger_groups' else field.label|lower|replace('machines', 'machine')|replace('tariffs', 'tariff')|replace('batteries', 'battery') }}</button>
                 <div class="small fg-danger mt-1" data-model-list-error role="alert"></div>
             </div>
         {% elif field.kind == "number" %}

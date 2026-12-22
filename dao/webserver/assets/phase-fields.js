@@ -179,9 +179,9 @@ function connection(root, initial, help) {
     }
 }
 
-function measurement(root, initial, help, sensor, charger) {
+function measurement(root, initial, help, sensor, charger, grid = false) {
     let mode = initial?.total != null ? 'total' : initial?.per_phase ? 'per_phase' : 'off'
-    let state = {phases: lines, total: !charger || mode === 'total'}
+    let state = {phases: lines, total: !grid && (!charger || mode === 'total')}
     let conflict = ''
     const controls = element('div')
     const content = element('div', 'mt-2')
@@ -226,9 +226,9 @@ function measurement(root, initial, help, sensor, charger) {
     let lastState
     function render() {
         const {phases, total} = state
-        const options = [['off', 'Not set']]
+        const options = [['off', grid ? 'Off' : 'Not set']]
         if (total) options.push(['total', 'Total'])
-        if (phases.length > 1) options.push(['per_phase', charger ? 'Per terminal' : 'Per phase'])
+        if (phases.length > 1) options.push(['per_phase', grid ? 'Use grid history' : charger ? 'Per terminal' : 'Per phase'])
         const savedSingle = phases.length === 1 && mode === 'per_phase'
             && Object.keys(initial?.per_phase || {}).length === 1 && initial.per_phase[phases[0]]
         const selected = savedSingle ? 'total' : mode
@@ -251,7 +251,8 @@ function measurement(root, initial, help, sensor, charger) {
             content.append(element('div', 'form-text fg-danger', conflict))
             return
         }
-        const hint = mode === 'total'
+        const hint = grid ? 'Use signed power (positive import, negative export) or separate import and export sensors. Leave unmeasured phases blank.'
+            : mode === 'total'
             ? charger ? 'Existing total only. Charger phase history requires measurements per terminal.'
                 : phases.length === 1 ? 'Total AC measurement on ' + phases[0] + '.' : 'Uses the configured fixed power shares.'
             : charger ? 'Use local charger terminal numbers. DAO maps them to grid phases.'
@@ -289,9 +290,162 @@ function measurement(root, initial, help, sensor, charger) {
             const signal = channel(p).read()
             if (signal) per_phase[p] = signal
         }
-        if (!Object.keys(per_phase).length) throw new Error('Choose at least one measurement or select Not set.')
+        if (!Object.keys(per_phase).length) throw new Error('Choose at least one measurement or turn measurements off.')
+        const ids = Object.values(per_phase).flatMap(signal => typeof signal === 'string' ? [signal] : Object.values(signal))
+        if (new Set(ids).size !== ids.length) throw new Error('Use different sensors for each phase and direction.')
         return {per_phase}
     }
+}
+
+// All current tuples use physical grid order. Zero is valid for an unused
+// grid phase, but charger groups require three strictly positive limits.
+function currents(title, initial, group = false) {
+    const row = element('div', 'phase-currents')
+    const inputs = lines.map((p, index) => {
+        const input = number(title + ' ' + p + ' (A)', initial?.[index] ?? '', 1000)
+        row.append(field(p + ' (A)', input))
+        return input
+    })
+    return {
+        row,
+        read: () => inputs.map((input, index) => {
+            const value = Number(input.value)
+            if (input.value === '' || !Number.isFinite(value) || value > 1000 || value < 0 || (group && value === 0)) {
+                throw new Error(title + ' ' + lines[index] + (group
+                    ? ' must be above 0 and at most 1000 A.' : ' must be between 0 and 1000 A.'))
+            }
+            return value
+        }),
+    }
+}
+
+function gridLimits(root, initial, help) {
+    const enabled = element('input', 'form-check-input')
+    enabled.type = 'checkbox'
+    enabled.checked = Boolean(initial)
+    enabled.setAttribute('aria-label', 'Use phase limits')
+    const maximum = currents('Maximum', initial?.max_current_per_phase)
+    const reserve = currents('Reserve', initial?.reserve_current_per_phase ?? [0, 0, 0])
+    const panel = element('div')
+    const available = element('div', 'form-text')
+    panel.append(field('Maximum current', maximum.row, help,
+        'Enter the nominal limit for each physical grid phase. For a single-phase supply, set the other phases to zero. The total grid power limit still applies.'),
+        field('Reserve current', reserve.row, help,
+            'Reserve headroom for unplanned loads and forecast errors. DAO subtracts it from each limit in both directions. This is a planning estimate, not real-time protection.'), available)
+    const toggle = element('label', 'd-inline-flex align-items-center gap-2 mb-2')
+    toggle.append(enabled, element('span', '', 'Use phase limits'))
+    const body = element('div')
+    root.append(toggle, body)
+    const show = () => body.replaceChildren(...(enabled.checked ? [panel] : []))
+    enabled.addEventListener('change', show)
+    show()
+    root.limitsEnabled = () => enabled.checked
+    root.readPhase = () => {
+        available.textContent = ''
+        if (!enabled.checked) return null
+        const max = maximum.read()
+        const margin = reserve.read()
+        const remaining = max.map((value, i) => {
+            if (margin[i] > value) throw new Error('Reserve exceeds the limit on ' + lines[i] + '.')
+            return lines[i] + ' ' + Number((value - margin[i]).toFixed(6)) + ' A'
+        })
+        available.textContent = 'Available after reserve · ' + remaining.join(' · ')
+        const result = {max_current_per_phase: max}
+        if (initial?.reserve_current_per_phase || margin.some(Boolean)) result.reserve_current_per_phase = margin
+        return result
+    }
+}
+
+// Preserve the offset at the original instant. Never infer the installation
+// time zone from the computer that happens to be editing the form.
+function historyStart(initial, help) {
+    const raw = initial == null ? '' : String(initial)
+    const parts = raw.match(/^([0-9-]+)[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?(Z|[+-]\d\d:\d\d)$/i)
+    const date = element('input', 'form-control')
+    date.type = 'datetime-local'
+    date.step = '1'
+    date.setAttribute('aria-label', 'History start')
+    date.value = parts ? parts[1] + 'T' + parts[2] : ''
+    const offset = element('input', 'form-control')
+    offset.setAttribute('aria-label', 'UTC offset')
+    offset.placeholder = '+01:00'
+    offset.value = parts ? parts[3].replace(/^z$/i, '+00:00') : ''
+    const originalDate = date.value, originalOffset = offset.value
+    const row = element('div', 'd-flex flex-wrap gap-2')
+    row.append(field('History start (optional)', date, help,
+        'Exclude earlier history after changes to wiring or metering. DAO uses complete hours only. Clear the date to remove the cutoff.'),
+        field('UTC offset', offset, help, 'Enter the offset on the selected date, e.g. +01:00 for Dutch winter time or +02:00 for summer time.'))
+    if (raw && !originalDate) row.append(element('div', 'form-text', 'Retained until replaced: ' + raw))
+    return {row, read() {
+        if (date.value === originalDate && offset.value === originalOffset) return initial
+        if (!date.value) return undefined
+        if (!/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset.value.trim())) {
+            throw new Error('Enter the UTC offset for the history start, e.g. +01:00.')
+        }
+        return date.value + offset.value.trim()
+    }}
+}
+
+function gridHistory(root, initial, help, sensor) {
+    const meter = element('div')
+    measurement(meter, initial, help, sensor, false, true)
+    const start = historyStart(initial?.history_start, help)
+    const note = element('div', 'form-text fg-warning')
+    const body = element('div')
+    root.append(meter, body, note)
+    const refresh = () => body.replaceChildren(...(meter.hasMeasurement() ? [start.row] : []))
+    meter.addEventListener('change', refresh)
+    refresh()
+    root.linkLimits = limits => {
+        const update = () => {
+            note.textContent = meter.hasMeasurement() && !limits.limitsEnabled()
+                ? 'Enable phase limits to use grid history in planning.' : ''
+        }
+        limits.addEventListener('change', update)
+        meter.addEventListener('change', update)
+        update()
+    }
+    root.readPhase = () => {
+        const result = meter.readPhase()
+        if (!result) return null
+        const since = start.read()
+        if (since != null) result.history_start = since
+        return result
+    }
+}
+
+function chargerMapping(root, initial) {
+    const orders = ['123', '231', '312', '132', '213', '321'].map(order => [...order].map(n => 'L' + n))
+    const mapping = select('Grid phases at charger terminals L1, L2, L3',
+        orders.map(order => [order.join(','), order.join(' / ')]), (initial ?? lines).join(','))
+    const preview = element('div', 'form-text')
+    root.append(mapping, preview)
+    root.order = () => mapping.value.split(',')
+    root.readPhase = () => {
+        if (!mapping.value) throw new Error('Select the physical phase order of the charger.')
+        return initial == null && mapping.value === lines.join(',') ? undefined : root.order()
+    }
+    const show = () => {
+        preview.textContent = lines.map((p, i) => 'Terminal ' + p + ' → grid ' + root.order()[i]).join(' · ')
+    }
+    mapping.addEventListener('change', show)
+    show()
+}
+
+function singleTerminal(root, initial) {
+    let terminal = initial ?? 'L1'
+    const info = element('div', 'form-text')
+    const selector = choices('Single-phase terminal', lines.map(p => [p, p]), terminal, next => { terminal = next })
+    root.append(selector.group, info)
+    root.linkMapping = mapping => {
+        const show = () => {
+            info.textContent = 'Single-phase charging uses grid ' + mapping.order()[lines.indexOf(terminal)] + '.'
+        }
+        root.addEventListener('change', show)
+        mapping.addEventListener('change', show)
+        show()
+    }
+    root.readPhase = () => initial == null && terminal === 'L1' ? undefined : terminal
 }
 
 export function phaseField(key, value, help, sensor, charger = false) {
@@ -299,6 +453,14 @@ export function phaseField(key, value, help, sensor, charger = false) {
     node.dataset.schemaNode = 'phase'
     node.dataset.phaseField = key
     if (key === 'phase_connection') connection(node, value, help)
-    else measurement(node, value, help, sensor, charger)
+    else if (key === 'phase_limits') gridLimits(node, value, help)
+    else if (key === 'phase_history') gridHistory(node, value, help, sensor)
+    else if (key === 'phase_mapping') chargerMapping(node, value)
+    else if (key === 'single_phase_terminal') singleTerminal(node, value)
+    else if (key === 'max_current_per_phase') {
+        const limits = currents('Group maximum', value, true)
+        node.append(limits.row)
+        node.readPhase = limits.read
+    } else measurement(node, value, help, sensor, charger)
     return node
 }
