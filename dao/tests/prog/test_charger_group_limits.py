@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 from mip import BINARY, HIGHS, Model, OptimizationStatus
 
+from dao.prog.charger_group_limits import add_charger_group_limits
 from dao.prog.config.models.devices.charger import ChargerConfig, ChargerGroupConfig
 from dao.prog.config.models.devices.ev import EVConfig
 from dao.prog.config.versions.v0 import ConfigurationV0
 from dao.prog.config.versions.v2 import ConfigurationV2
-from dao.prog.charger_group_limits import add_charger_group_limits
 
 
 def physical_charger(name, group='peblar', mapping=None, phase='L1', max_amp=16):
@@ -47,7 +47,7 @@ def stage_model(groups=None, chargers=None, assignments=None,
         stages.append([{'ampere': 0}, {'ampere': amp}])
         off_vars = []
         on_vars = []
-        for period in range(intervals):
+        for _ in range(intervals):
             off = model.add_var(var_type=BINARY)
             on = model.add_var(var_type=BINARY)
             model += off + on == 1

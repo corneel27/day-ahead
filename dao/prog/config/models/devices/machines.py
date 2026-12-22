@@ -2,15 +2,14 @@
 Appliance/machine configuration models (washing machine, dishwasher, etc.).
 """
 
-from typing import Annotated
-
 import math
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..base import EntityId
-from ..phase import PhaseConnection
 from ..historical_measurement import HistoricalMeasurement
+from ..phase import PhaseConnection
 
 
 class MachineProgram(BaseModel):

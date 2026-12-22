@@ -7,8 +7,13 @@ from unittest.mock import patch
 
 import pytest
 from mip import BINARY, CONTINUOUS, HIGHS, Model, OptimizationStatus, maximize
+
 from dao.prog.config.models.phase import GridPhaseLimits, PhaseConnection
-from dao.prog.inverter_phase_loads import register_ac_pv, register_battery, inverter_power_range
+from dao.prog.inverter_phase_loads import (
+    inverter_power_range,
+    register_ac_pv,
+    register_battery,
+)
 from dao.prog.machine_phase_loads import interval_min_w
 from dao.prog.phase_limits import PhaseCurrentBalance
 from dao.prog.scenarios import load, runner

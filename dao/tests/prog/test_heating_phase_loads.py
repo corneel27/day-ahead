@@ -9,12 +9,12 @@ from mip import BINARY, CONTINUOUS, HIGHS, Model, OptimizationStatus, maximize
 
 from dao.prog.config.models.phase import GridPhaseLimits, PhaseConnection
 from dao.prog.heating_phase_loads import (
-    boiler_connection, register_fixed_heating,
+    boiler_connection,
+    register_fixed_heating,
     register_modulating_heating,
 )
 from dao.prog.phase_limits import PhaseCurrentBalance
 from dao.prog.scenarios import load, runner
-
 
 L1 = PhaseConnection(phases=("L1",))
 L2 = PhaseConnection(phases=("L2",))

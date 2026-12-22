@@ -5,7 +5,17 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
-from sqlalchemy import Column, Double, Index, Integer, MetaData, String, Table, create_engine, event, text
+from sqlalchemy import (
+    Column,
+    Double,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    event,
+)
 
 from dao.prog.historical_energy import read_hourly_energy
 
@@ -32,8 +42,8 @@ def add(db, name, unit, points):
     with db.engine.begin() as conn:
         key = conn.execute(db.meta.insert().values(statistic_id=name, unit_of_measurement=unit)).inserted_primary_key[0]
         if points:
-            conn.execute(db.stats.insert(), [dict(metadata_id=key, start_ts=START.timestamp()+offset*3600,
-                                                  mean=mean, sum=total, state=state)
+            conn.execute(db.stats.insert(), [{"metadata_id": key, "start_ts": START.timestamp()+offset*3600,
+                                                  "mean": mean, "sum": total, "state": state}
                                              for offset, mean, total, state in points])
     return key
 
@@ -177,7 +187,7 @@ def short_meter(db, name, points, *, source="recorder", unit="W"):
 def short_rows(db, mid, slots):
     with db.engine.begin() as conn:
         conn.execute(db.short.insert(), [
-            dict(metadata_id=mid, start_ts=START.timestamp()+offset*300, mean=value)
+            {"metadata_id": mid, "start_ts": START.timestamp()+offset*300, "mean": value}
             for offset, value in slots
         ])
 

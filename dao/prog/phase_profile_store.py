@@ -70,7 +70,7 @@ class PhaseProfileSnapshot(BaseModel):
             raise ValueError("Expected 168 weekly profile rows")
         if sum(self.possible_days) > (end - start).total_seconds() / 3600:
             raise ValueError("Profile counts exceed historical range")
-        for row, count, possible in zip(self.energy_kwh, self.sample_days, self.possible_days):
+        for row, count, possible in zip(self.energy_kwh, self.sample_days, self.possible_days, strict=True):
             if len(row) != len(self.phases) or count > possible:
                 raise ValueError("Invalid profile row or coverage counts")
             if count >= self.min_days:

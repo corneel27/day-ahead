@@ -1,18 +1,20 @@
 """Versioned profile storage and rejection of incompatible historical data."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from dao.prog import phase_profile_store as store
-from dao.prog.config.models.historical_measurement import GridPhaseHistory, HistoricalMeasurement
+from dao.prog.config.models.historical_measurement import (
+    GridPhaseHistory,
+    HistoricalMeasurement,
+)
 from dao.prog.config.models.phase import PhaseConnection
 from dao.prog.phase_history_plan import HistoricalCorrection, PhaseHistoryPlan
 
-UTC = timezone.utc
 START = datetime(2026, 12, 7, tzinfo=UTC)
 END = START + timedelta(days=14)
 

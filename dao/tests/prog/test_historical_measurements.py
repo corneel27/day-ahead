@@ -1,17 +1,17 @@
 """Batch historical measurements without double-counting or filling gaps."""
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
-from sqlalchemy import create_engine, MetaData, Table, Column, Integer, String, Float
-from types import SimpleNamespace
+from sqlalchemy import Column, Float, Integer, MetaData, String, Table, create_engine
 
+from dao.prog import historical_measurements as hm
 from dao.prog.config.models.historical_measurement import (
     GridPhaseHistory,
     HistoricalMeasurement,
 )
-from dao.prog import historical_measurements as hm
 
 START = datetime(2026, 12, 9, tzinfo=UTC)
 END = START + timedelta(hours=4)

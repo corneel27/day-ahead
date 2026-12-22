@@ -2,7 +2,7 @@
 
 import logging
 import math
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -10,11 +10,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from dao.prog.phase_history_plan import select_phase_history
 from dao.prog.phase_profile_store import (
-    calculate_profile_snapshot, load_phase_profile, save_phase_profile,
+    calculate_profile_snapshot,
+    load_phase_profile,
+    save_phase_profile,
 )
 
 PROFILE_PATH = Path("../data/baseload/phase_baseload.json")
-UTC = timezone.utc
 
 
 def history_enabled(config):
@@ -42,15 +43,15 @@ def min_sample_days(days):
 
 def configured_selection(config):
     """Precompute the usual configured-device profile, without HA state reads."""
-    return dict(
-        charger_ids=[ev.charger for ev in config.electric_vehicle
+    return {
+        "charger_ids": [ev.charger for ev in config.electric_vehicle
                      if ev.charger is not None and any(s.ampere > 0 for s in ev.charge_stages)],
-        machine_indices=[i for i, machine in enumerate(config.machines)
+        "machine_indices": [i for i, machine in enumerate(config.machines)
                          if machine.phase_connection is not None
                          and any(program.power for program in machine.programs)],
-        hp_enabled=bool(getattr(config.heating, "heater_present", False)),
-        boiler_enabled=bool(getattr(config.boiler, "boiler_present", False)),
-    )
+        "hp_enabled": bool(getattr(config.heating, "heater_present", False)),
+        "boiler_enabled": bool(getattr(config.boiler, "boiler_present", False)),
+    }
 
 
 def _refresh(db_ha, plan, start, end, time_zone, minimum, path):
@@ -109,7 +110,7 @@ def horizon_currents(snapshot, interval_starts):
         if not all(math.isfinite(value) for value in amps):
             raise ValueError("Nonfinite historical phase current")
         rows.append(tuple((phase, max(0.0, value), value)
-                          for phase, value in zip(snapshot.phases, amps)))
+                          for phase, value in zip(snapshot.phases, amps, strict=True)))
     return rows
 
 

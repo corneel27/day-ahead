@@ -7,7 +7,6 @@ from dataclasses import dataclass
 
 import mip
 
-
 PRIORITY_TOL = 0.001
 VALID_STATUSES = (mip.OptimizationStatus.OPTIMAL, mip.OptimizationStatus.FEASIBLE)
 
@@ -128,7 +127,7 @@ def solve_priorities(model, priorities, objective, solve, max_seconds=240.0):
 
     # Do not let a recovery trade away a previously achieved charge target
     # or delay, even when that priority could not be optimized separately.
-    for (_, _, priority), value in zip(priorities[completed:], saved_values[completed:]):
+    for (_, _, priority), value in zip(priorities[completed:], saved_values[completed:], strict=True):
         model += priority <= value + PRIORITY_TOL
     model += objective <= saved_economic + PRIORITY_TOL
     model.objective = mip.minimize(objective)

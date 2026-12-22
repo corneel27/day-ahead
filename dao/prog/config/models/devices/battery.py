@@ -6,8 +6,8 @@ Battery configuration models.
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 from ..base import EntityId, FlexFloat, FlexInt
-from ..phase import PhaseConnection
 from ..historical_measurement import HistoricalMeasurement
+from ..phase import PhaseConnection
 from .solar import LegacySolarConfig, SolarConfig
 
 

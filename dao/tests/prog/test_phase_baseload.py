@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dao.prog.phase_baseload import calculate_phase_residual, build_weekly_phase_profile
+from dao.prog.phase_baseload import build_weekly_phase_profile, calculate_phase_residual
 
 PHASES = ("L1", "L2", "L3")
 INDEX = pd.date_range("2026-12-07", periods=4, freq="h", tz="UTC", name="utc")

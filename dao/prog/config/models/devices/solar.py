@@ -16,8 +16,8 @@ from pydantic import (
 )
 
 from ..base import EntityId
-from ..phase import PhaseConnection
 from ..historical_measurement import HistoricalMeasurement
+from ..phase import PhaseConnection
 
 
 class _SolarStringBase(BaseModel):

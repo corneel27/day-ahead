@@ -4,12 +4,18 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from dao.prog.config.models.historical_measurement import GridPhaseHistory, HistoricalMeasurement
+from dao.prog.config.models.historical_measurement import (
+    GridPhaseHistory,
+    HistoricalMeasurement,
+)
 from dao.prog.config.models.phase import PHASES, PhaseConnection
 from dao.prog.heating_phase_loads import boiler_connection
 from dao.prog.historical_measurements import read_measurements
 from dao.prog.historical_phases import (
-    Flow, charger_phase_energy, device_phase_energy, grid_phase_energy,
+    Flow,
+    charger_phase_energy,
+    device_phase_energy,
+    grid_phase_energy,
 )
 from dao.prog.phase_baseload import calculate_phase_residual
 

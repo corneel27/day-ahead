@@ -1,5 +1,5 @@
 """Runtime selection, caching, horizon conversion and optional fallback."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace as NS
 
 import pytest
@@ -7,12 +7,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from dao.prog import phase_history_runtime as runtime
 from dao.prog.config.models.historical_measurement import GridPhaseHistory
-from dao.prog.phase_profile_store import PhaseProfileSnapshot, plan_signature, save_phase_profile
 from dao.prog.phase_history_plan import select_phase_history
+from dao.prog.phase_profile_store import (
+    PhaseProfileSnapshot,
+    plan_signature,
+    save_phase_profile,
+)
 
-UTC = timezone.utc
 NOW = datetime(2026, 12, 9, 12, tzinfo=UTC)
-FLAGS = dict(charger_ids=[], machine_indices=[], hp_enabled=False, boiler_enabled=False)
+FLAGS = {"charger_ids": [], "machine_indices": [], "hp_enabled": False, "boiler_enabled": False}
 
 
 def config():

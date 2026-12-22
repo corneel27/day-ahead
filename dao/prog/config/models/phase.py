@@ -46,7 +46,7 @@ class GridPhaseLimits(BaseModel):
     @model_validator(mode="after")
     def reserve_within_limits(self):
         if any(r > m for r, m in zip(self.reserve_current_per_phase,
-                                    self.max_current_per_phase)):
+                                    self.max_current_per_phase, strict=True)):
             raise ValueError("Phase reserve must not exceed the current limit")
         return self
 
@@ -115,11 +115,11 @@ class PhaseConnection(BaseModel):
         if self.connection == "line_to_line":
             if len(self.phases) != 2 or self.power_fractions is not None:
                 raise ValueError("Line-to-line requires two phases and no power fractions")
-        elif self.power_fractions is not None:
-            if len(self.power_fractions) != len(self.phases) or not math.isclose(
-                sum(self.power_fractions), 1.0, rel_tol=0.0, abs_tol=1e-9
-            ):
-                raise ValueError("Power fractions must match phases and sum to 1")
+        elif self.power_fractions is not None and (
+            len(self.power_fractions) != len(self.phases)
+            or not math.isclose(sum(self.power_fractions), 1.0, rel_tol=0.0, abs_tol=1e-9)
+        ):
+            raise ValueError("Power fractions must match phases and sum to 1")
         return self
 
     def amps_per_kw(self) -> dict[Phase, float]:
@@ -128,4 +128,4 @@ class PhaseConnection(BaseModel):
             return {phase: 1000 / (400 * self.power_factor) for phase in self.phases}
         fractions = self.power_fractions or (1 / len(self.phases),) * len(self.phases)
         return {phase: 1000 * share / (230 * self.power_factor)
-                for phase, share in zip(self.phases, fractions)}
+                for phase, share in zip(self.phases, fractions, strict=True)}

@@ -84,16 +84,16 @@ class PhaseCurrentBalance:
             if not all(math.isfinite(v) for v in (upper, export)):
                 raise ValueError("Nonfinite phase diagnostic value")
             available = limit - reserve
-            rows.append(dict(
-                phase=phase,
-                interval=u,
-                limit_A=limit,
-                reserve_A=reserve,
-                min_A=-export,
-                max_A=upper,
-                import_margin_A=available - upper,
-                export_margin_A=available - export,
-            ))
+            rows.append({
+                "phase": phase,
+                "interval": u,
+                "limit_A": limit,
+                "reserve_A": reserve,
+                "min_A": -export,
+                "max_A": upper,
+                "import_margin_A": available - upper,
+                "export_margin_A": available - export,
+            })
         return rows
 
     @staticmethod
@@ -113,14 +113,14 @@ class PhaseCurrentBalance:
             for direction, expression in (("import", imp), ("export", exp)):
                 minimum = self._expression_minimum(expression)
                 if math.isfinite(minimum) and minimum > available + 1e-4:
-                    conflicts.append(dict(
-                        phase=phase,
-                        interval=u,
-                        direction=direction,
-                        minimum_A=minimum,
-                        available_A=available,
-                        excess_A=minimum - available,
-                    ))
+                    conflicts.append({
+                        "phase": phase,
+                        "interval": u,
+                        "direction": direction,
+                        "minimum_A": minimum,
+                        "available_A": available,
+                        "excess_A": minimum - available,
+                    })
         return conflicts
 
     def log_diagnostics(self, limits, timestamps, solved):

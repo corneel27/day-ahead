@@ -5,9 +5,12 @@ from types import SimpleNamespace as NS
 import pandas as pd
 import pytest
 
-from dao.prog.config.models.historical_measurement import GridPhaseHistory, HistoricalMeasurement
-from dao.prog.config.models.phase import PhaseConnection
 from dao.prog import phase_history_plan as ph
+from dao.prog.config.models.historical_measurement import (
+    GridPhaseHistory,
+    HistoricalMeasurement,
+)
+from dao.prog.config.models.phase import PhaseConnection
 
 
 def meter(name):
@@ -151,8 +154,10 @@ def test_optional_heating_absent():
 
 
 def test_real_configuration_loader(tmp_path):
-    import yaml
     from pathlib import Path
+
+    import yaml
+
     from dao.prog.config.loader import ConfigurationLoader
 
     root = Path(__file__).resolve().parents[3]

@@ -7,8 +7,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..base import CopTemperaturePoint, EntityId, FlexFloat
-from ..phase import PhaseConnection
 from ..historical_measurement import HistoricalMeasurement
+from ..phase import PhaseConnection
 
 
 class BoilerDisabled(BaseModel):

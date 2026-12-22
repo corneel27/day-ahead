@@ -6,8 +6,8 @@ Grid configuration models.
 from pydantic import BaseModel, ConfigDict, Field
 
 from .base import EntityId
-from .phase import GridPhaseLimits
 from .historical_measurement import GridPhaseHistory
+from .phase import GridPhaseLimits
 
 
 class GridConfig(BaseModel):

@@ -15,7 +15,6 @@ from dao.prog.machine_phase_loads import interval_peak_w, register_machine_load
 from dao.prog.phase_limits import PhaseCurrentBalance
 from dao.prog.scenarios import load, runner
 
-
 T = datetime(2026, 1, 14, 7)
 
 

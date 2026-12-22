@@ -15,7 +15,11 @@ from ..models.dashboard import DashboardConfig
 from ..models.database import DatabaseConfig, HADatabaseConfig
 from ..models.devices.battery import BatteryConfig
 from ..models.devices.boiler import BoilerConfig
-from ..models.devices.charger import ChargerConfig, ChargerGroupConfig, validate_charger_references
+from ..models.devices.charger import (
+    ChargerConfig,
+    ChargerGroupConfig,
+    validate_charger_references,
+)
 from ..models.devices.ev import EVConfig
 from ..models.devices.heating import HeatingConfig
 from ..models.devices.machines import MachineConfig

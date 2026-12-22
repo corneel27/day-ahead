@@ -5,16 +5,19 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from dao.prog.config.models.historical_measurement import (
-    DirectionalEnergy, GridPhaseHistory, HistoricalMeasurement, signal_entities,
-)
-from dao.prog.config.models.grid import GridConfig
-from dao.prog.config.models.devices.charger import ChargerConfig
-from dao.prog.config.models.devices.solar import SolarConfig
 from dao.prog.config.models.devices.battery import BatteryConfig
 from dao.prog.config.models.devices.boiler import BoilerEnabled
+from dao.prog.config.models.devices.charger import ChargerConfig
 from dao.prog.config.models.devices.heating import HeatingEnabled
 from dao.prog.config.models.devices.machines import MachineConfig
+from dao.prog.config.models.devices.solar import SolarConfig
+from dao.prog.config.models.grid import GridConfig
+from dao.prog.config.models.historical_measurement import (
+    DirectionalEnergy,
+    GridPhaseHistory,
+    HistoricalMeasurement,
+    signal_entities,
+)
 
 
 def test_total_sensor():
@@ -83,8 +86,10 @@ def test_device_history_is_optional(cls):
 
 
 def test_configuration_loader_preserves_history(tmp_path):
-    import yaml
     from pathlib import Path
+
+    import yaml
+
     from dao.prog.config.loader import ConfigurationLoader
 
     root = Path(__file__).resolve().parents[3]

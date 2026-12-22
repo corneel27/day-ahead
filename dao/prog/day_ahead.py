@@ -14,9 +14,8 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-import mip
 import pandas as pd
-from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, minimize, xsum
+from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, xsum
 from pandas.core.dtypes.inference import is_number
 from utils import (
     calc_adjustment_heatcurve,
@@ -25,24 +24,26 @@ from utils import (
     interpolate,
 )
 
+from dao.prog.charger_group_limits import add_charger_group_limits
 from dao.prog.config.models.base import cop_temperature_factor
 from dao.prog.config.models.devices.battery import BatteryConfig
 from dao.prog.da_base import HA_API_ERRORS, DaBase, try_ha_write
 from dao.prog.da_report import Report
-from dao.prog.charger_group_limits import add_charger_group_limits
 from dao.prog.ev_schedule import (
     available_ev_interval_hours,
     ev_stop_time,
     format_ev_charge_schedule,
 )
-from dao.prog.phase_limits import PhaseCurrentBalance
-from dao.prog.phase_history_runtime import apply_historical_profile
-from dao.prog.solver_priorities import solve_priorities
+from dao.prog.heating_phase_loads import (
+    boiler_connection,
+    register_fixed_heating,
+    register_modulating_heating,
+)
 from dao.prog.inverter_phase_loads import register_ac_pv, register_battery
 from dao.prog.machine_phase_loads import register_machine_load
-from dao.prog.heating_phase_loads import (
-    boiler_connection, register_fixed_heating, register_modulating_heating,
-)
+from dao.prog.phase_history_runtime import apply_historical_profile
+from dao.prog.phase_limits import PhaseCurrentBalance
+from dao.prog.solver_priorities import solve_priorities
 
 _libc = ctypes.CDLL(None)
 

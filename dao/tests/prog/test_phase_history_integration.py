@@ -7,7 +7,11 @@ import pytest
 from dao.prog import day_ahead as da
 from dao.prog import phase_history_runtime as runtime
 from dao.prog.phase_history_plan import select_phase_history
-from dao.prog.phase_profile_store import PhaseProfileSnapshot, plan_signature, save_phase_profile
+from dao.prog.phase_profile_store import (
+    PhaseProfileSnapshot,
+    plan_signature,
+    save_phase_profile,
+)
 from dao.prog.scenarios import load, runner
 
 
@@ -98,6 +102,7 @@ def test_phase_baseload_changes_actual_ev_capacity(tmp_path, monkeypatch, valid,
 def test_legacy_baseload_task_also_refreshes_phase_profile(monkeypatch):
     import sys
     from types import SimpleNamespace
+
     from dao.prog.da_base import DaBase
     calls = []
     report = SimpleNamespace(config=object(), db_ha=object(), time_zone="Europe/Amsterdam",

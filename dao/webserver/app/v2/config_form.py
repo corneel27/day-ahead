@@ -15,7 +15,10 @@ from pydantic import BaseModel
 
 from dao.prog.config.models.base import EntityId, FlexEnum, FlexValue
 from dao.prog.config.models.database import DatabaseConfig, HADatabaseConfig
-from dao.prog.config.models.historical_measurement import GridPhaseHistory, HistoricalMeasurement
+from dao.prog.config.models.historical_measurement import (
+    GridPhaseHistory,
+    HistoricalMeasurement,
+)
 from dao.prog.config.models.phase import GridPhaseLimits, PhaseConnection
 
 _UI_GROUP_ALIASES = {

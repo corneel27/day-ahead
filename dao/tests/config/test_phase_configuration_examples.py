@@ -1,12 +1,12 @@
 """Validate the documented phase-aware V3 fragments with DAO's real loader."""
 
-from copy import deepcopy
 import json
-import yaml
 import re
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
+import yaml
 
 from dao.prog.config.loader import ConfigurationLoader
 
@@ -30,7 +30,7 @@ def _merge_fragment(base, fragment):
             _merge_fragment(base.setdefault(key, {}), value)
         elif key in DEVICE_LISTS:
             assert len(base[key]) >= len(value), key
-            for original, overlay in zip(base[key], value):
+            for original, overlay in zip(base[key], value, strict=False):
                 _merge_fragment(original, overlay)
         else:
             base[key] = value
@@ -43,7 +43,7 @@ def _assert_included(actual, expected):
             _assert_included(actual[key], value)
     elif isinstance(expected, list) and expected and all(isinstance(item, dict) for item in expected):
         assert len(actual) >= len(expected)
-        for original, overlay in zip(actual, expected):
+        for original, overlay in zip(actual, expected, strict=False):
             _assert_included(original, overlay)
     else:
         assert actual == expected
@@ -53,7 +53,7 @@ def test_documented_example_count():
     assert len(EXAMPLES) == len(IDS)
 
 
-@pytest.mark.parametrize("example_id,fragment_text", list(zip(IDS, EXAMPLES)), ids=IDS)
+@pytest.mark.parametrize("example_id,fragment_text", list(zip(IDS, EXAMPLES, strict=True)), ids=IDS)
 def test_documented_phase_configuration(tmp_path, example_id, fragment_text):
     options = yaml.safe_load((ROOT / "dao/data/options_example.yaml").read_text())
     if example_id in TWO_EV:

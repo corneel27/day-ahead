@@ -8,8 +8,8 @@ import math
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from ..phase import PHASES, Phase
 from ..historical_measurement import HistoricalMeasurement
+from ..phase import PHASES, Phase
 
 
 class ChargerConfig(BaseModel):
