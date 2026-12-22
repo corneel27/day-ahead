@@ -4084,8 +4084,8 @@
         {
           "discriminator": {
             "mapping": {
-              "False": "#/$defs/BoilerDisabled",
-              "True": "#/$defs/BoilerEnabled"
+              "false": "#/$defs/BoilerDisabled",
+              "true": "#/$defs/BoilerEnabled"
             },
             "propertyName": "boiler_present"
           },
@@ -4111,8 +4111,8 @@
         {
           "discriminator": {
             "mapping": {
-              "False": "#/$defs/HeatingDisabled",
-              "True": "#/$defs/HeatingEnabled"
+              "false": "#/$defs/HeatingDisabled",
+              "true": "#/$defs/HeatingEnabled"
             },
             "propertyName": "heater_present"
           },
