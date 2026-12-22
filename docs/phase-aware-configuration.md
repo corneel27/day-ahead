@@ -29,9 +29,14 @@ phase assignments and reserves are illustrative, not installation recommendation
 A physical charger is configured separately from its EV. Add `charger` to the
 existing EV entry, using the same ID as the charger. Keep the existing EV
 charging stages, phase count, charging entities and scheduling settings.
-The charger current limit applies to each active terminal, not the sum of all
-three currents. No grid phase limits or shared charger groups are needed to
-apply this individual charger limit.
+DAO applies the charger current limit to each active terminal. This limit
+also works without grid phase limits or a shared charger group.
+
+DAO uses the configured charging current directly for phase and group limits.
+To estimate active AC power, it assumes 230 V per phase and a power factor of 1.
+At 16 A this gives 3.68 kW on one phase or 11.04 kW on three phases. DAO then
+multiplies AC power by the charging stage's efficiency to estimate battery
+power. Actual AC power can vary with voltage and power factor.
 
 ```json
 {
@@ -75,7 +80,7 @@ the main grid connection. Different groups can have independent limits.
 }
 ```
 
-## 3. Charger phase rotation
+## 3. Charger wiring and phase rotation
 
 For a physically single-phase charger use one grid phase, for example
 `{"id": "shed", "max_current": 16, "phase_mapping": ["L2"]}`.
@@ -85,8 +90,8 @@ before losses. This assumes the EV supports single-phase charging.
 The mapping describes fixed wiring and does not switch phases during charging.
 Omitting the mapping retains the three-phase default.
 
-The three entries in `phase_mapping` are the physical grid phases at the
-charger's input terminals L1, L2 and L3, respectively. Each grid phase must
+For a three-phase charger, the three entries in `phase_mapping` identify the
+physical grid phases at terminals L1, L2 and L3. Each grid phase must
 appear exactly once. With the default `single_phase_terminal` of `L1`, the
 first charger below uses grid L2 for single-phase charging. The second charger
 uses grid L3 because its configured terminal is L2. A three-phase EV uses all
@@ -113,9 +118,9 @@ rather than inferring it from a device name or assumed phase rotation.
 
 A 1 x 32 A connection on grid L1 can use zero capacity on the other two phases.
 The existing `max_power` limit is in kW. The reserve reduces the modeled limit
-in both import and export directions, here to 28 A on L1. Only configure actual
-single-phase devices on the available phase; a three-phase EV is not converted
-into a single-phase EV by this setting. Charger group limits, if used, must have
+in both import and export directions, here to 28 A on L1. Set `phase_mapping` to
+`["L1"]` for the single-phase charger shown below. The grid limits alone
+do not change the charger wiring or the EV's phase count. Charger group limits, if used, must have
 positive entries even on unused phases; the grid phase limit can be zero.
 
 ```json
@@ -128,7 +133,7 @@ positive entries even on unused phases; the grid phase limit can be zero.
     }
   },
   "chargers": [
-    {"id": "driveway", "max_current": 16}
+    {"id": "driveway", "max_current": 16, "phase_mapping": ["L1"]}
   ],
   "electric_vehicle": [
     {"charger": "driveway"}
