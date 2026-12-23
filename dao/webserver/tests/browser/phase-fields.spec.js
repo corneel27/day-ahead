@@ -88,7 +88,6 @@ test('grid limits and historical readings survive a save and reload', async ({pa
         await history.getByLabel('Grid ' + phase + ' Sensor', {exact: true}).fill('sensor.grid_' + phase.toLowerCase())
     }
     await history.getByLabel('History start', {exact: true}).fill('2026-12-18T00:00')
-    await history.getByLabel('Use DAO time zone').uncheck()
     await history.getByLabel('UTC offset', {exact: true}).fill('+01:00')
     await page.getByRole('button', {name: 'Save configuration'}).click()
     await expect(page.getByText('Config updated successfully')).toBeVisible()
@@ -168,11 +167,15 @@ test('history offset uses installation time and requires explicit DST disambigua
     await history.getByRole('button', {name: 'Use grid history'}).click()
     const date = history.getByLabel('History start', {exact: true})
     const offset = history.getByLabel('UTC offset', {exact: true})
-    await history.getByLabel('Use DAO time zone').check()
+    const calculate = history.getByRole('button', {name: 'Calculate offset'})
     await date.fill('2026-10-20T00:00')
     await expect(offset).toHaveValue('+02:00')
+    await offset.fill('+03:30')
     await date.fill('2026-12-20T00:00')
+    await expect(offset).toHaveValue('+03:30')
+    await calculate.click()
     await expect(offset).toHaveValue('+01:00')
+    await offset.fill('')
     await date.fill('2026-10-25T02:30')
     await expect(offset).toHaveValue('')
     await date.fill('2026-03-29T02:30')
@@ -192,11 +195,11 @@ for (const available of [true, false]) {
         await history.getByRole('button', {name: 'Use grid history'}).click()
         const date = history.getByLabel('History start', {exact: true})
         const offset = history.getByLabel('UTC offset', {exact: true})
-        await history.getByLabel('Use DAO time zone').check()
         await date.fill('2026-06-01T00:00')
         if (available) {
             await expect(offset).toHaveValue('+02:00')
             await date.fill('2026-12-01T00:00')
+            await history.getByRole('button', {name: 'Calculate offset'}).click()
             await expect(offset).toHaveValue('+01:00')
         } else {
             await expect(history.getByText(/No time zone available/).first()).toBeVisible()
@@ -204,6 +207,7 @@ for (const available of [true, false]) {
             await expect(offset).not.toHaveAttribute('placeholder', '+01:00')
         }
         await zone.fill('Asia/Kathmandu')
+        await history.getByRole('button', {name: 'Calculate offset'}).click()
         await expect(offset).toHaveValue('+05:45')
     })
 }

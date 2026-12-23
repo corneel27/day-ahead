@@ -431,10 +431,14 @@ function historyStart(initial, help) {
     offset.value = parts ? parts[3].replace(/^z$/i, '+00:00') : ''
     const originalDate = date.value, originalOffset = offset.value
     const box = element('div')
-    const auto = element('input', 'form-check-input')
-    auto.type = 'checkbox'
-    const label = element('label', 'd-flex gap-2 align-items-center')
-    label.append(auto, element('span', '', 'Use DAO time zone'))
+    const controls = element('div', 'd-flex gap-2 align-items-center')
+    const calculate = element('button', 'btn btn-sm btn-outline theme-secondary text-nowrap')
+    calculate.type = 'button'
+    calculate.disabled = !date.value
+    const icon = element('i', 'bi bi-arrow-clockwise me-1')
+    icon.setAttribute('aria-hidden', 'true')
+    calculate.append(icon, element('span', '', 'Calculate offset'))
+    controls.append(offset, calculate)
     const hint = element('div', 'form-text')
     const presets = element('datalist')
     presets.id = 'grid-history-offsets'
@@ -443,72 +447,69 @@ function historyStart(initial, help) {
         presets.append(new Option(value, value))
     }
     offset.setAttribute('list', presets.id)
-    box.append(offset, presets, label, hint)
-    let zone, manual = offset.value
+    box.append(controls, presets, hint)
     hint.setAttribute('role', 'status')
-    let haZone = '', pending = false, tried = false
-    const loadZone = async () => {
-        tried = pending = true
+    let zone, revision = 0, pending
+    const homeAssistantZone = async () => {
+        const url = document.getElementById('config-form')?.dataset.haTimeZoneUrl
+        if (!url) return ''
         try {
-            const url = document.getElementById('config-form')?.dataset.haTimeZoneUrl
-            if (!url) return
             const response = await fetch(url, {headers: {Accept: 'application/json'}})
-            if (response.ok) {
-                const data = await response.json()
-                if (typeof data.time_zone === 'string') haZone = data.time_zone.trim()
-            }
+            if (!response.ok) return ''
+            const data = await response.json()
+            return typeof data.time_zone === 'string' ? data.time_zone.trim() : ''
         } catch {
-            // The preview and offline installations may have no HA connection.
-        } finally {
-            pending = false
-            if (auto.checked && !zone?.value.trim()) {
-                refresh()
-                offset.dispatchEvent(new Event('change', {bubbles: true}))
-            }
+            return ''
         }
     }
-    const refresh = () => {
-        offset.readOnly = auto.checked
+    const compute = async () => {
+        const local = date.value
+        if (!local) return
+        const current = ++revision
         const configured = zone?.value.trim()
-        const effective = configured || haZone
-        const active = auto.checked && date.value
-        offset.value = auto.checked ? installationOffset(date.value, effective) : manual
-        hint.textContent = ''
-        if (active && !effective) {
-            if (!tried) void loadZone()
-            hint.textContent = pending ? 'Checking Home Assistant time zone…'
-                : 'No time zone available. Set the DAO time zone or uncheck “Use DAO time zone” and enter the UTC offset manually.'
-        } else if (active && !offset.value) {
-            hint.textContent = 'Check the time zone and date. For a skipped or repeated hour, enter the UTC offset manually.'
-        } else if (active && !configured) {
-            hint.textContent = 'Home Assistant time zone: ' + haZone
+        let effective = configured
+        if (!configured) {
+            hint.textContent = 'Checking Home Assistant time zone…'
+            pending ??= homeAssistantZone().finally(() => { pending = undefined })
+            effective = await pending
+            // A late response must not replace a manual edit or a newer calculation.
+            if (current !== revision || local !== date.value) return
         }
+        const result = installationOffset(local, effective)
+        if (!effective) {
+            hint.textContent = 'No time zone available. Set the DAO time zone or enter the UTC offset manually.'
+        } else if (!result) {
+            hint.textContent = 'Check the time zone and date. For a skipped or repeated hour, enter the UTC offset manually.'
+        } else {
+            offset.value = result
+            hint.textContent = (configured ? 'DAO time zone: ' : 'Home Assistant time zone: ') + effective
+        }
+        offset.dispatchEvent(new Event('change', {bubbles: true}))
     }
-    offset.addEventListener('input', () => { manual = offset.value })
-    auto.addEventListener('change', () => {
-        if (auto.checked && !haZone && !pending) tried = false
-        refresh()
+    calculate.addEventListener('click', compute)
+    offset.addEventListener('input', () => {
+        revision++
+        hint.textContent = ''
     })
-    date.addEventListener('input', refresh)
-    date.addEventListener('change', refresh)
+    const changed = () => {
+        revision++
+        calculate.disabled = !date.value
+        hint.textContent = ''
+        if (!date.value) return
+        if (!offset.value) void compute()
+        else hint.textContent = 'Offset unchanged. Choose Calculate offset to update it.'
+    }
+    date.addEventListener('input', changed)
     const linkZone = input => {
         zone = input
-        auto.checked = !raw
-        const update = () => {
-            refresh()
-            offset.dispatchEvent(new Event('change', {bubbles: true}))
-        }
-        zone?.addEventListener('input', update)
-        zone?.addEventListener('change', update)
-        refresh()
+        zone?.addEventListener('input', changed)
     }
     const row = element('div', 'd-flex flex-wrap gap-2')
     row.append(field('History start (optional)', date, help,
         'Exclude earlier history after changes to wiring or metering. DAO uses complete hours only. Clear the date to remove the cutoff.'),
-        field('UTC offset', box, help, 'Enter the offset on the selected date, e.g. +01:00 for Dutch winter time or +02:00 for summer time.'))
+        field('UTC offset', box, help, 'Calculate the UTC offset for the selected date using the DAO or Home Assistant time zone, or enter it manually.'))
     if (raw && !originalDate) row.append(element('div', 'form-text', 'Retained until replaced: ' + raw))
     return {row, linkZone, read() {
-        if (auto.checked) refresh()
         if (date.value === originalDate && offset.value === originalOffset) return initial
         if (!date.value) return undefined
         if (!/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset.value.trim())) {
