@@ -14,6 +14,18 @@ from dao.prog.phase_limits import PhaseCurrentBalance
 from dao.prog.scenarios import load, runner
 
 
+def test_auto_grid_power_preserves_manual_cap_and_applies_reserve_separately():
+    limits = {"max_current_per_phase": [25]*3, "reserve_current_per_phase": [1]*3}
+    assert GridConfig(max_power=12, phase_limits=limits).effective_max_power == 12
+    limits["auto_max_power"] = True
+    grid = GridConfig(max_power=12, phase_limits=limits)
+    assert grid.effective_max_power == pytest.approx(17.25)
+    assert grid.max_power == 12
+    assert GridConfig.model_validate(grid.model_dump()).effective_max_power == pytest.approx(17.25)
+    with pytest.raises(ValidationError):
+        GridPhaseLimits(max_current_per_phase=[0]*3, auto_max_power=True)
+
+
 def test_legacy_grid_config():
     assert GridConfig().phase_limits is None
 

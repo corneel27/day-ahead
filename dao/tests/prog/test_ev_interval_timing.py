@@ -16,10 +16,11 @@ def _charger_mapping(mapped):
 
 
 @pytest.mark.parametrize("mapped", [False, True], ids=["unmapped", "mapped"])
-def test_ev_start_and_deadline_in_same_interval(monkeypatch, mapped):
+@pytest.mark.parametrize("minutes", [3, 7, 12])
+def test_ev_start_and_deadline_in_same_interval(monkeypatch, mapped, minutes):
     scenario = parse_scenario({
         "id": "ev-partial-first-interval",
-        "description": "EV calculation starts at 16:07, deadline 16:12",
+        "description": "EV calculation starts at 16:07, deadline in first interval",
         "start": "2026-01-14 16:00",
         "start_offset_seconds": 420,
         "prices": {"cons": [0.30] * 24},
@@ -48,7 +49,7 @@ def test_ev_start_and_deadline_in_same_interval(monkeypatch, mapped):
             "position": "home",
             "actual_soc": 30.0,
             "wished_level": 32.5,
-            "ready": "+12m",
+            "ready": f"+{minutes}m",
         },
         "expect": {"solved": True},
     })
@@ -84,6 +85,12 @@ def test_ev_start_and_deadline_in_same_interval(monkeypatch, mapped):
     result = runner.run_scenario(scenario)
 
     assert result.status == "PASS", result.failures
+
+    if minutes <= 7:
+        assert captured["energy"] == pytest.approx(0, abs=1e-6)
+        assert captured["dispatch"]["ampere"] == 0
+        assert captured["dispatch"]["stop_time"] is None
+        return
 
     assert captured["energy"] == pytest.approx(
         11.04 * 0.94 * 5 / 60, abs=0.0011

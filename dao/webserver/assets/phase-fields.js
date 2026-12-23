@@ -334,6 +334,36 @@ function gridLimits(root, initial, help) {
         'Enter the nominal limit for each physical grid phase. For a single-phase supply, set the other phases to zero. The total grid power limit still applies.'),
         field('Reserve current', reserve.row, help,
             'Reserve headroom for unplanned loads and forecast errors. DAO subtracts it from each limit in both directions. This is a planning estimate, not real-time protection.'), available)
+    panel.append(element('div', 'form-text',
+        'Without a usable phase history, reserve current for household loads missing from the phase balance.'))
+    const auto = element('input', 'form-check-input')
+    auto.type = 'checkbox'
+    auto.checked = Boolean(initial?.auto_max_power)
+    root.linkPower = input => {
+        if (!input) return
+        const label = element('label', 'd-flex align-items-center gap-2 mt-2')
+        label.append(auto, element('span', '', 'Calculate max power from phase limits (230 V)'))
+        panel.append(label)
+        // Keep the named manual input intact for submission and for switching back.
+        const preview = element('input', 'form-control')
+        preview.readOnly = true
+        preview.setAttribute('aria-label', 'Calculated max power (kW)')
+        input.after(preview)
+        const refresh = () => {
+            const active = enabled.checked && auto.checked
+            input.hidden = active
+            preview.hidden = !active
+            if (!active) return
+            try {
+                preview.value = Number((maximum.read().reduce((a, b) => a + b, 0) * 0.23).toFixed(6))
+            } catch {
+                preview.value = ''
+            }
+        }
+        root.addEventListener('input', refresh)
+        root.addEventListener('change', refresh)
+        refresh()
+    }
     const toggle = element('label', 'd-inline-flex align-items-center gap-2 mb-2')
     toggle.append(enabled, element('span', '', 'Use phase limits'))
     const body = element('div')
@@ -353,8 +383,36 @@ function gridLimits(root, initial, help) {
         })
         available.textContent = 'Available after reserve · ' + remaining.join(' · ')
         const result = {max_current_per_phase: max}
+        if (auto.checked && !max.some(Boolean)) throw new Error('Enter a positive current on at least one phase.')
+        if (auto.checked || initial?.auto_max_power) result.auto_max_power = auto.checked
         if (initial?.reserve_current_per_phase || margin.some(Boolean)) result.reserve_current_per_phase = margin
         return result
+    }
+}
+
+// Compare both sides of a clock change. A repeated or skipped wall time
+// needs an explicit offset. Never use the browser's local time zone.
+function installationOffset(local, zone) {
+    if (!local || !zone) return ''
+    const wall = Date.parse(local + 'Z')
+    if (!Number.isFinite(wall)) return ''
+    try {
+        const format = new Intl.DateTimeFormat('en-GB', {
+            timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+            hour: 'numeric', minute: 'numeric', second: 'numeric',
+        })
+        const delta = t => {
+            const parts = Object.fromEntries(format.formatToParts(t).map(p => [p.type, Number(p.value)]))
+            return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - t
+        }
+        const offsets = new Set([delta(wall - 86400000), delta(wall + 86400000)])
+        const valid = [...offsets].filter(ms => delta(wall - ms) === ms)
+        if (valid.length !== 1) return ''
+        const minutes = Math.abs(valid[0]) / 60000
+        const pad = n => String(n).padStart(2, '0')
+        return (valid[0] < 0 ? '-' : '+') + pad(Math.floor(minutes / 60)) + ':' + pad(minutes % 60)
+    } catch {
+        return ''
     }
 }
 
@@ -373,12 +431,49 @@ function historyStart(initial, help) {
     offset.placeholder = '+01:00'
     offset.value = parts ? parts[3].replace(/^z$/i, '+00:00') : ''
     const originalDate = date.value, originalOffset = offset.value
+    const box = element('div')
+    const auto = element('input', 'form-check-input')
+    auto.type = 'checkbox'
+    const label = element('label', 'd-flex gap-2 align-items-center')
+    label.append(auto, element('span', '', 'Use DAO time zone'))
+    const hint = element('div', 'form-text')
+    const presets = element('datalist')
+    presets.id = 'grid-history-offsets'
+    for (let hour = -12; hour <= 14; hour++) {
+        const value = (hour < 0 ? '-' : '+') + String(Math.abs(hour)).padStart(2, '0') + ':00'
+        presets.append(new Option(value, value))
+    }
+    offset.setAttribute('list', presets.id)
+    box.append(offset, presets, label, hint)
+    let zone, manual = offset.value
+    const refresh = () => {
+        offset.readOnly = auto.checked
+        offset.value = auto.checked ? installationOffset(date.value, zone?.value.trim()) : manual
+        hint.textContent = auto.checked && date.value && !offset.value
+            ? 'Check the DAO time zone and date, or enter an explicit offset.' : ''
+    }
+    offset.addEventListener('input', () => { manual = offset.value })
+    auto.addEventListener('change', refresh)
+    date.addEventListener('input', refresh)
+    date.addEventListener('change', refresh)
+    const linkZone = input => {
+        zone = input
+        auto.checked = !raw && Boolean(zone?.value.trim())
+        const update = () => {
+            refresh()
+            offset.dispatchEvent(new Event('change', {bubbles: true}))
+        }
+        zone?.addEventListener('input', update)
+        zone?.addEventListener('change', update)
+        refresh()
+    }
     const row = element('div', 'd-flex flex-wrap gap-2')
     row.append(field('History start (optional)', date, help,
         'Exclude earlier history after changes to wiring or metering. DAO uses complete hours only. Clear the date to remove the cutoff.'),
-        field('UTC offset', offset, help, 'Enter the offset on the selected date, e.g. +01:00 for Dutch winter time or +02:00 for summer time.'))
+        field('UTC offset', box, help, 'Enter the offset on the selected date, e.g. +01:00 for Dutch winter time or +02:00 for summer time.'))
     if (raw && !originalDate) row.append(element('div', 'form-text', 'Retained until replaced: ' + raw))
-    return {row, read() {
+    return {row, linkZone, read() {
+        if (auto.checked) refresh()
         if (date.value === originalDate && offset.value === originalOffset) return initial
         if (!date.value) return undefined
         if (!/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset.value.trim())) {
@@ -398,6 +493,7 @@ function gridHistory(root, initial, help, sensor) {
     const refresh = () => body.replaceChildren(...(meter.hasMeasurement() ? [start.row] : []))
     meter.addEventListener('change', refresh)
     refresh()
+    root.linkZone = start.linkZone
     root.linkLimits = limits => {
         const update = () => {
             note.textContent = meter.hasMeasurement() && !limits.limitsEnabled()

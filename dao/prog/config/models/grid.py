@@ -26,6 +26,13 @@ class GridConfig(BaseModel):
         },
     )
 
+    @property
+    def effective_max_power(self) -> float:
+        """Keep the manual limit as a fallback when automatic mode is disabled."""
+        if self.phase_limits and self.phase_limits.auto_max_power:
+            return sum(self.phase_limits.max_current_per_phase) * 0.230
+        return self.max_power
+
     phase_history: GridPhaseHistory | None = Field(
         default=None,
         description="Optional historical measurements of physical grid phases",

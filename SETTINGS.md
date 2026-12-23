@@ -522,6 +522,7 @@ Optional per-phase nominal current limits for forecast and scheduled AC flows. U
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `max_current_per_phase` | list[unknown] | Yes | — | Maximum nominal import and export current on L1, L2, L3 (Unit: `A`) _Three finite values between 0 and 1000 A inclusive_ |
+| `auto_max_power` | boolean | No | `false` | Derive the total grid power limit from nominal phase currents at 230 V |
 | `reserve_current_per_phase` | list[unknown] | No | `[0.0, 0.0, 0.0]` | Current reserve on L1, L2, L3 (Unit: `A`) _Three nonnegative finite values, each no greater than its phase limit_ |
 
 <details>
@@ -530,6 +531,10 @@ Optional per-phase nominal current limits for forecast and scheduled AC flows. U
 **`max_current_per_phase`**
 
 Applies to the modeled phase current in both directions. Example: `[25, 25, 25]` for a 3 x 25 A connection; 0 indicates no available capacity on that phase. The existing total grid power limit remains in effect.
+
+**`auto_max_power`**
+
+Optional. Overrides grid.max_power while enabled. Reserves are applied separately per phase.
 
 **`reserve_current_per_phase`**
 

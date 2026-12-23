@@ -225,3 +225,46 @@ def test_three_phase_car_on_single_phase_charger(instant):
         result = runner.run_scenario(scenario, threads=1)
     assert result.status == runner.STATUS_PASS, result.failures
     assert max(powers) == pytest.approx(3.68, abs=1e-5)
+
+@pytest.mark.parametrize("scope", ["group", "grid"])
+@pytest.mark.parametrize("position,plugged", [("away", True), ("home", False)])
+def test_absent_ev_leaves_capacity_for_connected_ev(scope, position, plugged):
+    base = load(["6.7"])[0]
+    chargers = [{"id": name, "max_current": 16} for name in ("one", "two")]
+    cfg = {
+        **base.config_patch,
+        "chargers": chargers,
+        "battery": [], "machines": [], "solar": [],
+        "heating.heater_present": False, "boiler.boiler_present": False,
+        "electric_vehicle[0].charger": "one",
+        "electric_vehicle[1].charger": "two",
+    }
+    limits = {"max_current_per_phase": [16] * 3}
+    if scope == "group":
+        for charger in chargers:
+            charger["group"] = "shared"
+        cfg["charger_groups"] = [{"name": "shared", **limits}]
+    else:
+        cfg["grid.phase_limits"] = limits
+    ev = {
+        **base.ev, "wished_level": 80.0, "ready": "+2h",
+        "other": {
+            **base.ev["other"], "position": position, "plugged_in": plugged,
+            "wished_level": 65.0, "ready": "+2h",
+        },
+    }
+    case = replace(base, config_patch=cfg, ev=ev, expect={"solved": True})
+    delivered = []
+    checks = runner.run_tier_a
+
+    def observe(rc):
+        if rc.num_solutions:
+            energy = dict(rc.mv.items("ev_accu_in"))
+            for car in range(2):
+                delivered.append(sum(v for (e, _), v in energy.items() if e == car))
+        return checks(rc)
+
+    with patch.object(runner, "run_tier_a", side_effect=observe):
+        result = runner.run_scenario(case, threads=1)
+    assert result.status == runner.STATUS_PASS, result.failures
+    assert delivered == pytest.approx([3.15, 0], abs=0.003)

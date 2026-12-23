@@ -23,6 +23,12 @@ class GridPhaseLimits(BaseModel):
             'x-validation-hint': 'Three finite values between 0 and 1000 A inclusive',
         },
     )
+    auto_max_power: bool = Field(
+        default=False,
+        description="Derive the total grid power limit from nominal phase currents at 230 V",
+        json_schema_extra={"x-help": "Optional. Overrides grid.max_power while enabled. "
+                           "Reserves are applied separately per phase."},
+    )
     reserve_current_per_phase: tuple[Current, Current, Current] = Field(
         default=(0.0, 0.0, 0.0),
         description='Current reserve on L1, L2, L3',
@@ -45,6 +51,8 @@ class GridPhaseLimits(BaseModel):
 
     @model_validator(mode="after")
     def reserve_within_limits(self):
+        if self.auto_max_power and not any(self.max_current_per_phase):
+            raise ValueError("Automatic grid power requires a positive phase current")
         if any(r > m for r, m in zip(self.reserve_current_per_phase,
                                     self.max_current_per_phase, strict=True)):
             raise ValueError("Phase reserve must not exceed the current limit")

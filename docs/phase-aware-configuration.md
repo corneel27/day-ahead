@@ -9,6 +9,19 @@ power. It is not a real-time load balancer or electrical protection system.
 Only explicitly mapped devices are included in the per-phase grid balance.
 The ordinary total grid power constraint and energy balance remain in effect.
 
+By default `grid.max_power` remains the total limit. Enable
+`grid.phase_limits.auto_max_power` to use the sum of the three nominal
+currents multiplied by 230 V (3 × 25 A gives 17.25 kW). This overrides
+the manual limit, including any lower contractual cap. The manual value
+is retained for switching back. Reserves apply separately on each phase.
+Without usable phase history, allow for unmodeled household loads in
+the reserve.
+
+For a new history start, the form can calculate the UTC offset using
+`dao.time_zone` on the selected date. Existing offsets are preserved.
+If the zone is unavailable or the local time is ambiguous, select a valid
+local time or enter the intended offset explicitly.
+
 ## Using the examples
 
 Each numbered example is a **partial JSON configuration**, not a complete
@@ -25,6 +38,11 @@ Phase arrays are ordered L1, L2, L3 unless explained otherwise. Example ratings,
 phase assignments and reserves are illustrative, not installation recommendations.
 
 ## 1. Single charger
+
+The charger ID also labels the charger in the configuration form.
+DAO only schedules EVs assigned to a physical charger when they are
+at home and plugged in. It reassesses availability on the next run.
+Unmapped EVs retain their existing forecast behavior.
 
 A physical charger is configured separately from its EV. Add `charger` to the
 existing EV entry, using the same ID as the charger. Keep the existing EV
@@ -515,6 +533,11 @@ or guaranteed electrical protection limits.
 Phase-aware planning does not replace physical load balancing or
 electrical protection.
 
+Phase limits remain hard constraints. For example, fixed PV export
+above a phase limit can make the entire plan infeasible if no controllable
+load can absorb it. Check the logged phase, direction and interval
+and review the configured limits and available controls.
+
 An unsuccessful optimization does not automatically revoke previous
 device commands. Changes to different devices are not atomic.
 
@@ -528,7 +551,8 @@ charging power. Mapped chargers use second precision. Scheduled charging
 without a charger mapping retains minute rounding, capped at the deadline.
 When starting or continuing charging with a stop entity and no earlier stop
 is needed, DAO resets the previous stop to `2000-01-01 00:00:00` ready for
-the next calculation.
+the next calculation. A failed reset is logged and charging may proceed.
+If writing a required stop fails, DAO does not switch the charger on.
 
 Without a stop entity, charging may continue until the vehicle stops
 charging or a subsequent calculation changes the charging command.

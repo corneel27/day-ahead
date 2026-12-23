@@ -1185,9 +1185,10 @@ function initializeModelLists(root = document) {
         let values = Array.isArray(initialValues) ? initialValues : []
         const expanded = values.map(() => false)
         const itemsContainer = list.querySelector('[data-model-list-items]')
-        const itemName = (item, index) => item && typeof item === 'object' && item.name
-            ? item.name
-            : `${list.dataset.label || 'Item'} ${index + 1}`
+        const charger = schema.title === 'ChargerConfig' || Boolean(schema.properties?.phase_mapping)
+        const itemName = (item, index) => charger
+            ? item?.id?.trim() || `Charger ${index + 1}`
+            : item?.name || `${list.dataset.label || 'Item'} ${index + 1}`
 
         function syncList() {
             output.value = JSON.stringify(values)
@@ -1261,16 +1262,18 @@ function initializeModelLists(root = document) {
                 })
 
                 const updateEntry = () => {
-                    if (syncSchemaEditor(editorContainer)) {
-                        try {
-                            values[index] = JSON.parse(editorContainer.querySelector('[data-json-output]').value)
-                            title.textContent = itemName(values[index], index)
-                            remove.setAttribute('aria-label', `Remove ${title.textContent}`)
-                            clone.setAttribute('aria-label', `Clone ${title.textContent}`)
-                            syncList()
-                        } catch (_) {
-                        }
+                    // Label incomplete chargers too, even before Max Current is valid.
+                    const valid = syncSchemaEditor(editorContainer)
+                    if (valid) {
+                        values[index] = JSON.parse(editorContainer.querySelector('[data-json-output]').value)
+                        syncList()
                     }
+                    const item = charger
+                        ? {id: editorContainer.querySelector('[data-model-key="id"] input')?.value}
+                        : values[index]
+                    title.textContent = itemName(item, index)
+                    remove.setAttribute('aria-label', `Remove ${title.textContent}`)
+                    clone.setAttribute('aria-label', `Clone ${title.textContent}`)
                 }
 
                 editorContainer.addEventListener('input', updateEntry)
@@ -1458,6 +1461,8 @@ for (const editor of phaseEditors) {
 
 const gridLimits = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_limits')
 const gridHistory = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_history')
+if (gridLimits) gridLimits.phaseControl.linkPower(configControl(['grid', 'max_power']))
+if (gridHistory) gridHistory.phaseControl.linkZone(configControl(['dao', 'time_zone']))
 if (gridLimits && gridHistory) {
     gridLimits.closest('[data-config-field]').after(gridHistory.closest('[data-config-field]'))
     gridHistory.phaseControl.linkLimits(gridLimits.phaseControl)

@@ -318,7 +318,7 @@ def test_ev_clears_previous_stop_time(switch_state, reject_reset):
         datetime="2000-01-01 00:00:00",
     )
 
-    if switch_state == "off" and not reject_reset:
+    if switch_state == "off":
         calc.turn_on.assert_called_once_with(
             entity_id="switch.charger"
         )

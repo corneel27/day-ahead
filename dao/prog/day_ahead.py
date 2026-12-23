@@ -17,12 +17,6 @@ from contextlib import contextmanager
 import pandas as pd
 from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, xsum
 from pandas.core.dtypes.inference import is_number
-from utils import (
-    calc_adjustment_heatcurve,
-    calc_uur_index,
-    convert_timestr,
-    interpolate,
-)
 
 from dao.prog.charger_group_limits import add_charger_group_limits
 from dao.prog.config.models.base import cop_temperature_factor
@@ -44,6 +38,12 @@ from dao.prog.machine_phase_loads import register_machine_load
 from dao.prog.phase_history_runtime import apply_historical_profile
 from dao.prog.phase_limits import PhaseCurrentBalance
 from dao.prog.solver_priorities import solve_priorities
+from dao.prog.utils import (
+    calc_adjustment_heatcurve,
+    calc_uur_index,
+    convert_timestr,
+    interpolate,
+)
 
 _libc = ctypes.CDLL(None)
 
@@ -234,7 +234,7 @@ class DaCalc(DaBase):
         self.hp_heat_demand = "eco"
         self.boiler_present = False
         self.boiler_enabled = False
-        self.grid_max_power = self.config.grid.max_power
+        self.grid_max_power = self.config.grid.effective_max_power
         self.grid = self.config.grid
         self.machines = self.config.machines
         # self.start_logging()
@@ -1885,12 +1885,8 @@ class DaCalc(DaBase):
             max_possible = (
                 max_power[e] * hours_avail * ev_charge_stages[e][-1]["efficiency"]
             )
-            # Charging is also planned when the EV is away or not plugged in,
-            # so the target must be capped here too. Otherwise the model must
-            # deliver more energy than fits before the deadline: INFEASIBLE.
-            # Compare with tijd[0], as the planning check below does: a deadline
-            # between the interval start and start_dt is still planned
-            # (hours_avail is 0 then).
+            # Preserve the legacy forecast for unmapped vehicles, including
+            # those away from home. Mapped EVs share physical capacity.
             if not ev_allow_charge_shortfall[e] and ready > tijd[0] and e_needed > max_possible:
                 logging.warning(
                     f"Er is te weinig tijd om tot {wished_level[e]}% te laden"
@@ -1944,12 +1940,11 @@ class DaCalc(DaBase):
                     f"gewenst niveau ({wished_level[e]:.1f}% minus de marge "
                     f"{level_margin[e]}%),"
                 )
-            """
-            if not (ev_position[e] == "home"):
-                reden = reden + " auto is niet huis,"
-            if not ev_plugged_in[e]:
-                reden = reden + " auto is niet ingeplugd,"
-            """
+            unavailable = ev_allow_charge_shortfall[e] and (
+                ev_position[e] != "home" or not ev_plugged_in[e]
+            )
+            if unavailable:
+                reden += " auto niet thuis of niet ingeplugd,"
             if ready <= start_dt:
                 reden = reden + f" opgegeven tijdstip ({ready!s}) is verouderd,"
             if not ev_phase_aware_instant_charge[e] and tijd[U - 1] < ready:
@@ -1958,14 +1953,9 @@ class DaCalc(DaBase):
                     f"planningshorizon ({tijd[U - 1]}),"
                 )
             if (
-                # ev_plugged_in[e]
-                # and (ev_position[e] == "home")
-                (wished_level[e] - level_margin[e] > actual_soc[e])
-                and (tijd[0] < ready)
-                and (
-                    not ev_phase_aware_instant_charge[e]
-                    or (ev_plugged_in[e] and ev_position[e] == "home")
-                )
+                wished_level[e] - level_margin[e] > actual_soc[e]
+                and ready > start_dt
+                and not unavailable
             ):
                 if ev_phase_aware_instant_charge[e]:
                     ready_index = U - 1
@@ -4265,7 +4255,9 @@ class DaCalc(DaBase):
             active_stages = [
                 cs
                 for cs in range(ECS[e])[1:]
-                if stage_factor[e][cs][0].x > stage_tol
+                if ready_u[e] < U and c_ev[e][0].x > 1e-6
+                and stage_factor[e][cs][0].x > stage_tol
+                and stage_consumption[e][cs][0].x > 1e-6
             ]
             if len(active_stages) > 1:
                 logging.warning(
@@ -5484,11 +5476,14 @@ class DaCalc(DaBase):
             return
         if not try_ha_write(self.set_value, charging_ampere, value=ampere):
             return
-        if stop_entity is not None and not try_ha_write(
-            self.call_service, stop_entity, service="set_datetime",
-            datetime=stop_time or "2000-01-01 00:00:00",
-        ):
-            return
+        if stop_entity is not None:
+            written = try_ha_write(
+                self.call_service, stop_entity, service="set_datetime",
+                datetime=stop_time or "2000-01-01 00:00:00",
+            )
+            # A stale-stop reset is best effort. A requested stop is required.
+            if stop_time and not written:
+                return
         if switch_state == "off":
             if try_ha_write(self.turn_on, charge_switch):
                 logging.info("Laden van %s aangezet met %s A", name, ampere)
