@@ -97,7 +97,10 @@ class MachineConfig(BaseModel):
         alias="entity plan locked",
         description="Preserve the existing machine schedule while the lock is on",
         json_schema_extra={
-            "x-help": "Set after saving both calculated times. Keep the selected "
+            "x-help": "Useful when a delay timer has already been set manually on "
+            "an appliance and subsequent optimizations must preserve its schedule. "
+            "Use an input_boolean, switch or binary_sensor with on/off states. "
+            "Turn on after saving both calculated times. Keep the selected "
             "program unchanged until completion. Only an explicit off releases "
             "the lock. A locked plan takes precedence over instant start and "
             "will not repeat the next day.",

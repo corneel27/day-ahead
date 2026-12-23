@@ -653,6 +653,7 @@ Examples:
 | `entity_selected_program` | [EntityId](#entityid) | Yes | — | HA entity for selected program |
 | `entity_calculated_start` | [EntityId](#entityid) | Yes | — | HA entity for calculated optimal start time |
 | `entity_calculated_end` | [EntityId](#entityid) | Yes | — | HA entity for calculated end time |
+| `entity_plan_locked` | [EntityId](#entityid) (optional) | No | `null` | Preserve the existing machine schedule while the lock is on |
 | `entity_instant_start` | [EntityId](#entityid) (optional) | No | `null` | HA entity for instant start |
 
 <details>
@@ -685,6 +686,10 @@ Receives the calculated optimal start time. User/automation can use this to trig
 **`entity_calculated_end`**
 
 Receives the calculated program end time. Useful for notifications and planning.
+
+**`entity_plan_locked`**
+
+Useful when a delay timer has already been set manually on an appliance and subsequent optimizations must preserve its schedule. Use an input_boolean, switch or binary_sensor with on/off states. Turn on after saving both calculated times. Keep the selected program unchanged until completion. Only an explicit off releases the lock. A locked plan takes precedence over instant start and will not repeat the next day.
 
 **`entity_instant_start`**
 
