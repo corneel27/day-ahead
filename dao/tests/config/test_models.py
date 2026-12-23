@@ -13,6 +13,7 @@ from dao.prog.config.models.base import (
     SecretStr,
 )
 from dao.prog.config.models.devices.battery import BatteryPowerWindow
+from dao.prog.config.models.pricing import PricePrediction
 from dao.prog.config.models.report import ReportConfig
 from dao.prog.da_report import Report, normalize_co2_sensors
 
@@ -607,3 +608,15 @@ def test_meteoserver_without_key_is_validation_error():
     with pytest.raises(ValidationError) as excinfo:
         ConfigurationV0.model_validate({"meteo_forecast_source": "meteoserver"})
     assert "meteoserver_key" in str(excinfo.value)
+
+
+def test_price_prediction_api_help_lists_each_source_on_its_own_line():
+    x_help = PricePrediction.model_fields["api"].json_schema_extra["x-help"]
+    lines = x_help.splitlines()
+
+    for source in ("Epexpredictor", "energypriceforecast.eu", "da_prediction", "jeroen_nl"):
+        # Code spans keep placeholders such as <region> visible in rendered markdown.
+        assert any(
+            line.startswith(f"- for {source}: `https://") and line.endswith("`")
+            for line in lines
+        ), source

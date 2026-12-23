@@ -2116,7 +2116,12 @@ Power profile as list of watts per time interval. Length defines program duratio
 
 **`api`**
 
-The url of the supplier to get the prediction datafor Epexpredictor: https://epexpredictor.batzill.com/prices?region=<region>&hours=<hours>for energypriceforecast.eu: https://api.energypriceforecast.eu/api/v1/dao/prices?country=<region>&hours=<hours>for da_prediction: https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.jsonfor jeroen_nl: https://jeroen.nl/api/dynamische-energieprijzen/v2/?key=<key>&period=voorspelling&type=json
+The url of the supplier to get the prediction data:
+
+- for Epexpredictor: `https://epexpredictor.batzill.com/prices?region=<region>&hours=<hours>`
+- for energypriceforecast.eu: `https://api.energypriceforecast.eu/api/v1/dao/prices?country=<region>&hours=<hours>`
+- for da_prediction: `https://raw.githubusercontent.com/corneel27/day-ahead-prediction/main/dap/data/prediction.json`
+- for jeroen_nl: `https://jeroen.nl/api/dynamische-energieprijzen/v2/?key=<key>&period=voorspelling&type=json`
 
 **`api_key`**
 
