@@ -180,3 +180,30 @@ test('history offset uses installation time and requires explicit DST disambigua
     await zone.fill('Asia/Kathmandu')
     await expect(offset).toHaveValue('+05:45')
 })
+
+for (const available of [true, false]) {
+    test('history start without DAO time zone, HA available = ' + available, async ({page}) => {
+        await page.route('**/config-ui/time-zone', route => available
+            ? route.fulfill({json: {time_zone: 'Europe/Amsterdam'}})
+            : route.fulfill({status: 404}))
+        const zone = page.locator('[data-config-path=\'["dao","time_zone"]\']')
+        await zone.fill('')
+        const history = page.locator('[data-phase-editor="phase_history"]')
+        await history.getByRole('button', {name: 'Use grid history'}).click()
+        const date = history.getByLabel('History start', {exact: true})
+        const offset = history.getByLabel('UTC offset', {exact: true})
+        await history.getByLabel('Use DAO time zone').check()
+        await date.fill('2026-06-01T00:00')
+        if (available) {
+            await expect(offset).toHaveValue('+02:00')
+            await date.fill('2026-12-01T00:00')
+            await expect(offset).toHaveValue('+01:00')
+        } else {
+            await expect(history.getByText(/No time zone available/).first()).toBeVisible()
+            await expect(offset).toHaveValue('')
+            await expect(offset).not.toHaveAttribute('placeholder', '+01:00')
+        }
+        await zone.fill('Asia/Kathmandu')
+        await expect(offset).toHaveValue('+05:45')
+    })
+}

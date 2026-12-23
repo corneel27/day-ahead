@@ -276,6 +276,7 @@
     </div>
 
     <form method="POST" class="d-flex flex-column gap-3" id="config-form" novalidate
+          data-ha-time-zone-url="{{ url_for('v2.config_ui_time_zone') }}"
           data-ha-entities-url="{{ url_for('v2.config_ui_entities') }}">
         <div class="accordion" id="config-accordion">
             {% for group in sections %}

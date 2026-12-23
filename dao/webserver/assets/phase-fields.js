@@ -428,7 +428,6 @@ function historyStart(initial, help) {
     date.value = parts ? parts[1] + 'T' + parts[2] : ''
     const offset = element('input', 'form-control')
     offset.setAttribute('aria-label', 'UTC offset')
-    offset.placeholder = '+01:00'
     offset.value = parts ? parts[3].replace(/^z$/i, '+00:00') : ''
     const originalDate = date.value, originalOffset = offset.value
     const box = element('div')
@@ -446,19 +445,55 @@ function historyStart(initial, help) {
     offset.setAttribute('list', presets.id)
     box.append(offset, presets, label, hint)
     let zone, manual = offset.value
+    hint.setAttribute('role', 'status')
+    let haZone = '', pending = false, tried = false
+    const loadZone = async () => {
+        tried = pending = true
+        try {
+            const url = document.getElementById('config-form')?.dataset.haTimeZoneUrl
+            if (!url) return
+            const response = await fetch(url, {headers: {Accept: 'application/json'}})
+            if (response.ok) {
+                const data = await response.json()
+                if (typeof data.time_zone === 'string') haZone = data.time_zone.trim()
+            }
+        } catch {
+            // The preview and offline installations may have no HA connection.
+        } finally {
+            pending = false
+            if (auto.checked && !zone?.value.trim()) {
+                refresh()
+                offset.dispatchEvent(new Event('change', {bubbles: true}))
+            }
+        }
+    }
     const refresh = () => {
         offset.readOnly = auto.checked
-        offset.value = auto.checked ? installationOffset(date.value, zone?.value.trim()) : manual
-        hint.textContent = auto.checked && date.value && !offset.value
-            ? 'Check the DAO time zone and date, or enter an explicit offset.' : ''
+        const configured = zone?.value.trim()
+        const effective = configured || haZone
+        const active = auto.checked && date.value
+        offset.value = auto.checked ? installationOffset(date.value, effective) : manual
+        hint.textContent = ''
+        if (active && !effective) {
+            if (!tried) void loadZone()
+            hint.textContent = pending ? 'Checking Home Assistant time zone…'
+                : 'No time zone available. Set the DAO time zone or uncheck “Use DAO time zone” and enter the UTC offset manually.'
+        } else if (active && !offset.value) {
+            hint.textContent = 'Check the time zone and date. For a skipped or repeated hour, enter the UTC offset manually.'
+        } else if (active && !configured) {
+            hint.textContent = 'Home Assistant time zone: ' + haZone
+        }
     }
     offset.addEventListener('input', () => { manual = offset.value })
-    auto.addEventListener('change', refresh)
+    auto.addEventListener('change', () => {
+        if (auto.checked && !haZone && !pending) tried = false
+        refresh()
+    })
     date.addEventListener('input', refresh)
     date.addEventListener('change', refresh)
     const linkZone = input => {
         zone = input
-        auto.checked = !raw && Boolean(zone?.value.trim())
+        auto.checked = !raw
         const update = () => {
             refresh()
             offset.dispatchEvent(new Event('change', {bubbles: true}))
@@ -477,7 +512,7 @@ function historyStart(initial, help) {
         if (date.value === originalDate && offset.value === originalOffset) return initial
         if (!date.value) return undefined
         if (!/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(offset.value.trim())) {
-            throw new Error('Enter the UTC offset for the history start, e.g. +01:00.')
+            throw new Error(hint.textContent || 'Enter the UTC offset for the history start, e.g. +01:00.')
         }
         return date.value + offset.value.trim()
     }}

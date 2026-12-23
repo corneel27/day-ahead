@@ -790,8 +790,8 @@ def config():
     )
 
 
-def _home_assistant_states_request() -> tuple[str, str]:
-    """Build the HA states URL and resolve its token from config and secrets."""
+def _home_assistant_api_request(resource: str) -> tuple[str, str]:
+    """Build the HA API URL and resolve its token from config and secrets."""
     config_path = configuration_path(Path(app_datapath) / "options.yaml")
     with config_path.open(encoding="utf-8") as file:
         options = read_configuration(file, config_path)
@@ -804,14 +804,32 @@ def _home_assistant_states_request() -> tuple[str, str]:
     if connection.hasstoken and connection.hasstoken.is_secret_reference():
         secrets = ConfigurationLoader(config_path).secrets
     base_url, token = connection.resolve_connection(secrets)
-    return base_url + "api/states", token
+    return base_url + "api/" + resource, token
+
+
+@v2.route("/config-ui/time-zone", methods=["GET"])
+def config_ui_time_zone():
+    """Expose only the installation time zone, never the full HA config."""
+    try:
+        url, token = _home_assistant_api_request("config")
+        response = requests.get(
+            url,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=4,
+            allow_redirects=False,
+        )
+        data = response.json() if response.status_code == 200 else None
+        zone = data.get("time_zone") if isinstance(data, dict) else None
+    except (HomeAssistantAccessTokenError, requests.exceptions.RequestException, OSError, ValueError, yaml.YAMLError):
+        zone = None
+    return jsonify(time_zone=zone.strip() if isinstance(zone, str) else None), 200, {"Cache-Control": "no-store"}
 
 
 @v2.route("/config-ui/entities", methods=["GET"])
 def config_ui_entities():
     """Return Home Assistant entity suggestions without exposing its access token."""
     try:
-        states_url, token = _home_assistant_states_request()
+        states_url, token = _home_assistant_api_request("states")
     except HomeAssistantAccessTokenError:
         return jsonify(error=("Check the Home Assistant access token and any referenced secret. "
                               "A custom Home Assistant address requires an explicit access token.")), 400
