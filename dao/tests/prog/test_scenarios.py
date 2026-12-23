@@ -364,7 +364,7 @@ def test_machine_plan_lock(monkeypatch, lock):
     assert [v.x for v in captured["c_ma_u"][0]] == pytest.approx(expected, abs=1e-6)
     net_load = [
         draw.x - feed.x - base
-        for draw, feed, base in zip(captured["c_l"], captured["c_t"], captured["b_l"])
+        for draw, feed, base in zip(captured["c_l"], captured["c_t"], captured["b_l"], strict=True)
     ]
     assert net_load == pytest.approx(expected, abs=1e-6)
 
