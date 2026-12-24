@@ -1,0 +1,89 @@
+"""
+Notification configuration models.
+"""
+
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .base import EntityId
+
+
+class NotificationsConfig(BaseModel):
+    """Notification settings for Home Assistant."""
+
+    notification_entity: EntityId | None = Field(
+        default=None,
+        alias="notification entity",
+        description="HA entity for notifications",
+        json_schema_extra={
+            "x-help": "Home Assistant notification service entity. Used to send notifications about optimization events. Example: 'notify.mobile_app' or 'notify.persistent_notification'.",
+            "x-ui-widget-filter": "notify",
+        },
+    )
+    opstarten: bool = Field(
+        default=False,
+        description="Send notification on startup",
+        json_schema_extra={
+            "x-help": "Send notification when Day Ahead Optimizer starts up. Useful for monitoring add-on status.",
+        },
+    )
+    berekening: bool = Field(
+        default=False,
+        description="Send notification on calculation completion",
+        json_schema_extra={
+            "x-help": "Send notification when optimization calculation completes. Includes summary of results (costs, battery schedule, etc.).",
+        },
+    )
+    last_activity_entity: EntityId | None = Field(
+        default=None,
+        alias="last activity entity",
+        description="HA entity to track last activity timestamp",
+        json_schema_extra={
+            "x-help": "Receives the last activity timestamp for monitoring and automations, for example 'input_datetime.dao_last_run'.",
+            "x-ui-widget-filter": "input_datetime,datetime,sensor",
+        },
+    )
+
+    model_config = ConfigDict(
+        extra="allow",
+        populate_by_name=True,
+        loc_by_alias=False,
+        json_schema_extra={
+            "x-ui-group": "Notifications",
+            "x-icon": "bell",
+            "x-order": 14,
+            "x-help": """# Notifications Configuration
+
+Configure Home Assistant notifications for optimization events.
+
+## Notification Types
+
+### Startup Notifications (opstarten)
+- Sent when add-on starts/restarts
+- Useful for monitoring system health
+- Helps diagnose startup issues
+
+### Calculation Notifications (berekening)
+- Sent after each optimization run
+- Includes optimization summary:
+  - Total costs (consumption/production)
+  - Battery charge schedule
+  - Device scheduling results
+  - Warnings or errors
+
+## Setup
+
+1. Configure notification service in HA
+2. Set notification_entity to your service
+3. Enable desired notification types
+4. Track activity with timestamp entity
+
+## Tips
+
+- Use mobile app notifications for important alerts
+- Use persistent notifications for detailed results
+- Disable during testing to avoid notification spam
+- Consider automations based on last_activity_entity
+""",
+        },
+    )
