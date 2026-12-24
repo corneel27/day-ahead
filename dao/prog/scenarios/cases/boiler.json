@@ -359,7 +359,7 @@
     "config_patch": {
       "heating.min_run_length": 3,
       "heating.entity_heat_produced": "sensor.hp_heat_produced",
-      "heating.degree_days_factor.value": 1.0,
+      "heating.degree_days_factor.value": 10.0,
       "heating.stages": [
         {"max_power": 0, "cop": 8.0},
         {"max_power": 450, "cop": 4.4},
