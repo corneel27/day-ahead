@@ -297,6 +297,78 @@ def test_boiler_starts_counts_in_window_and_whole_horizon():
 # ---------------------------------------------------------------------------
 
 
+@_SKIP
+@pytest.mark.parametrize("lock", ["off", "on", "unavailable"])
+def test_machine_plan_lock(monkeypatch, lock):
+    """The same price drop should only move a flexible machine."""
+    import da_debug
+
+    from dao.prog.scenarios.runner import run_scenario
+
+    machine = {
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200] * 4}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock",
+    }
+    scenario = parse_scenario({
+        "id": "washer-lock",
+        "description": "An existing 08:07 plan and a cheaper hour at 10:00",
+        "start": "2026-01-14 07:00",
+        "prices": {"cons": [0.40, 0.40, 0.40, 0.05, 0.40, 0.40]},
+        "config_patch": {
+            "machines": [machine],
+            "battery": [],
+            "electric_vehicle": [],
+            "boiler.boiler_present": False,
+            "heating.heater_present": False,
+        },
+        "states": {
+            **({
+                "input_datetime.earliest": "08:00:00",
+                "input_datetime.deadline": "12:00:00",
+            } if lock == "off" else {}),
+            "input_select.wash": "wash",
+            "input_datetime.start": "2026-01-14 08:07:00",
+            "input_datetime.end": "2026-01-14 09:07:00",
+            "input_boolean.lock": lock,
+        },
+        "expect": {"solved": True},
+    })
+    captured = {}
+    original = da_debug.build_var_registry
+
+    def capture(local_vars):
+        for key in ("c_ma_u", "c_l", "c_t", "b_l", "ma_entity_plan_start", "ma_entity_plan_end"):
+            captured[key] = local_vars[key]
+        return original(local_vars)
+
+    monkeypatch.setattr(da_debug, "build_var_registry", capture)
+    result = run_scenario(scenario)
+    assert result.ok, result.failures
+
+    expected = [0.0] * 24
+    if lock == "off":
+        expected[12:16] = [0.30] * 4
+        assert captured["ma_entity_plan_start"] == ["input_datetime.start"]
+        assert captured["ma_entity_plan_end"] == ["input_datetime.end"]
+    else:
+        # Eight minutes in the first quarter, seven in the last.
+        expected[4:9] = [0.16, 0.30, 0.30, 0.30, 0.14]
+        assert captured["ma_entity_plan_start"] == [None]
+        assert captured["ma_entity_plan_end"] == [None]
+    assert [v.x for v in captured["c_ma_u"][0]] == pytest.approx(expected, abs=1e-6)
+    net_load = [
+        draw.x - feed.x - base
+        for draw, feed, base in zip(captured["c_l"], captured["c_t"], captured["b_l"], strict=True)
+    ]
+    assert net_load == pytest.approx(expected, abs=1e-6)
+
+
 def _corpus_ids():
     try:
         from dao.prog.scenarios import load_all

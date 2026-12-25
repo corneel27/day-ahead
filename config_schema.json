@@ -2123,6 +2123,21 @@
           "x-ui-widget-filter": "input_datetime,datetime",
           "title": "Entity Calculated End"
         },
+        "entity_plan_locked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preserve the existing machine schedule while the lock is on",
+          "x-help": "Useful when a delay timer has already been set manually on an appliance and subsequent optimizations must preserve its schedule. Use an input_boolean, switch or binary_sensor with on/off states. Turn on after saving both calculated times. Keep the selected program unchanged until completion. Only an explicit off releases the lock. A locked plan takes precedence over instant start and will not repeat the next day.",
+          "x-ui-widget-filter": "input_boolean,binary_sensor,switch",
+          "title": "Entity Plan Locked"
+        },
         "entity_instant_start": {
           "anyOf": [
             {
