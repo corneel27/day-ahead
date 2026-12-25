@@ -1,5 +1,9 @@
 # Changelog 刀 DAO
 # Day Ahead Optimizer
+
+# 2026.12.2.rc2
+Fixed edge-case heating boiler in first intervals (reported by @KOETJE10)
+
 # 2026.12.2.rc1
 This is a big change with 
 - Config V3 (= config version 3)

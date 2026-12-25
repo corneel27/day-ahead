@@ -2733,7 +2733,10 @@ class DaCalc(DaBase):
                     # Minimale draaitijd na iedere start
                     if sum(hour_fraction[:u]) < run_hours_at_start:
                         elapsed = run_hours + sum(hour_fraction[:u])
-                        model += hp_on[u] == 1
+                        if boiler_heated_by_heatpump:
+                            model += hp_on[u] + boiler_heat[u] == 1
+                        else:
+                            model += hp_on[u] == 1
                     else:
                         elapsed = 0
                     for j in range(u, U):
