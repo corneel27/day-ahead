@@ -135,6 +135,15 @@ class EVConfig(BaseModel):
             "x-ui-widget-filter": "device_tracker",
         },
     )
+    charger: str | None = Field(
+        default=None,
+        description='Optional physical charger identifier',
+        json_schema_extra={
+            'x-ui-section': 'General',
+            'x-help': 'Reference the charger `id` in the top-level `chargers` list. A configured charger enables phase-aware charging and best-feasible charging targets if the full target is not attainable. Omit to keep legacy EV planning. A physical charger may be assigned to only one configured EV.',
+            'x-validation-hint': 'Must reference an existing charger; no duplicate EV assignment',
+        },
+    )
     charge_three_phase: FlexBool = Field(
         default=FlexBool(value=True),
         alias="charge three phase",

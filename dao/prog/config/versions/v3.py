@@ -15,6 +15,11 @@ from ..models.baseload import BaseloadConfig
 from ..models.dao import DaoConfig
 from ..models.devices.battery import BatteryConfigV3
 from ..models.devices.boiler import BoilerConfig
+from ..models.devices.charger import (
+    ChargerConfig,
+    ChargerGroupConfig,
+    validate_charger_references,
+)
 from ..models.devices.ev import EVConfig
 from ..models.devices.heating import HeatingConfig
 from ..models.devices.machines import MachineConfig
@@ -151,6 +156,22 @@ class ConfigurationV3(DAOConfigBaseModel):
         alias="electric vehicle",
         description="Electric vehicle configurations",
     )
+    chargers: list[ChargerConfig] = Field(
+        default_factory=list,
+        description='Optional physical EV chargers',
+        json_schema_extra={
+            'x-ui-section': 'Chargers',
+            'x-help': 'Configure each physical charger independently of the EV, including its current limit, fixed phase mapping and optional shared group. Link an EV by setting its charger field.',
+        },
+    )
+    charger_groups: list[ChargerGroupConfig] = Field(
+        default_factory=list,
+        description='Optional shared EV charging current limits',
+        json_schema_extra={
+            'x-ui-section': 'Charger Groups',
+            'x-help': 'Define independent groups of chargers with a shared current limit per physical grid phase. Group constraints and individual charger limits are applied even when grid.phase_limits is omitted.',
+        },
+    )
     machines: list[MachineConfig] = Field(
         default_factory=list,
         description="Appliance/machine configurations",
@@ -209,6 +230,11 @@ class ConfigurationV3(DAOConfigBaseModel):
     @classmethod
     def normalize_keys(cls, value):
         return normalize_v3_config(value) if isinstance(value, dict) else value
+
+    @model_validator(mode="after")
+    def validate_charger_and_group_references(self):
+        validate_charger_references(self.chargers, self.charger_groups, self.electric_vehicle)
+        return self
 
     @model_serializer(mode="wrap")
     def serialize_keys(self, handler):

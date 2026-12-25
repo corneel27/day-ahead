@@ -13,9 +13,13 @@
   - [🔋 BatteryConfigV3](#batteryconfigv3)
   - [☀️ SolarConfig](#solarconfig)
   - [⚡ GridConfig](#gridconfig)
+  - [⚡ GridPhaseLimits](#gridphaselimits)
 - [Devices](#devices)
   - [🚗 EVConfig](#evconfig)
   - [🧺 MachineConfig](#machineconfig)
+  - [ChargerConfig](#chargerconfig)
+  - [ChargerGroupConfig](#chargergroupconfig)
+  - [PhaseConnection](#phaseconnection)
 - [Heating](#heating)
   - [🌡️ HeatingConfig](#heatingenabled)
   - [💧 BoilerConfig](#boilerenabled)
@@ -45,6 +49,7 @@
   - [BatteryPowerWindow](#batterypowerwindow)
   - [BatteryStage](#batterystage)
   - [CopTemperaturePoint](#coptemperaturepoint)
+  - [DirectionalEnergy](#directionalenergy)
   - [EVChargeScheduler](#evchargescheduler)
   - [EVChargeStage](#evchargestage)
   - [EntityId](#entityid)
@@ -52,8 +57,10 @@
   - [FlexEnum](#flexenum)
   - [FlexFloat](#flexfloat)
   - [FlexInt](#flexint)
+  - [GridPhaseHistory](#gridphasehistory)
   - [HADataSensor](#hadatasensor)
   - [HeatingStage](#heatingstage)
+  - [HistoricalMeasurement](#historicalmeasurement)
   - [MachineProgram](#machineprogram)
   - [PricePrediction](#priceprediction)
   - [ScheduleEntry](#scheduleentry)
@@ -108,12 +115,27 @@
 | `battery` | list[[BatteryConfigV3](#batteryconfigv3)] | No | `null` | Battery configurations |
 | `solar` | list[[SolarConfig](#solarconfig)] | No | `null` | Solar panel configurations |
 | `electric_vehicle` | list[[EVConfig](#evconfig)] | No | `null` | Electric vehicle configurations |
+| `chargers` | list[[ChargerConfig](#chargerconfig)] | No | `null` | Optional physical EV chargers |
+| `charger_groups` | list[[ChargerGroupConfig](#chargergroupconfig)] | No | `null` | Optional shared EV charging current limits |
 | `machines` | list[[MachineConfig](#machineconfig)] | No | `null` | Appliance/machine configurations |
 | `boiler` | unknown (optional) | No | `null` | Hot water boiler configuration |
 | `heating` | unknown (optional) | No | `null` | Heating system / heat pump configuration |
 | `tibber` | [TibberConfig](#tibberconfig) (optional) | No | `null` | Tibber API integration |
 | `report` | [ReportConfig](#reportconfig) | No | _See nested fields_ | Reporting entity configuration |
 | `scheduler` | [SchedulerConfig](#schedulerconfig) | No | _See nested fields_ | Task scheduler configuration |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`chargers`**
+
+Configure each physical charger independently of the EV, including its current limit, fixed phase mapping and optional shared group. Link an EV by setting its charger field.
+
+**`charger_groups`**
+
+Define independent groups of chargers with a shared current limit per physical grid phase. Group constraints and individual charger limits are applied even when grid.phase_limits is omitted.
+
+</details>
 
 ## Energy
 
@@ -145,6 +167,8 @@ Configure your home battery storage system for optimal energy management and cos
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_connection` | [PhaseConnection](#phaseconnection) (optional) | No | `null` | Optional physical AC connection for phase planning |
 | `name` | string | Yes | — | Battery name/identifier |
 | `entity_actual_level` | [EntityId](#entityid) | Yes | — | HA entity for current battery SOC (Unit: `%`) |
 | `capacity` | number | Yes | — | Battery capacity in kWh (Unit: `kWh`) _Must be greater than 0_ |
@@ -179,6 +203,14 @@ Configure your home battery storage system for optimal energy management and cos
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_connection`**
+
+Configure the AC-side connection of the battery inverter, including hybrid inverters. Charging and discharging both use this connection. DC-coupled solar is included through the inverter AC flow; do not model its internal DC power as a separate grid phase. Without a mapping, the device is not individually included in the grid phase balance.
 
 **`name`**
 
@@ -342,6 +374,8 @@ For panels facing different directions, use the 'strings' configuration:
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_connection` | [PhaseConnection](#phaseconnection) (optional) | No | `null` | Optional physical AC connection for phase planning |
 | `name` | string | Yes | — | Solar installation name/identifier |
 | `entity_pv_switch` | [EntityId](#entityid) (optional) | No | `null` | HA entity to enable/disable this solar installation |
 | `tilt` | number (optional) | No | `null` | Panel tilt (for single installation) (Unit: `degrees`) |
@@ -356,6 +390,14 @@ For panels facing different directions, use the 'strings' configuration:
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_connection`**
+
+Configure the physical AC connection of this AC-coupled solar installation. Existing solar forecasts are used. For DC-coupled solar nested under a battery, configure only the battery inverter AC connection; this solar field is not used for a separate phase flow. Without a mapping, the device is not individually included in the grid phase balance.
 
 **`name`**
 
@@ -423,10 +465,9 @@ Based on your main fuse/circuit breaker:
 
 ## Why This Matters
 
-Optimizer ensures combined consumption never exceeds this limit:
-- Prevents main fuse from tripping
-- Ensures legal compliance with grid connection
-- Coordinates multiple high-power devices (EV, heat pump, boiler)
+The optimizer constrains modeled total grid power and coordinates high-power devices (EV, heat pump, boiler).
+Optional phase limits add constraints for mapped devices on individual phases.
+Forecast and scheduling constraints do not guarantee actual current limits or replace electrical protection.
 
 ## Tips
 
@@ -438,7 +479,9 @@ Optimizer ensures combined consumption never exceeds this limit:
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `max_power` | number | No | `17` | Maximum grid power in kW (Unit: `kW`) _Must be > 0_ |
+| `max_power` | number | No | `17` | Maximum total grid power in kW (Unit: `kW`) _Must be greater than 0; choose for the installed grid connection_ |
+| `phase_history` | [GridPhaseHistory](#gridphasehistory) (optional) | No | `null` | Optional historical measurements of physical grid phases |
+| `phase_limits` | [GridPhaseLimits](#gridphaselimits) (optional) | No | `null` | Optional per-phase import and export current limits |
 | `entity_balance_switch` | [EntityId](#entityid) (optional) | No | `null` | HA entity for grid balancing switch |
 | `entity_grid_setpoint` | [EntityId](#entityid) (optional) | No | `null` | HA entity for the grid setpoint |
 
@@ -447,7 +490,15 @@ Optimizer ensures combined consumption never exceeds this limit:
 
 **`max_power`**
 
-Maximum power available from grid connection in kilowatts. Based on your main fuse/circuit breaker rating. Typical residential: 1-phase=7.4kW (32A), 3-phase=17kW (25A) or 25kW (35A). Prevents optimization from exceeding grid capacity.
+Existing limit on total modeled grid import and export power. Typical residential nominal capacities: 1 x 32 A = 7.36 kW; 3 x 25 A = 17.25 kW; 3 x 35 A = 24.15 kW. This does not independently limit individual phase currents. Configure phase_limits for that purpose. Neither planning constraint replaces real-time load balancing or electrical protection.
+
+**`phase_history`**
+
+Historical net AC measurements by grid phase. Optional history_start excludes measurements from earlier wiring or metering configurations. Leave unset for existing planning.
+
+**`phase_limits`**
+
+Enable phase-aware grid planning for mapped AC devices. Uses existing production forecasts and scheduled power. Reserve current for unmodeled loads and generation. Omitting this setting preserves the existing total grid power planning; separately configured charger/group limits still apply. Planning only, not electrical protection.
 
 **`entity_balance_switch`**
 
@@ -456,6 +507,38 @@ Used to enable/disable grid balancing mode. Used for frequency regulation partic
 **`entity_grid_setpoint`**
 
 Used to save the average calculated power on the grid-point. Can be used for XOM-regulation.
+
+</details>
+
+
+<a id="gridphaselimits"></a>
+
+### ⚡ GridPhaseLimits
+
+_Nominal per-phase import and export limits for modeled devices._
+
+Optional per-phase nominal current limits for forecast and scheduled AC flows. Unmapped devices and general household consumption are not distributed over phases automatically.
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `max_current_per_phase` | list[unknown] | Yes | — | Maximum nominal import and export current on L1, L2, L3 (Unit: `A`) _Three finite values between 0 and 1000 A inclusive_ |
+| `auto_max_power` | boolean | No | `false` | Derive the total grid power limit from nominal phase currents at 230 V |
+| `reserve_current_per_phase` | list[unknown] | No | `[0.0, 0.0, 0.0]` | Current reserve on L1, L2, L3 (Unit: `A`) _Three nonnegative finite values, each no greater than its phase limit_ |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`max_current_per_phase`**
+
+Applies to the modeled phase current in both directions. Example: `[25, 25, 25]` for a 3 x 25 A connection; 0 indicates no available capacity on that phase. The existing total grid power limit remains in effect.
+
+**`auto_max_power`**
+
+Optional. Overrides grid.max_power while enabled. Reserves are applied separately per phase.
+
+**`reserve_current_per_phase`**
+
+Reserve headroom in both import and export directions for unmodeled flows and forecast deviations. Subtracted from the corresponding phase limit. Defaults to zero; choose values appropriate for the installation. This is not a real-time protection margin.
 
 </details>
 
@@ -512,6 +595,7 @@ Use `charge_scheduler` for time-based optimization:
 | `switch_cost` | number (optional) | No | `0.0` | Switch cost in euro/switch to 'on' (Unit: `euro/switch to 'on'`) _Must be >= 0, typically 0.01- 0.10 euro/switch_ |
 | `low_soc_cost` | number (optional) | No | `0.0` | Los soc cost in euro/kWh.hour (Unit: `euro/kWh.hour`) _Must be >= 0, typically 0.001 - 0.01 euro/kWh.hour_ |
 | `entity_position` | [EntityId](#entityid) | Yes | — | HA device tracker for vehicle position |
+| `charger` | string (optional) | No | `null` | Optional physical charger identifier _Must reference an existing charger; no duplicate EV assignment_ |
 | `charge_three_phase` | [FlexBool](#flexbool) | No | `true` | Whether vehicle charges on three phases |
 | `charge_stages` | list[[EVChargeStage](#evchargestage)] | Yes | — | Charging amperage/efficiency curve _At least 1 stage required_ |
 | `entity_actual_level` | [EntityId](#entityid) | Yes | — | HA entity for current battery level % (Unit: `%`) |
@@ -546,6 +630,10 @@ Virtual cost in euro per kWh per hour when soc is lower then wish_level
 **`entity_position`**
 
 Home Assistant device tracker entity to detect if vehicle is home. Charging is only scheduled when vehicle is at home location.
+
+**`charger`**
+
+Reference the charger `id` in the top-level `chargers` list. A configured charger enables phase-aware charging and best-feasible charging targets if the full target is not attainable. Omit to keep legacy EV planning. A physical charger may be assigned to only one configured EV.
 
 **`charge_three_phase`**
 
@@ -617,12 +705,12 @@ The system optimizes when to start appliances within time windows:
 
 Each program defines power consumption over time:
 - **Power profile**: List of watts per time interval
-- **Duration**: Length of power list (e.g., 5 values = 5 hours)
+- **Duration**: Length of power list (e.g., 5 values = 75 minutes)
 - **'off' program**: Required, with zero power consumption
 
 Examples:
-- Eco wash: `[1800, 1800, 400, 400, 100]` (5 hours)
-- Quick wash: `[2200, 500, 100]` (3 hours)
+- Eco wash: `[1800, 1800, 400, 400, 100]` (75 minutes)
+- Quick wash: `[2200, 500, 100]` (45 minutes)
 - Off: `[]` or `[0]`
 
 ## Time Windows
@@ -648,6 +736,8 @@ Examples:
 |-------|------|----------|---------|-------------|
 | `name` | string | Yes | — | Machine name/identifier |
 | `programs` | list[[MachineProgram](#machineprogram)] | Yes | — | Available programs with power profiles _At least 1 program required, include 'off' program_ |
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_connection` | [PhaseConnection](#phaseconnection) (optional) | No | `null` | Optional physical AC connection for phase planning |
 | `entity_start_window` | [EntityId](#entityid) | Yes | — | HA entity for start window datetime |
 | `entity_end_window` | [EntityId](#entityid) | Yes | — | HA entity for end window datetime |
 | `entity_selected_program` | [EntityId](#entityid) | Yes | — | HA entity for selected program |
@@ -665,6 +755,14 @@ Unique name for this appliance. Use descriptive names like 'Washing Machine', 'D
 **`programs`**
 
 List of available programs with their power profiles. Must include at least one program. Always include an 'off' program with zero power consumption.
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_connection`**
+
+Configure the physical AC connection of the appliance. The existing 15-minute program profile is used for phase planning, including the highest overlapping power within longer intervals. See optional program peak_power_w for an unknown or underestimated active peak. Without a mapping, the device is not individually included in the grid phase balance.
 
 **`entity_start_window`**
 
@@ -689,6 +787,122 @@ Receives the calculated program end time. Useful for notifications and planning.
 **`entity_instant_start`**
 
 Used to force immediate start, bypassing optimization. Useful for urgent wash cycles.
+
+</details>
+
+
+<a id="chargerconfig"></a>
+
+### ChargerConfig
+
+_Physical wiring and current limit: independent of the connected EV._
+
+Physical charger wiring and current limits. EV configurations reference its unique ID.
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `id` | string | Yes | — | Unique physical charger identifier _Non-empty and unique among chargers_ |
+| `max_current` | number | Yes | — | Maximum charging current per active phase (Unit: `A`) _Finite; greater than 0 and at most 1000 A_ |
+| `group` | string (optional) | No | `null` | Optional charger group name _Must reference an existing charger group if set_ |
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_mapping` | list[unknown] or list[unknown] | No | `['L1', 'L2', 'L3']` | Physical charger connection _One grid phase or all three in terminal order_ |
+| `single_phase_terminal` | string | No | `"L1"` | Input terminal used for single-phase charging _L1, L2 or L3_. Options: `L1`, `L2`, `L3` |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`id`**
+
+Choose a unique identifier for this physical charger. Use the same identifier in the EV configuration field `charger`.
+
+**`max_current`**
+
+Maximum configured current on each active charger terminal, not the sum over three phases. Use the installed charger and circuit rating. Example: 16 A per phase.
+
+**`group`**
+
+Reference a group in `charger_groups` to limit the combined charging current of chargers sharing an electrical constraint. Omit for an independent charger.
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_mapping`**
+
+A single entry such as `["L2"]` connects the only terminal (L1) to grid L2. This limits even a three-phase EV to single-phase charging. For three-phase wiring the list is ordered by charger input terminal. For example, `["L2", "L3", "L1"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `["L1", "L2", "L3"]`.
+
+**`single_phase_terminal`**
+
+Defaults to charger terminal L1, i.e. the first entry of `phase_mapping`. Specify L2 or L3 only when the charger uses that input terminal for single-phase charging. This is a fixed mapping; automatic phase selection and dynamic phase switching are not modeled.
+
+</details>
+
+
+<a id="chargergroupconfig"></a>
+
+### ChargerGroupConfig
+
+_Aggregate simultaneous EV charging current cap for each physical phase._
+
+Shared current limits for chargers on the same electrical group. Does not limit other devices or provide real-time protection.
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `name` | string | Yes | — | Unique charger group name _Non-empty and unique among charger groups_ |
+| `max_current_per_phase` | list[unknown] | Yes | — | Combined charging current limit on grid phases L1, L2, L3 (Unit: `A`) _Three finite values; each greater than 0 and at most 1000 A_ |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`name`**
+
+Identify a shared electrical limit for a set of chargers. Reference this name in each participating charger using `group`.
+
+**`max_current_per_phase`**
+
+Limit the simultaneous charging current of the chargers in this group. Entries are in physical grid phase order, not charger terminal order. Example: `[25, 25, 25]`. These are charging-only limits, independent of the optional grid import/export limits.
+
+</details>
+
+
+<a id="phaseconnection"></a>
+
+### PhaseConnection
+
+_Physical AC phases of a device; active power is in kW.
+
+Line-to-neutral: separate 230 V loads, equal shares unless specified.
+Line-to-line: a single 400 V load, same current magnitude in both lines.
+Balanced three-phase consumers can use three equal line-to-neutral shares.
+This is a conservative magnitude budget, not a phasor or neutral model._
+
+Shared AC wiring model for explicitly mapped devices. Uses nominal voltages and conservative current bounds for phase planning, not electrical protection.
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `phases` | list[string] | Yes | — | Physical grid phases used by the device _One to three distinct entries, L1, L2 or L3_ |
+| `connection` | string | No | `"line_to_neutral"` | AC connection type _line_to_neutral or line_to_line; the latter requires exactly two phases and no power_fractions_. Options: `line_to_neutral`, `line_to_line` |
+| `power_fractions` | list[number] (optional) | No | `null` | Fraction of total active power on each configured phase (Unit: `ratio`) _Each finite fraction greater than 0 and at most 1; match the number of phases and sum to 1_ |
+| `power_factor` | number | No | `1.0` | Nominal electrical power factor (Unit: `ratio`) _Finite; greater than 0 and at most 1_ |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`phases`**
+
+List the actual grid phases used by the AC device. Examples: `["L2"]` for a single-phase device and `["L1", "L2", "L3"]` for a balanced three-phase device.
+
+**`connection`**
+
+Use `line_to_neutral` (default) for 230 V phase-to-neutral loads or balanced three-phase devices with equal power distribution. Use `line_to_line` for a single 400 V load connected between two phases. Nominal voltages are used for planning.
+
+**`power_fractions`**
+
+Optional unequal power distribution for line-to-neutral devices, in the same order as `phases`. Equal shares are assumed when omitted. Example: `[0.6, 0.4]` for a two-phase device with separate phase-to-neutral loads. Not applicable to line-to-line connections.
+
+**`power_factor`**
+
+Ratio of active power to apparent power. Defaults to 1. For non-unity power factor or a line-to-line connection, current compensation uses conservative magnitude bounds rather than assuming opposing currents cancel. Not a full AC phasor or neutral-current model.
 
 </details>
 
@@ -746,6 +960,8 @@ Define power levels and corresponding COP values:
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `heater_present` | boolean | Discriminator | `true` | Whether heating system is present/enabled |
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_connection` | [PhaseConnection](#phaseconnection) (optional) | No | `null` | Optional physical AC connection for phase planning |
 | `entity_hp_enabled` | [EntityId](#entityid) (optional) | No | `null` | HA binary sensor for heat pump enabled status |
 | `degree_days_factor` | [FlexFloat](#flexfloat) | No | `1.0` | Degree days factor for heat demand calculation (Unit: `factor`) _Must be > 0, typically 0.5-10.0_ |
 | `degree_days_base_temperature` | number | No | `16.0` | Base temperature (heating limit) for degree days (Unit: `°C`) _Between 0 and 30, typically 15-18_ |
@@ -768,6 +984,14 @@ Define power levels and corresponding COP values:
 **`heater_present`**
 
 Enable heating system optimization. Set to true to include heat pump in optimization, false to disable.
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_connection`**
+
+Configure the electrical connection of the heat pump. Existing electrical power settings determine modeled current. Configure the connection here to include space heating in phase planning. A shared DHW boiler can inherit this connection; both mappings must agree if supplied. Without a mapping, the device is not individually included in the grid phase balance.
 
 **`entity_hp_enabled`**
 
@@ -886,6 +1110,8 @@ The system models boiler as a thermal battery:
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `boiler_present` | boolean | Discriminator | `true` | Whether boiler is present/enabled |
+| `historical_measurement` | [HistoricalMeasurement](#historicalmeasurement) (optional) | No | `null` | Optional historical AC measurement |
+| `phase_connection` | [PhaseConnection](#phaseconnection) (optional) | No | `null` | Optional physical AC connection for phase planning |
 | `entity_actual_temp` | [EntityId](#entityid) | Yes | — | HA entity for actual water temperature (Unit: `°C`) |
 | `entity_setpoint` | [EntityId](#entityid) | Yes | — | HA entity for temperature setpoint (Unit: `°C`) |
 | `entity_hysterese` | [EntityId](#entityid) | Yes | — | HA entity for temperature hysteresis (Unit: `°C`) |
@@ -908,6 +1134,14 @@ The system models boiler as a thermal battery:
 **`boiler_present`**
 
 Enable hot water boiler optimization. Set to true to include boiler in optimization, false to disable.
+
+**`historical_measurement`**
+
+Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.
+
+**`phase_connection`**
+
+Configure the electrical connection of the boiler. For a heat pump shared with space heating, configure its connection under heating. The boiler inherits that connection for DHW when its own mapping is omitted. If both mappings are supplied, they must agree. Without an explicit or inherited mapping, the boiler is not included in the grid phase balance.
 
 **`entity_actual_temp`**
 
@@ -1909,6 +2143,18 @@ Factor applied to every stage COP at this outdoor temperature. 1.0 at the temper
 </details>
 
 
+<a id="directionalenergy"></a>
+
+### DirectionalEnergy
+
+_Two nonnegative measurements forming signed import minus export._
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `entity_import` | [EntityId](#entityid) | Yes | — | Nonnegative import energy or power sensor |
+| `entity_export` | [EntityId](#entityid) | Yes | — | Nonnegative export energy or power sensor |
+
+
 <a id="evchargescheduler"></a>
 
 ### EVChargeScheduler
@@ -2013,6 +2259,31 @@ FlexValue enables dynamic configuration using Home Assistant entities. Instead o
 *No configuration fields.*
 
 
+<a id="gridphasehistory"></a>
+
+### GridPhaseHistory
+
+_Historical signed active power/energy at the grid connection._
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `per_phase` | object | Yes | — | Grid measurements by physical phase |
+| `history_start` | string (optional) | No | `null` | Earliest valid instant for the current phase configuration |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`per_phase`**
+
+Positive import, negative export. Use a signed power sensor or separate nonnegative import and export sensors for each measured phase.
+
+**`history_start`**
+
+Optional ISO 8601 timestamp with timezone offset. Exclude history before changes to wiring, metering or physical devices. Only complete subsequent hours can be used.
+
+</details>
+
+
 <a id="hadatasensor"></a>
 
 ### HADataSensor
@@ -2073,6 +2344,31 @@ Coefficient of Performance (COP) at this power level. COP = heat_output / electr
 </details>
 
 
+<a id="historicalmeasurement"></a>
+
+### HistoricalMeasurement
+
+_Exactly one measurement representation for a physical AC device._
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `total` | [EntityId](#entityid) or [DirectionalEnergy](#directionalenergy) (optional) | No | `null` | Total AC energy or power measurement |
+| `per_phase` | object (optional) | No | `null` | AC measurements by phase |
+
+<details>
+<summary><b>📖 Field Details</b> (click to expand)</summary>
+
+**`total`**
+
+Use one total sensor only when the historical phase allocation is known. Consumption and standalone PV production sensors are positive magnitudes; bidirectional AC flows use positive import and negative export.
+
+**`per_phase`**
+
+For chargers the keys denote local charger terminals, mapped to grid phases by phase_mapping. For other devices the keys denote physical grid phases. Missing phases are not assumed to be zero.
+
+</details>
+
+
 <a id="machineprogram"></a>
 
 ### MachineProgram
@@ -2084,7 +2380,8 @@ Define power profile for a machine program. Each program has a name and power co
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `name` | string | Yes | — | Program name (e.g., 'eco', 'quick wash', 'off') |
-| `power` | list[number] | Yes | — | Power consumption in watts for each time interval (Unit: `W`) _List of power values, one per interval (typically 1h each)_ |
+| `power` | list[number] | Yes | — | Power consumption in watts for each 15-minute program step (Unit: `W`) _List of power values, one per 15-minute step_ |
+| `peak_power_w` | number (optional) | No | `null` | Optional active peak power for the entire program (Unit: `W`) _Finite and nonnegative; not below the maximum profile value; a positive peak requires a nonempty profile_ |
 
 <details>
 <summary><b>📖 Field Details</b> (click to expand)</summary>
@@ -2095,7 +2392,11 @@ Descriptive name for this program. Examples: 'eco', 'quick wash', 'intensive', '
 
 **`power`**
 
-Power profile as list of watts per time interval. Length defines program duration. Example: [2000, 2000, 500, 500, 100] for 5-hour wash cycle.
+Power profile as watts per 15-minute step. Length defines duration. Example: [2000, 2000, 500, 500, 100] for a 75-minute program.
+
+**`peak_power_w`**
+
+Use only when the existing 15-minute power profile does not adequately describe the active peak power. If configured, the optimizer reserves this power for phase import planning throughout the program. The original profile remains the basis for energy and cost calculations. Omit for normal profile-based planning.
 
 </details>
 

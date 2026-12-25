@@ -14,22 +14,36 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-import mip
 import pandas as pd
-from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, minimize, xsum
+from mip import BINARY, CONTINUOUS, HIGHS, INTEGER, Model, xsum
 from pandas.core.dtypes.inference import is_number
-from utils import (
+
+from dao.prog.charger_group_limits import add_charger_group_limits
+from dao.prog.config.models.base import cop_temperature_factor
+from dao.prog.config.models.devices.battery import BatteryConfig
+from dao.prog.da_base import HA_API_ERRORS, DaBase, try_ha_write
+from dao.prog.da_report import Report
+from dao.prog.ev_schedule import (
+    available_ev_interval_hours,
+    ev_stop_time,
+    format_ev_charge_schedule,
+)
+from dao.prog.heating_phase_loads import (
+    boiler_connection,
+    register_fixed_heating,
+    register_modulating_heating,
+)
+from dao.prog.inverter_phase_loads import register_ac_pv, register_battery
+from dao.prog.machine_phase_loads import register_machine_load
+from dao.prog.phase_history_runtime import apply_historical_profile
+from dao.prog.phase_limits import PhaseCurrentBalance
+from dao.prog.solver_priorities import solve_priorities
+from dao.prog.utils import (
     calc_adjustment_heatcurve,
     calc_uur_index,
     convert_timestr,
     interpolate,
 )
-
-from dao.prog.config.models.base import cop_temperature_factor
-from dao.prog.config.models.devices.battery import BatteryConfig
-from dao.prog.da_base import HA_API_ERRORS, DaBase, try_ha_write
-from dao.prog.da_report import Report
-from dao.prog.ev_schedule import format_ev_charge_schedule
 
 _libc = ctypes.CDLL(None)
 
@@ -220,7 +234,7 @@ class DaCalc(DaBase):
         self.hp_heat_demand = "eco"
         self.boiler_present = False
         self.boiler_enabled = False
-        self.grid_max_power = self.config.grid.max_power
+        self.grid_max_power = self.config.grid.effective_max_power
         self.grid = self.config.grid
         self.machines = self.config.machines
         # self.start_logging()
@@ -660,7 +674,10 @@ class DaCalc(DaBase):
         for s in range(solar_num):
             for u in range(U):
                 model += pv_ac[s][u] == solar_prod[s][u] * pv_ac_on_off[s][u]
-                model += pv_ac_on_off[s][u] + solar_prod[s][u] >= 1
+                if not (self.config.grid.phase_limits is not None
+                        and self.solar[s].phase_connection is not None
+                        and solar_prod[s][u] > 0):
+                    model += pv_ac_on_off[s][u] + solar_prod[s][u] >= 1
         for s in range(solar_num):
             if entity_pv_ac_switch[s] is None:
                 for u in range(U):
@@ -1706,8 +1723,12 @@ class DaCalc(DaBase):
         ev_position = []
         #  now_dt = dt.datetime.now()
         ev_charge_stages = []
+        chargers_by_id = {charger.id: charger for charger in self.config.chargers}
         ampere_factor = []
         ev_instant_charge = []
+        # Phase-aware EVs may have an unmet charging target.
+        ev_allow_charge_shortfall = [ev.charger is not None for ev in self.ev_options]
+        ev_phase_aware_instant_charge = []
         ev_switch_cost = []
         ev_was_charging = []
         ev_low_soc_cost = []
@@ -1750,6 +1771,7 @@ class DaCalc(DaBase):
             else:
                 instant_charge = self.get_state(entity_ev_instant_start).state == "on"
             ev_instant_charge.append(instant_charge)
+            ev_phase_aware_instant_charge.append(ev_allow_charge_shortfall[e] and instant_charge)
             if instant_charge:
                 entity_ev_instant_level = self.ev_options[e].entity_instant_level
                 if entity_ev_instant_level is None:
@@ -1767,7 +1789,7 @@ class DaCalc(DaBase):
             ev_low_soc_cost.append(self.ev_options[e].low_soc_cost)
             level_margin.append(
                 self.ev_options[e].charge_scheduler.level_margin
-                if self.ev_options[e].charge_scheduler
+                if self.ev_options[e].charge_scheduler and not ev_phase_aware_instant_charge[e]
                 else 0
             )
             ready_str = self.get_state(
@@ -1802,7 +1824,7 @@ class DaCalc(DaBase):
             ev_stages = [s.model_dump() for s in self.ev_options[e].charge_stages]
             if ev_stages[0]["ampere"] != 0.0:
                 ev_stages = [{"ampere": 0.0, "efficiency": 1}] + ev_stages
-            if instant_charge:
+            if instant_charge and not ev_phase_aware_instant_charge[e]:
                 ev_stages = [ev_stages[0], ev_stages[-1]]
             ev_charge_stages.append(ev_stages)
             ECS.append(len(ev_charge_stages[e]))
@@ -1814,10 +1836,11 @@ class DaCalc(DaBase):
             charge_three_phase = self.ev_options[e].charge_three_phase.resolve(
                 self.ha_getter
             )
-            if charge_three_phase:
-                ampere_f = 3
-            else:
-                ampere_f = 1
+            ampere_f = 3 if charge_three_phase else 1
+            charger_id = self.ev_options[e].charger
+            if charger_id is not None:
+                # Use the same physical phases for energy, power and current limits.
+                ampere_f = len(chargers_by_id[charger_id].grid_phases(ampere_f))
             ampere_factor.append(ampere_f)
             max_power.append(max_ampere * ampere_f * 230 / 1000)  # vermogen in kW
             logging.info(f"Instellingen voor laden van EV: {self.ev_options[e].name}")
@@ -1862,13 +1885,9 @@ class DaCalc(DaBase):
             max_possible = (
                 max_power[e] * hours_avail * ev_charge_stages[e][-1]["efficiency"]
             )
-            # Charging is also planned when the EV is away or not plugged in,
-            # so the target must be capped here too. Otherwise the model must
-            # deliver more energy than fits before the deadline: INFEASIBLE.
-            # Compare with tijd[0], as the planning check below does: a deadline
-            # between the interval start and start_dt is still planned
-            # (hours_avail is 0 then).
-            if (ready > tijd[0]) and (e_needed > max_possible):
+            # Preserve the legacy forecast for unmapped vehicles, including
+            # those away from home. Mapped EVs share physical capacity.
+            if not ev_allow_charge_shortfall[e] and ready > tijd[0] and e_needed > max_possible:
                 logging.warning(
                     f"Er is te weinig tijd om tot {wished_level[e]}% te laden"
                 )
@@ -1885,7 +1904,11 @@ class DaCalc(DaBase):
             hrs_needed = math.floor(time_needed)
             min_needed = math.ceil((time_needed - hrs_needed) * 60)
             logging.info(f"Tijd nodig om te laden: {hrs_needed}:{min_needed} uur")
-            if instant_charge:
+            if ev_phase_aware_instant_charge[e]:
+                # Shared current may reduce charging power. Do not invent a
+                # deadline from the car's maximum unconstrained power.
+                ready = start_dt + dt.timedelta(hours=sum(hour_fraction))
+            elif instant_charge:
                 ready = start_dt + dt.timedelta(
                     hours=hrs_needed, minutes=min_needed
                 )
@@ -1917,30 +1940,32 @@ class DaCalc(DaBase):
                     f"gewenst niveau ({wished_level[e]:.1f}% minus de marge "
                     f"{level_margin[e]}%),"
                 )
-            """
-            if not (ev_position[e] == "home"):
-                reden = reden + " auto is niet huis,"
-            if not ev_plugged_in[e]:
-                reden = reden + " auto is niet ingeplugd,"
-            """
+            unavailable = ev_allow_charge_shortfall[e] and (
+                ev_position[e] != "home" or not ev_plugged_in[e]
+            )
+            if unavailable:
+                reden += " auto niet thuis of niet ingeplugd,"
             if ready <= start_dt:
                 reden = reden + f" opgegeven tijdstip ({ready!s}) is verouderd,"
-            if tijd[U - 1] < ready:
+            if not ev_phase_aware_instant_charge[e] and tijd[U - 1] < ready:
                 reden = reden + (
                     f" opgegeven tijdstip ({ready!s}) ligt voorbij de "
                     f"planningshorizon ({tijd[U - 1]}),"
                 )
             if (
-                # ev_plugged_in[e]
-                # and (ev_position[e] == "home")
-                (wished_level[e] - level_margin[e] > actual_soc[e])
-                and (tijd[0] < ready)
+                wished_level[e] - level_margin[e] > actual_soc[e]
+                and ready > start_dt
+                and not unavailable
             ):
-                if instant_charge:
-                    ready_index = max(0, intervals_needed[e] - 1)
+                if ev_phase_aware_instant_charge[e]:
+                    ready_index = U - 1
                 else:
                     for u in range(U):
-                        if (tijd[u] + dt.timedelta(seconds=self.interval_s)) >= ready:
+                        interval_start = max(tijd[u], start_dt)
+                        interval_end = interval_start + dt.timedelta(
+                            hours=hour_fraction[u]
+                        )
+                        if interval_end >= ready:
                             ready_index = u
                             break
             if ready_index == U:
@@ -1978,6 +2003,18 @@ class DaCalc(DaBase):
             for e in range(EV)
         ]
 
+        # Optional, conservative phase-aware physical charger and group limits.
+        # A partial charging stage reserves its selected amperage for the whole interval.
+        grid_phase_limits = self.config.grid.phase_limits
+        phase_balance = PhaseCurrentBalance(U) if grid_phase_limits is not None else None
+        if phase_balance is not None:
+            logging.info(
+                "Per-phase import/export planning for mapped AC devices; "
+                "unmodeled flows require reserves."
+            )
+            for ev in self.ev_options:
+                if ev.charger is None:
+                    logging.warning("EV %s has no charger mapping; not in phase current balance", ev.name)
         c_ev = [
             [
                 model.add_var(var_type=CONTINUOUS, lb=0, ub=max_power[e])
@@ -2049,6 +2086,12 @@ class DaCalc(DaBase):
         ]  # penalty per interval in eur
 
         ev_energy_slack = 0.001  # kWh
+        shortfall_ev_indices = [
+            e for e in range(EV)
+            if ev_allow_charge_shortfall[e] and energy_needed[e] > 0 and ready_u[e] < U
+        ]
+        instant_ev_indices = [e for e in shortfall_ev_indices if ev_phase_aware_instant_charge[e]]
+        scheduled_ev_indices = [e for e in shortfall_ev_indices if not ev_phase_aware_instant_charge[e]]
         # minimale schakelduur voor de laadpaal (seconden). Korter is niet
         # uitvoerbaar: een relais dat een paar seconden dichtvalt levert niets
         # nuttigs op, en de stoptijd wordt afgerond op hele minuten.
@@ -2076,12 +2119,12 @@ class DaCalc(DaBase):
 
                 for u in range(ready_u[e] + 1):
                     # laden, alles uitgedrukt in vermogen kW
-                    # uur-fractie van dit interval: het laatste interval loopt
-                    # maar tot de deadline, de rest is een heel interval
-                    if u == ready_u[e]:
-                        hr_fraction = (ev_ready_dt[e] - tijd[u]).total_seconds() / 3600
-                    else:
+                    if ev_phase_aware_instant_charge[e]:
                         hr_fraction = hour_fraction[u]
+                    else:
+                        hr_fraction = available_ev_interval_hours(
+                            tijd[u], start_dt, ev_ready_dt[e], hour_fraction[u],
+                        )
 
                     # stage_factor is een fractie van hr_fraction, niet van een
                     # heel uur. De minimale duty verschilt dus per interval. Is
@@ -2200,10 +2243,18 @@ class DaCalc(DaBase):
                 # helemaal uit zijn. alleen interval 0 telt, want alleen dat
                 # interval wordt echt naar de lader gestuurd; de rest van het
                 # plan wordt later opnieuw berekend.
-                can_stop = (not ev_instant_charge[e]) and (
-                    self.ev_options[e].entity_stop_charging is not None
-                )
-                if (not can_stop) and (ready_u[e] > 0):
+                can_stop = (
+                    not ev_instant_charge[e] or ev_phase_aware_instant_charge[e]
+                ) and (self.ev_options[e].entity_stop_charging is not None)
+                if not can_stop and ev_phase_aware_instant_charge[e]:
+                    # Without a stop entity, a partial first interval is only
+                    # allowed to finish the target (as in legacy instant mode).
+                    # Real charging may continue until the next calculation.
+                    model += ev_delta_soc[e][0] <= (
+                        ev_energy_slack
+                        + energy_needed[e] * (1 - ev_is_partial[e][0])
+                    )
+                elif (not can_stop) and (ready_u[e] > 0):
                     model += ev_is_partial[e][0] == 0
 
                 model += ev_partial_sum[e] == xsum(
@@ -2213,16 +2264,20 @@ class DaCalc(DaBase):
                     ev_boundary_stop[e][u] for u in range(ready_u[e] + 1)
                 )
 
-                # Include an interruption at the start of the horizon
-                # when an existing charging session is resumed later.
-                initial_interruption = (
-                    2 * ev_is_off[e][0] if ev_was_charging[e] else 0
-                )
-                model += (
-                    ev_start_stops_sum[e]
-                    == (ev_partial_sum[e] + ev_boundary_sum[e]) * 2 - 2
-                    + initial_interruption
-                )
+                stops = ev_partial_sum[e] + ev_boundary_sum[e]
+                if ev_allow_charge_shortfall[e]:
+                    # Zero cycles are valid when no charging fits. For a session
+                    # already in progress, only a continuation at u=0 is free.
+                    if ev_was_charging[e]:
+                        free_cycle = 1 - ev_is_off[e][0]
+                    else:
+                        free_cycle = model.add_var(var_type=BINARY)
+                        model += stops >= free_cycle
+                        model += stops <= 2 * (ready_u[e] + 1) * free_cycle
+                    model += ev_start_stops_sum[e] == 2 * (stops - free_cycle)
+                else:
+                    initial_interruption = 2 * ev_is_off[e][0] if ev_was_charging[e] else 0
+                    model += ev_start_stops_sum[e] == 2 * (stops - 1) + initial_interruption
 
                 # equality relaxed to a small epsilon band: energy_needed[e]
                 # is computed outside the model via `hours_avail` (raw
@@ -2239,10 +2294,11 @@ class DaCalc(DaBase):
                     xsum(ev_accu_in[e][u] for u in range(ready_u[e] + 1))
                     <= energy_needed[e] + ev_energy_slack
                 )
-                model += (
-                    xsum(ev_accu_in[e][u] for u in range(ready_u[e] + 1))
-                    >= energy_needed[e] - ev_energy_slack
-                )
+                if not ev_allow_charge_shortfall[e]:
+                    model += (
+                        xsum(ev_accu_in[e][u] for u in range(ready_u[e] + 1))
+                        >= energy_needed[e] - ev_energy_slack
+                    )
                 for u in range(U)[ready_u[e] + 1 :]:
                     model += c_ev[e][u] == 0
                     model += p_ev[e][u] == 0
@@ -3165,6 +3221,133 @@ class DaCalc(DaBase):
                     + xsum(p_ev[e][u] for e in range(EV))
             )
         """
+        # Only build export-side EV expressions when mapped production exists.
+        full_ev_intervals = None
+        if phase_balance is not None and (
+            any(s.phase_connection is not None for s in self.solar)
+            or any(b.phase_connection is not None for b in self.battery_options)
+        ):
+            full_ev_intervals = [
+                [ev_is_on[e][u] if energy_needed[e] > 0 and ready_u[e] < U and (
+                    u < ready_u[e] or (u == ready_u[e] and (
+                        ev_phase_aware_instant_charge[e] or
+                        (ev_ready_dt[e] - max(tijd[u], start_dt)).total_seconds() / 3600 >= hour_fraction[u] - 1e-8
+                    ))
+                ) else 0 for u in range(U)] for e in range(EV)
+            ]
+        phase_limit_count = add_charger_group_limits(
+            model=model,
+            groups=self.config.charger_groups,
+            chargers=self.config.chargers,
+            ev_charger_ids=[ev.charger for ev in self.ev_options],
+            ampere_factors=ampere_factor,
+            ev_charge_stages=ev_charge_stages,
+            stage_on=stage_on,
+            intervals=U,
+            phase_balance=phase_balance,
+            full_intervals=full_ev_intervals,
+        )
+        if phase_limit_count:
+            logging.info("Physical charger and charger-group constraints: %d", phase_limit_count)
+
+        phase_machine_names = []
+        phase_machine_indices = []
+        phase_heating_names = []
+        if phase_balance is not None:
+            hp_connection = getattr(self.heating_options, "phase_connection", None)
+            if self.boiler_present and self.boiler_enabled:
+                try:
+                    dhw_connection = boiler_connection(
+                        self.boiler_options.phase_connection, hp_connection,
+                        boiler_heated_by_heatpump,
+                    )
+                except ValueError as ex:
+                    logging.error("Invalid heating phase configuration: %s", ex)
+                    return False
+                if dhw_connection is not None:
+                    register_fixed_heating(
+                        phase_balance, dhw_connection, boiler_heat, boiler_power,
+                        full=[boiler_heat[u] - boiler_finish[u] for u in range(U)],
+                    )
+                    phase_heating_names.append("boiler (heat pump)" if
+                                               boiler_heated_by_heatpump else "boiler")
+                    logging.info("Boiler: phase planning on %s%s",
+                                 ", ".join(dhw_connection.phases),
+                                 " (heat pump DHW mode)" if boiler_heated_by_heatpump else "")
+            if self.hp_enabled and hp_connection is not None:
+                if self.hp_adjustment == "on/off":
+                    register_fixed_heating(phase_balance, hp_connection, hp_on,
+                                           hp_power, full=hp_on)
+                else:
+                    register_modulating_heating(
+                        phase_balance, hp_connection,
+                        [xsum(p_hp[s][u] for s in range(S)) / 1000 for u in range(U)],
+                    )
+                phase_heating_names.append("heat pump")
+                logging.info("Heat pump: phase planning on %s (%s)",
+                             ", ".join(hp_connection.phases), self.hp_adjustment)
+            # The prediction tail can contain hourly rows. Use actual row
+            # boundaries instead of assuming every row is a quarter-hour.
+            machine_intervals = [
+                (
+                    max(tijd[u], start_dt),
+                    tijd[u + 1] if u + 1 < U else (
+                        max(tijd[u], start_dt) + dt.timedelta(hours=hour_fraction[u])
+                    ),
+                )
+                for u in range(U)
+            ]
+            for m, machine in enumerate(self.machines):
+                if machine.phase_connection is None:
+                    continue
+                program = machine.programs[program_index[m]]
+                if not program.power:
+                    continue
+                phase_machine_names.append(machine.name)
+                phase_machine_indices.append(m)
+                running = ma_planned_start_dt[m] <= start_dt < ma_planned_end_dt[m]
+                register_machine_load(
+                    phase_balance, machine.phase_connection, program.power,
+                    program.peak_power_w, machine_intervals,
+                    ((ma_kw_dt[m][r], ma_start[m][r]) for r in range(R[m])),
+                    start_dt,
+                    ma_planned_start_dt[m] if running else None,
+                    ma_planned_end_dt[m] if running else None,
+                )
+                logging.info("Machine %s: phase planning on %s%s", machine.name,
+                             ", ".join(machine.phase_connection.phases),
+                             " (previously planned running program)" if running else "")
+            for s, solar_option in enumerate(self.solar):
+                if solar_option.phase_connection is None:
+                    logging.warning("AC PV %s: no phase connection; excluded from phase balance", solar_option.name)
+                    continue
+                register_ac_pv(phase_balance, solar_option.phase_connection, pv_ac[s], hour_fraction)
+                logging.info("AC PV %s: phase planning on %s", solar_option.name,
+                             ",".join(solar_option.phase_connection.phases))
+            for b, battery_option in enumerate(self.battery_options):
+                if any(s.phase_connection is not None for s in battery_option.solar):
+                    logging.error("DC PV must use the battery inverter's AC phase connection")
+                    return False
+                if battery_option.phase_connection is None:
+                    logging.warning("Battery %s: no phase connection; excluded from phase balance", battery_option.name)
+                    continue
+                register_battery(model, phase_balance, battery_option,
+                                 ac_to_dc[b], ac_from_dc[b], ac_to_dc_on[b], ac_from_dc_on[b])
+                logging.info("Battery %s: AC phase planning on %s", battery_option.name,
+                             ",".join(battery_option.phase_connection.phases))
+            if self.config.grid.phase_history is not None:
+                apply_historical_profile(
+                    phase_balance, self.config, self.db_ha, self.time_zone, tijd,
+                    charger_ids=[ev.charger for e, ev in enumerate(self.ev_options)
+                                 if ev.charger is not None and len(ev_charge_stages[e]) > 1],
+                    machine_indices=phase_machine_indices,
+                    hp_enabled=self.hp_enabled,
+                    boiler_enabled=self.boiler_present and self.boiler_enabled,
+                    now=start_dt, allow_refresh=not self.debug,
+                )
+            grid_phase_count = phase_balance.apply(model, grid_phase_limits)
+            logging.info("Grid phase planning constraints: %d", grid_phase_count)
+
         #####################################################
         # alle verbruiken in de totaal balans in kWh
         #####################################################
@@ -3311,19 +3494,73 @@ class DaCalc(DaBase):
                 f"{weight} euro/kWh"
             )
         logging.info(f"Maximale fout (maximal gap): {max_gap:<8.6f} euro")
-        model.objective = minimize(objective)
+        if shortfall_ev_indices:
+            # Lexicographic priorities. Each solved priority is bounded before
+            # optimising the next. Prices cannot buy a worse charging result.
+            ev_priorities = []
+            if instant_ev_indices:
+                ev_priorities.extend([
+                    (
+                        "direct laadtekort", "kWh",
+                        xsum(ev_delta_soc[e][ready_u[e]] for e in instant_ev_indices),
+                    ),
+                    (
+                        "direct laadvertraging", "kWh*h",
+                        xsum(
+                            ev_delta_soc[e][u] * hour_fraction[u]
+                            for e in instant_ev_indices
+                            for u in range(ready_u[e] + 1)
+                        ),
+                    ),
+                ])
+            if scheduled_ev_indices:
+                ev_priorities.append((
+                    "gepland laadtekort", "kWh",
+                    xsum(ev_delta_soc[e][ready_u[e]] for e in scheduled_ev_indices),
+                ))
+        else:
+            ev_priorities = []
+
+        def solve_with_logging(seconds):
+            with _capture_native_stdout() as native:
+                solve_status = model.optimize(max_seconds=seconds)
+            if self.debug or self.log_level <= logging.DEBUG:
+                _log_native_output(native["cbc_log"])
+            return solve_status
+
         start_calc = time.perf_counter()
-        with _capture_native_stdout() as native:
-            status = model.optimize()
-        if self.debug or self.log_level <= logging.DEBUG:
-            _log_native_output(native["cbc_log"])
+        outcome = solve_priorities(
+            model, ev_priorities, objective, solve_with_logging,
+            max_seconds=model.max_seconds,
+        )
         end_calc = time.perf_counter()
         logging.info(f"Rekentijd: {end_calc - start_calc:<5.2f} sec")
-        logging.info(f"Model status: {status}")
-        if model.num_solutions == 0:
+        logging.info(f"Model status: {model.status}")
+
+        if phase_balance is not None:
+            try:
+                phase_balance.log_diagnostics(
+                    grid_phase_limits, [start_dt, *tijd[1:]],
+                    solved=outcome is not None,
+                )
+            except Exception:
+                logging.warning(
+                    "Phase diagnostics unavailable", exc_info=True
+                )
+        if outcome is None:
             logging.warning(
                 f"Geen oplossing voor: {self.strategy}, kijk naar je instellingen."
             )
+            if phase_balance is not None:
+                logging.warning("No phase-constrained plan found; check import/export limits and reserve")
+            if phase_heating_names:
+                logging.warning("No phase-constrained plan found; check heating "
+                                "demand and phase current limits: %s",
+                                ", ".join(phase_heating_names))
+            if phase_machine_names:
+                logging.warning("No phase-constrained plan found; check machine "
+                                "windows, peaks and phase current limits: %s",
+                                ", ".join(phase_machine_names))
             return False
 
         # Suppress FutureWarning messages
@@ -3331,17 +3568,21 @@ class DaCalc(DaBase):
 
         # warnings.simplefilter(action="ignore", category=FutureWarning)
 
-        # controleer of de oplossing aan alle constraints en grenzen voldoet,
-        # zodat een onmogelijke planning nooit naar HA gaat
-        try:
-            model.check_optimization_results()
-        except (mip.InfeasibleSolution, AssertionError) as ex:
-            logging.error(f"De oplossing van de solver is ongeldig: {ex}")
-            return False
-
-        # er is een oplossing
-        # afdrukken van de resultaten
-        logging.info("Het programma heeft een optimale oplossing gevonden.")
+        # solve_priorities has validated the live solver solution against
+        # all constraints and bounds, including any EV priority bounds.
+        if outcome.optimal:
+            logging.info("Het programma heeft een optimale oplossing gevonden.")
+        else:
+            logging.warning("Het programma heeft een haalbare oplossing gevonden; "
+                            "niet alle optimalisatieprioriteiten zijn bewezen.")
+        for e in shortfall_ev_indices:
+            shortfall = max(0.0, ev_delta_soc[e][ready_u[e]].x)
+            planned_soc = ev_soc_kwh[e][ready_u[e]].x * 100 / ev_capacity[e]
+            logging.log(
+                logging.WARNING if shortfall > ev_energy_slack + 1e-6 else logging.INFO,
+                "EV %s: gewenst %.2f%%, gepland %.2f%%, laadtekort %.3f kWh",
+                self.ev_options[e].name, wished_level[e], planned_soc, shortfall,
+            )
         old_cost_da = 0
         sum_old_cons = 0
         org_l = []
@@ -3995,7 +4236,7 @@ class DaCalc(DaBase):
                     try_ha_write(self.set_value, entity_charging_schedule, value=charging_schedule)
             entity_charge_switch = self.ev_options[e].charge_switch
             entity_charging_ampere = self.ev_options[e].entity_set_charging_ampere
-            if ev_instant_charge[e]:
+            if ev_instant_charge[e] and not ev_phase_aware_instant_charge[e]:
                 entity_stop_laden = None
             else:
                 entity_stop_laden = self.ev_options[e].entity_stop_charging
@@ -4017,7 +4258,9 @@ class DaCalc(DaBase):
             active_stages = [
                 cs
                 for cs in range(ECS[e])[1:]
-                if stage_factor[e][cs][0].x > stage_tol
+                if ready_u[e] < U and c_ev[e][0].x > 1e-6
+                and stage_factor[e][cs][0].x > stage_tol
+                and stage_consumption[e][cs][0].x > 1e-6
             ]
             if len(active_stages) > 1:
                 logging.warning(
@@ -4029,21 +4272,40 @@ class DaCalc(DaBase):
                 cs = max(
                     active_stages, key=lambda k: stage_factor[e][k][0].x
                 )
-                stage_fraction = stage_factor[e][cs][0].x
                 new_ampere_state = ev_charge_stages[e][cs]["ampere"]
                 if new_ampere_state > 0:
                     new_switch_state = "on"
-                if (stage_fraction < 1) and (
-                    energy_needed[e] > (ev_accu_in[e][0].x + 0.01)
-                ):
-                    # stage_fraction is een deel van dit interval, niet van
-                    # een heel uur. daarom maal hour_fraction[0].
-                    new_ts = (
-                        start_dt.timestamp()
-                        + stage_fraction * hour_fraction[0] * 3600
+                if ev_allow_charge_shortfall[e]:
+                    new_state_stop_laden = ev_stop_time(
+                        start_dt, stage_consumption[e][cs][0].x,
+                        ev_charge_stages[e][cs]["power"], hour_fraction[0],
                     )
-                    stop_laden = dt.datetime.fromtimestamp(int(new_ts))
-                    new_state_stop_laden = stop_laden.strftime("%Y-%m-%d %H:%M")
+                    if new_state_stop_laden and entity_stop_laden is None:
+                        logging.warning(
+                            "EV %s: laden eindigt binnen dit interval, maar er is "
+                            "geen stop-entiteit geconfigureerd.", self.ev_options[e].name,
+                        )
+                        new_state_stop_laden = None
+                elif entity_stop_laden is not None:
+                    # Derive charging duration from planned AC energy
+                    # and power, including partial intervals.
+                    power_kw = ev_charge_stages[e][cs]["power"]
+                    energy_kwh = stage_consumption[e][cs][0].x
+                    if power_kw > 0:
+                        stop_laden = start_dt + dt.timedelta(
+                            hours=energy_kwh / power_kw
+                        )
+                        stop_laden = (
+                            stop_laden + dt.timedelta(seconds=30)
+                        ).replace(second=0, microsecond=0)
+                        stop_laden = min(stop_laden, ev_ready_dt[e])
+                        interval_end = start_dt + dt.timedelta(
+                            hours=hour_fraction[0]
+                        )
+                        if stop_laden < interval_end:
+                            new_state_stop_laden = stop_laden.strftime(
+                                "%Y-%m-%d %H:%M"
+                            )
             ev_name = self.ev_options[e].name
             logging.info(f"Berekeningsuitkomst voor opladen van {ev_name}:")
             logging.info(
@@ -5217,10 +5479,14 @@ class DaCalc(DaBase):
             return
         if not try_ha_write(self.set_value, charging_ampere, value=ampere):
             return
-        if stop_entity is not None and stop_time is not None and not try_ha_write(
-            self.call_service, stop_entity, service="set_datetime", datetime=stop_time,
-        ):
-            return
+        if stop_entity is not None:
+            written = try_ha_write(
+                self.call_service, stop_entity, service="set_datetime",
+                datetime=stop_time or "2000-01-01 00:00:00",
+            )
+            # A stale-stop reset is best effort. A requested stop is required.
+            if stop_time and not written:
+                return
         if switch_state == "off":
             if try_ha_write(self.turn_on, charge_switch):
                 logging.info("Laden van %s aangezet met %s A", name, ampere)

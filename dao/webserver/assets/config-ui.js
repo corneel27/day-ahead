@@ -1,6 +1,7 @@
 import { createPopper } from '@popperjs/core'
 import MarkdownIt from 'markdown-it'
 import TomSelect from 'tom-select'
+import { phaseField } from './phase-fields.js'
 import './config-ui.scss'
 
 const form = document.getElementById('config-form')
@@ -447,6 +448,24 @@ function listItemLabel(title) {
     return text
 }
 
+const measurementHelp = 'DAO uses historical AC readings to remove separately planned devices from the household baseload and avoid double counting. Select active power (W or kW) or cumulative energy (Wh, kWh or MWh).'
+
+function linkPhaseFields(connection, meter, row) {
+    if (!connection || !meter) return
+    const update = () => {
+        const state = connection.phaseState()
+        meter.setConnection(state)
+        row.hidden = state.phases.length === 0 && !meter.hasMeasurement()
+    }
+    connection.addEventListener('change', update)
+    meter.addEventListener('change', update)
+    update()
+}
+
+function phaseSensor(value) {
+    return newSchemaNode({type: 'string', 'x-ui-widget-filter': 'sensor'}, value, {})
+}
+
 function newSchemaNode(rawSchema, value, rootSchema) {
     const outerSchema = dereferenceSchema(rawSchema, rootSchema)
     const defaultValue = outerSchema.default
@@ -589,15 +608,38 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             wrapper.append(table)
             node.append(wrapper)
         }
+        let connection, meter, meterRow, mapping, terminal
+        if (schema.properties.phase_connection && schema.properties.historical_measurement) {
+            const index = properties.findIndex(([key]) => key === 'historical_measurement')
+            const [reading] = properties.splice(index, 1)
+            properties.splice(properties.findIndex(([key]) => key === 'phase_connection') + 1, 0, reading)
+        }
+        if (schema.properties.phase_mapping) {
+            properties.sort(([a], [b]) => Number(a === 'historical_measurement') - Number(b === 'historical_measurement'))
+        }
         properties.forEach(([key, propertySchema]) => {
+            const phaseSetting = key === 'phase_connection' || key === 'historical_measurement'
+                || (schema.title === 'ChargerConfig' && ['phase_mapping', 'single_phase_terminal'].includes(key))
+                || (schema.title === 'ChargerGroupConfig' && key === 'max_current_per_phase')
+            // DC panels share the battery inverter's AC connection. Keep any existing
+            // values on round-trip without offering a second AC measurement.
+            if (phaseSetting && rootSchema.properties?.solar && schema.title === 'SolarConfig') {
+                if (Object.hasOwn(value || {}, key)) extras[key] = value[key]
+                node.dataset.extras = JSON.stringify(extras)
+                return
+            }
             const row = document.createElement(isTable ? 'td' : 'div')
             if (!isTable) row.className = 'config-horizontal mb-2'
             row.dataset.modelKey = key
             const label = document.createElement('label')
             label.className = 'fw-semibold'
-            const title = schemaTitle(propertySchema, key)
+            const title = key === 'historical_measurement' ? 'Measurements'
+                : key === 'phase_mapping' ? 'Phase connection' : schemaTitle(propertySchema, key)
             label.textContent = title
-            const resolvedProperty = dereferenceSchema(propertySchema, rootSchema)
+            const resolvedProperty = {...dereferenceSchema(propertySchema, rootSchema)}
+            if (key === 'historical_measurement') {
+                resolvedProperty['x-help'] = measurementHelp + ' ' + (resolvedProperty['x-help'] || '')
+            }
             setFieldSearchData(row, key, title, resolvedProperty)
             if (required.includes(key)) {
                 label.innerHTML += ' <span class="fg-danger" title="Required">*</span>'
@@ -607,9 +649,19 @@ function newSchemaNode(rawSchema, value, rootSchema) {
             heading.append(label)
             const control = document.createElement('div')
             if (!isTable) addSchemaHelp(heading, control, resolvedProperty, title)
-            control.append(newSchemaNode(propertySchema, value?.[key], rootSchema))
+            const widget = phaseSetting
+                ? phaseField(key, value?.[key], addSchemaHelp, phaseSensor, Boolean(schema.properties.phase_mapping))
+                : newSchemaNode(propertySchema, value?.[key], rootSchema)
+            control.append(widget)
+            if (key === 'phase_mapping') mapping = widget
+            if (key === 'single_phase_terminal') terminal = widget
+            if (key === 'phase_connection') connection = widget
+            if (key === 'historical_measurement') {
+                meter = widget
+                meterRow = row
+            }
             const propertyVariant = schemaVariant(propertySchema, rootSchema, (value || {})[key]).schema
-            if (propertyVariant.type === 'object' || propertyVariant.properties) row.classList.add('config-horizontal-section')
+            if (!phaseSetting && (propertyVariant.type === 'object' || propertyVariant.properties)) row.classList.add('config-horizontal-section')
             if (resolvedProperty['x-validation-hint']) {
                 const hint = document.createElement('div')
                 hint.className = 'form-text fw-normal'
@@ -629,6 +681,8 @@ function newSchemaNode(rawSchema, value, rootSchema) {
                 node.append(row)
             }
         })
+        if (mapping && terminal) terminal.linkMapping(mapping, meter)
+        linkPhaseFields(connection, meter, meterRow)
         return node
     }
 
@@ -1003,6 +1057,7 @@ function serializeSchemaNode(node, rawSchema, rootSchema) {
     const selected = schemaVariant(rawSchema, rootSchema, null)
     const schema = selected.schema
     const kind = node.dataset.schemaNode
+    if (kind === 'phase') return node.readPhase()
     if (kind === 'flex') {
         const toggle = node.querySelector('[data-flex-toggle]')
         const input = node.querySelector(toggle.checked ? '[data-flex-entity]' : '[data-flex-fixed]')
@@ -1130,9 +1185,10 @@ function initializeModelLists(root = document) {
         let values = Array.isArray(initialValues) ? initialValues : []
         const expanded = values.map(() => false)
         const itemsContainer = list.querySelector('[data-model-list-items]')
-        const itemName = (item, index) => item && typeof item === 'object' && item.name
-            ? item.name
-            : `${list.dataset.label || 'Item'} ${index + 1}`
+        const charger = schema.title === 'ChargerConfig' || Boolean(schema.properties?.phase_mapping)
+        const itemName = (item, index) => charger
+            ? item?.id?.trim() || `Charger ${index + 1}`
+            : item?.name || `${list.dataset.label || 'Item'} ${index + 1}`
 
         function syncList() {
             output.value = JSON.stringify(values)
@@ -1206,16 +1262,18 @@ function initializeModelLists(root = document) {
                 })
 
                 const updateEntry = () => {
-                    if (syncSchemaEditor(editorContainer)) {
-                        try {
-                            values[index] = JSON.parse(editorContainer.querySelector('[data-json-output]').value)
-                            title.textContent = itemName(values[index], index)
-                            remove.setAttribute('aria-label', `Remove ${title.textContent}`)
-                            clone.setAttribute('aria-label', `Clone ${title.textContent}`)
-                            syncList()
-                        } catch (_) {
-                        }
+                    // Label incomplete chargers too, even before Max Current is valid.
+                    const valid = syncSchemaEditor(editorContainer)
+                    if (valid) {
+                        values[index] = JSON.parse(editorContainer.querySelector('[data-json-output]').value)
+                        syncList()
                     }
+                    const item = charger
+                        ? {id: editorContainer.querySelector('[data-model-key="id"] input')?.value}
+                        : values[index]
+                    title.textContent = itemName(item, index)
+                    remove.setAttribute('aria-label', `Remove ${title.textContent}`)
+                    clone.setAttribute('aria-label', `Clone ${title.textContent}`)
                 }
 
                 editorContainer.addEventListener('input', updateEntry)
@@ -1375,6 +1433,57 @@ function initializeSchedules(root = document) {
     })
 }
 
+// Boiler and heating are individual form fields rather than list items.
+const phaseEditors = [...form.querySelectorAll('[data-phase-editor]')]
+for (const editor of phaseEditors) {
+    const output = editor.querySelector('textarea')
+    const field = phaseField(editor.dataset.phaseEditor, JSON.parse(output.value || 'null'), addSchemaHelp, phaseSensor)
+    output.hidden = true
+    output.before(field)
+    editor.phaseControl = field
+    editor.syncPhase = () => {
+        if (output.disabled) return true
+        const error = editor.querySelector('[data-json-error]')
+        try {
+            const result = field.readPhase()
+            output.value = result == null ? '' : JSON.stringify(result)
+            error.textContent = ''
+            return true
+        } catch (exception) {
+            error.textContent = exception.message
+            return false
+        }
+    }
+    editor.addEventListener('input', editor.syncPhase)
+    editor.addEventListener('change', editor.syncPhase)
+    if (field.limitsEnabled) editor.syncPhase()
+}
+
+const gridLimits = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_limits')
+const gridHistory = phaseEditors.find(editor => editor.dataset.phaseEditor === 'phase_history')
+if (gridLimits) gridLimits.phaseControl.linkPower(configControl(['grid', 'max_power']))
+if (gridHistory) gridHistory.phaseControl.linkZone(configControl(['dao', 'time_zone']))
+if (gridLimits && gridHistory) {
+    gridLimits.closest('[data-config-field]').after(gridHistory.closest('[data-config-field]'))
+    gridHistory.phaseControl.linkLimits(gridLimits.phaseControl)
+}
+
+for (const editor of phaseEditors) {
+    if (editor.dataset.phaseEditor !== 'historical_measurement') continue
+    const row = editor.closest('[data-config-field]')
+    row.dataset.searchLabel = 'Measurements'
+    row.querySelector('.config-col-key label').textContent = 'Measurements'
+    const help = row.querySelector('[data-help-content]')
+    if (help) help.textContent = measurementHelp + ' ' + help.textContent
+    row.querySelector('[data-help-trigger]')?.setAttribute('aria-label', 'Toggle help for Measurements')
+    const group = row.closest('.config-grid')
+    const source = group.querySelector('[data-phase-editor="phase_connection"]')
+    if (!source) continue
+    source.closest('[data-config-field]').after(row)
+    linkPhaseFields(source.phaseControl, editor.phaseControl, row)
+    source.phaseControl.addEventListener('change', editor.syncPhase)
+}
+
 initializeModelLists()
 initializeSchedules()
 document.querySelectorAll('[data-simple-model-table]').forEach(editor => {
@@ -1402,6 +1511,9 @@ form.addEventListener('submit', event => {
     }
 
     let firstInvalid = null
+    for (const editor of phaseEditors) {
+        if (!editor.syncPhase()) firstInvalid ||= editor
+    }
     document.querySelectorAll('[data-simple-model-table]').forEach(editor => {
         if (!syncSchemaEditor(editor)) firstInvalid ||= editor
     })

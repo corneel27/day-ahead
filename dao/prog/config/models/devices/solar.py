@@ -16,6 +16,8 @@ from pydantic import (
 )
 
 from ..base import EntityId
+from ..historical_measurement import HistoricalMeasurement
+from ..phase import PhaseConnection
 
 
 class _SolarStringBase(BaseModel):
@@ -108,6 +110,27 @@ _String = TypeVar("_String", bound=_SolarStringBase)
 # The schema generation workflow runs on Python 3.11.
 class _SolarConfigBase(BaseModel, Generic[_String]):  # noqa: UP046
     """Solar panel configuration."""
+
+    historical_measurement: HistoricalMeasurement | None = Field(
+        default=None,
+        description="Optional historical AC measurement",
+        json_schema_extra={
+            "x-ui-section": "Phase Connection",
+            "x-help": "Historical device measurements for calculated phase baseload. "
+                      "Use either a total sensor with known phase allocation or "
+                      "individual phase sensors. Configure only physical AC flows; "
+                      "do not include internal DC flows or overlapping meters.",
+        },
+    )
+
+    phase_connection: PhaseConnection | None = Field(
+        default=None,
+        description='Optional physical AC connection for phase planning',
+        json_schema_extra={
+            'x-ui-section': 'Phase Connection',
+            'x-help': 'Configure the physical AC connection of this AC-coupled solar installation. Existing solar forecasts are used. For DC-coupled solar nested under a battery, configure only the battery inverter AC connection; this solar field is not used for a separate phase flow. Without a mapping, the device is not individually included in the grid phase balance.',
+        },
+    )
 
     name: str = Field(
         description="Solar installation name/identifier",

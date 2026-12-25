@@ -589,6 +589,9 @@ class DaBase(hass.Hass):
 
         report = Report()
         report.calc_save_baseloads()
+        from dao.prog.phase_history_runtime import refresh_scheduled_profile
+
+        refresh_scheduled_profile(report.config, report.db_ha, report.time_zone)
 
     def calc_solar_predictions(
         self,

@@ -70,6 +70,36 @@
       "additionalProperties": true,
       "description": "Battery configuration for optimization.",
       "properties": {
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical AC connection for phase planning",
+          "x-help": "Configure the AC-side connection of the battery inverter, including hybrid inverters. Charging and discharging both use this connection. DC-coupled solar is included through the inverter AC flow; do not model its internal DC power as a separate grid phase. Without a mapping, the device is not individually included in the grid phase balance.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase Connection"
+        },
         "name": {
           "description": "Battery name/identifier",
           "title": "Name",
@@ -578,6 +608,36 @@
           "type": "boolean",
           "x-help": "Enable hot water boiler optimization. Set to true to include boiler in optimization, false to disable."
         },
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical AC connection for phase planning",
+          "x-help": "Configure the electrical connection of the boiler. For a heat pump shared with space heating, configure its connection under heating. The boiler inherits that connection for DHW when its own mapping is omitted. If both mappings are supplied, they must agree. Without an explicit or inherited mapping, the boiler is not included in the grid phase balance.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase Connection"
+        },
         "entity_actual_temp": {
           "$ref": "#/$defs/EntityId",
           "description": "HA entity for actual water temperature",
@@ -759,6 +819,191 @@
       "x-icon": "water-boiler",
       "x-order": 5,
       "x-ui-group": "Heating"
+    },
+    "ChargerConfig": {
+      "additionalProperties": false,
+      "description": "Physical wiring and current limit: independent of the connected EV.",
+      "properties": {
+        "id": {
+          "description": "Unique physical charger identifier",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string",
+          "x-help": "Choose a unique identifier for this physical charger. Use the same identifier in the EV configuration field `charger`.",
+          "x-ui-section": "General",
+          "x-validation-hint": "Non-empty and unique among chargers"
+        },
+        "max_current": {
+          "description": "Maximum charging current per active phase",
+          "exclusiveMinimum": 0,
+          "title": "Max Current",
+          "type": "number",
+          "x-help": "Maximum configured current on each active charger terminal, not the sum over three phases. Use the installed charger and circuit rating. Example: 16 A per phase.",
+          "x-ui-section": "Power Configuration",
+          "x-unit": "A",
+          "x-validation-hint": "Finite; greater than 0 and at most 1000 A"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional charger group name",
+          "title": "Group",
+          "x-help": "Reference a group in `charger_groups` to limit the combined charging current of chargers sharing an electrical constraint. Omit for an independent charger.",
+          "x-ui-section": "General",
+          "x-validation-hint": "Must reference an existing charger group if set"
+        },
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_mapping": {
+          "anyOf": [
+            {
+              "maxItems": 1,
+              "minItems": 1,
+              "prefixItems": [
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "L1",
+                    "L2",
+                    "L3"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "default": [
+            "L1",
+            "L2",
+            "L3"
+          ],
+          "description": "Physical charger connection",
+          "title": "Phase Mapping",
+          "x-help": "A single entry such as `[\"L2\"]` connects the only terminal (L1) to grid L2. This limits even a three-phase EV to single-phase charging. For three-phase wiring the list is ordered by charger input terminal. For example, `[\"L2\", \"L3\", \"L1\"]` maps charger terminal L1 to grid L2, terminal L2 to grid L3, and terminal L3 to grid L1. Default is `[\"L1\", \"L2\", \"L3\"]`.",
+          "x-ui-section": "Phase Connection",
+          "x-validation-hint": "One grid phase or all three in terminal order"
+        },
+        "single_phase_terminal": {
+          "default": "L1",
+          "description": "Input terminal used for single-phase charging",
+          "enum": [
+            "L1",
+            "L2",
+            "L3"
+          ],
+          "title": "Single Phase Terminal",
+          "type": "string",
+          "x-help": "Defaults to charger terminal L1, i.e. the first entry of `phase_mapping`. Specify L2 or L3 only when the charger uses that input terminal for single-phase charging. This is a fixed mapping; automatic phase selection and dynamic phase switching are not modeled.",
+          "x-ui-section": "Phase Connection",
+          "x-validation-hint": "L1, L2 or L3"
+        }
+      },
+      "required": [
+        "id",
+        "max_current"
+      ],
+      "title": "ChargerConfig",
+      "type": "object",
+      "x-help": "Physical charger wiring and current limits. EV configurations reference its unique ID.",
+      "x-icon": "ev-plug",
+      "x-ui-group": "Devices"
+    },
+    "ChargerGroupConfig": {
+      "additionalProperties": false,
+      "description": "Aggregate simultaneous EV charging current cap for each physical phase.",
+      "properties": {
+        "name": {
+          "description": "Unique charger group name",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string",
+          "x-help": "Identify a shared electrical limit for a set of chargers. Reference this name in each participating charger using `group`.",
+          "x-ui-section": "General",
+          "x-validation-hint": "Non-empty and unique among charger groups"
+        },
+        "max_current_per_phase": {
+          "description": "Combined charging current limit on grid phases L1, L2, L3",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Max Current Per Phase",
+          "type": "array",
+          "x-help": "Limit the simultaneous charging current of the chargers in this group. Entries are in physical grid phase order, not charger terminal order. Example: `[25, 25, 25]`. These are charging-only limits, independent of the optional grid import/export limits.",
+          "x-ui-section": "Power Configuration",
+          "x-unit": "A",
+          "x-validation-hint": "Three finite values; each greater than 0 and at most 1000 A"
+        }
+      },
+      "required": [
+        "name",
+        "max_current_per_phase"
+      ],
+      "title": "ChargerGroupConfig",
+      "type": "object",
+      "x-help": "Shared current limits for chargers on the same electrical group. Does not limit other devices or provide real-time protection.",
+      "x-icon": "ev-plug",
+      "x-ui-group": "Devices"
     },
     "CopTemperaturePoint": {
       "description": "Point of the COP temperature curve: a COP factor at an outdoor temperature.",
@@ -1054,6 +1299,30 @@
       "x-order": 10,
       "x-ui-group": "Integration"
     },
+    "DirectionalEnergy": {
+      "additionalProperties": false,
+      "description": "Two nonnegative measurements forming signed import minus export.",
+      "properties": {
+        "entity_import": {
+          "$ref": "#/$defs/EntityId",
+          "description": "Nonnegative import energy or power sensor",
+          "x-ui-widget-filter": "sensor",
+          "title": "Entity Import"
+        },
+        "entity_export": {
+          "$ref": "#/$defs/EntityId",
+          "description": "Nonnegative export energy or power sensor",
+          "x-ui-widget-filter": "sensor",
+          "title": "Entity Export"
+        }
+      },
+      "required": [
+        "entity_import",
+        "entity_export"
+      ],
+      "title": "DirectionalEnergy",
+      "type": "object"
+    },
     "EVChargeScheduler": {
       "additionalProperties": true,
       "description": "EV charge scheduling configuration.",
@@ -1188,6 +1457,22 @@
           "x-help": "Home Assistant device tracker entity to detect if vehicle is home. Charging is only scheduled when vehicle is at home location.",
           "x-ui-widget-filter": "device_tracker",
           "title": "Entity Position"
+        },
+        "charger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical charger identifier",
+          "title": "Charger",
+          "x-help": "Reference the charger `id` in the top-level `chargers` list. A configured charger enables phase-aware charging and best-feasible charging targets if the full target is not attainable. Omit to keep legacy EV planning. A physical charger may be assigned to only one configured EV.",
+          "x-ui-section": "General",
+          "x-validation-hint": "Must reference an existing charger; no duplicate EV assignment"
         },
         "charge_three_phase": {
           "$ref": "#/$defs/FlexBool",
@@ -1453,14 +1738,45 @@
       "properties": {
         "max_power": {
           "default": 17,
-          "description": "Maximum grid power in kW",
+          "description": "Maximum total grid power in kW",
           "exclusiveMinimum": 0,
           "title": "Max Power",
           "type": "number",
-          "x-help": "Maximum power available from grid connection in kilowatts. Based on your main fuse/circuit breaker rating. Typical residential: 1-phase=7.4kW (32A), 3-phase=17kW (25A) or 25kW (35A). Prevents optimization from exceeding grid capacity.",
+          "x-help": "Existing limit on total modeled grid import and export power. Typical residential nominal capacities: 1 x 32 A = 7.36 kW; 3 x 25 A = 17.25 kW; 3 x 35 A = 24.15 kW. This does not independently limit individual phase currents. Configure phase_limits for that purpose. Neither planning constraint replaces real-time load balancing or electrical protection.",
+          "x-ui-section": "Power Configuration",
           "x-ui-step": 0.1,
           "x-unit": "kW",
-          "x-validation-hint": "Must be > 0"
+          "x-validation-hint": "Must be greater than 0; choose for the installed grid connection"
+        },
+        "phase_history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GridPhaseHistory"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical measurements of physical grid phases",
+          "x-help": "Historical net AC measurements by grid phase. Optional history_start excludes measurements from earlier wiring or metering configurations. Leave unset for existing planning.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase History"
+        },
+        "phase_limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GridPhaseLimits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional per-phase import and export current limits",
+          "x-help": "Enable phase-aware grid planning for mapped AC devices. Uses existing production forecasts and scheduled power. Reserve current for unmodeled loads and generation. Omitting this setting preserves the existing total grid power planning; separately configured charger/group limits still apply. Planning only, not electrical protection.",
+          "x-ui-section": "Power Configuration",
+          "title": "Phase Limits"
         },
         "entity_balance_switch": {
           "anyOf": [
@@ -1494,9 +1810,142 @@
       },
       "title": "GridConfig",
       "type": "object",
-      "x-help": "# Grid Connection Configuration\n\nDefine electrical grid connection limits to prevent overload.\n\n## Maximum Grid Power\n\nBased on your main fuse/circuit breaker:\n- **1-phase 32A**: 7.4 kW (32A × 230V)\n- **3-phase 25A**: 17.3 kW (25A × 230V × 3)\n- **3-phase 35A**: 24.2 kW (35A × 230V × 3)\n\n## Why This Matters\n\nOptimizer ensures combined consumption never exceeds this limit:\n- Prevents main fuse from tripping\n- Ensures legal compliance with grid connection\n- Coordinates multiple high-power devices (EV, heat pump, boiler)\n\n## Tips\n\n- Check your electrical panel for fuse/breaker rating\n- Account for baseload when calculating available power\n- System will prioritize loads within this constraint\n- Consider upgrade if frequently hitting limits\n",
+      "x-help": "# Grid Connection Configuration\n\nDefine electrical grid connection limits to prevent overload.\n\n## Maximum Grid Power\n\nBased on your main fuse/circuit breaker:\n- **1-phase 32A**: 7.4 kW (32A × 230V)\n- **3-phase 25A**: 17.3 kW (25A × 230V × 3)\n- **3-phase 35A**: 24.2 kW (35A × 230V × 3)\n\n## Why This Matters\n\nThe optimizer constrains modeled total grid power and coordinates high-power devices (EV, heat pump, boiler).\nOptional phase limits add constraints for mapped devices on individual phases.\nForecast and scheduling constraints do not guarantee actual current limits or replace electrical protection.\n\n## Tips\n\n- Check your electrical panel for fuse/breaker rating\n- Account for baseload when calculating available power\n- System will prioritize loads within this constraint\n- Consider upgrade if frequently hitting limits\n",
       "x-icon": "transmission-tower",
       "x-order": 12,
+      "x-ui-group": "Energy"
+    },
+    "GridPhaseHistory": {
+      "additionalProperties": false,
+      "description": "Historical signed active power/energy at the grid connection.",
+      "properties": {
+        "per_phase": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EntityId"
+              },
+              {
+                "$ref": "#/$defs/DirectionalEnergy"
+              }
+            ]
+          },
+          "description": "Grid measurements by physical phase",
+          "maxProperties": 3,
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "title": "Per Phase",
+          "type": "object",
+          "x-help": "Positive import, negative export. Use a signed power sensor or separate nonnegative import and export sensors for each measured phase."
+        },
+        "history_start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Earliest valid instant for the current phase configuration",
+          "title": "History Start",
+          "x-help": "Optional ISO 8601 timestamp with timezone offset. Exclude history before changes to wiring, metering or physical devices. Only complete subsequent hours can be used."
+        }
+      },
+      "required": [
+        "per_phase"
+      ],
+      "title": "GridPhaseHistory",
+      "type": "object"
+    },
+    "GridPhaseLimits": {
+      "additionalProperties": false,
+      "description": "Nominal per-phase import and export limits for modeled devices.",
+      "properties": {
+        "max_current_per_phase": {
+          "description": "Maximum nominal import and export current on L1, L2, L3",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Max Current Per Phase",
+          "type": "array",
+          "x-help": "Applies to the modeled phase current in both directions. Example: `[25, 25, 25]` for a 3 x 25 A connection; 0 indicates no available capacity on that phase. The existing total grid power limit remains in effect.",
+          "x-ui-section": "Power Configuration",
+          "x-unit": "A",
+          "x-validation-hint": "Three finite values between 0 and 1000 A inclusive"
+        },
+        "auto_max_power": {
+          "default": false,
+          "description": "Derive the total grid power limit from nominal phase currents at 230 V",
+          "title": "Auto Max Power",
+          "type": "boolean",
+          "x-help": "Optional. Overrides grid.max_power while enabled. Reserves are applied separately per phase."
+        },
+        "reserve_current_per_phase": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "description": "Current reserve on L1, L2, L3",
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "title": "Reserve Current Per Phase",
+          "type": "array",
+          "x-help": "Reserve headroom in both import and export directions for unmodeled flows and forecast deviations. Subtracted from the corresponding phase limit. Defaults to zero; choose values appropriate for the installation. This is not a real-time protection margin.",
+          "x-ui-section": "Power Configuration",
+          "x-unit": "A",
+          "x-validation-hint": "Three nonnegative finite values, each no greater than its phase limit"
+        }
+      },
+      "required": [
+        "max_current_per_phase"
+      ],
+      "title": "GridPhaseLimits",
+      "type": "object",
+      "x-help": "Optional per-phase nominal current limits for forecast and scheduled AC flows. Unmapped devices and general household consumption are not distributed over phases automatically.",
+      "x-icon": "transmission-tower",
       "x-ui-group": "Energy"
     },
     "HADataSensor": {
@@ -1781,6 +2230,36 @@
           "type": "boolean",
           "x-help": "Enable heating system optimization. Set to true to include heat pump in optimization, false to disable."
         },
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical AC connection for phase planning",
+          "x-help": "Configure the electrical connection of the heat pump. Existing electrical power settings determine modeled current. Configure the connection here to include space heating in phase planning. A shared DHW boiler can inherit this connection; both mappings must agree if supplied. Without a mapping, the device is not individually included in the grid phase balance.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase Connection"
+        },
         "entity_hp_enabled": {
           "anyOf": [
             {
@@ -2031,6 +2510,64 @@
       "type": "object",
       "x-help": "Define heat pump performance curve by power stages and corresponding COP values. Multiple stages allow accurate modeling of variable-speed compressors."
     },
+    "HistoricalMeasurement": {
+      "additionalProperties": false,
+      "description": "Exactly one measurement representation for a physical AC device.",
+      "properties": {
+        "total": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityId"
+            },
+            {
+              "$ref": "#/$defs/DirectionalEnergy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Total AC energy or power measurement",
+          "title": "Total",
+          "x-help": "Use one total sensor only when the historical phase allocation is known. Consumption and standalone PV production sensors are positive magnitudes; bidirectional AC flows use positive import and negative export."
+        },
+        "per_phase": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityId"
+                  },
+                  {
+                    "$ref": "#/$defs/DirectionalEnergy"
+                  }
+                ]
+              },
+              "maxProperties": 3,
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "L1",
+                  "L2",
+                  "L3"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "AC measurements by phase",
+          "title": "Per Phase",
+          "x-help": "For chargers the keys denote local charger terminals, mapped to grid phases by phase_mapping. For other devices the keys denote physical grid phases. Missing phases are not assumed to be zero."
+        }
+      },
+      "title": "HistoricalMeasurement",
+      "type": "object"
+    },
     "HomeAssistantConfigV3": {
       "additionalProperties": true,
       "description": "Home Assistant connection expressed as an HTTP origin.",
@@ -2087,6 +2624,36 @@
           "type": "array",
           "x-help": "List of available programs with their power profiles. Must include at least one program. Always include an 'off' program with zero power consumption.",
           "x-validation-hint": "At least 1 program required, include 'off' program"
+        },
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical AC connection for phase planning",
+          "x-help": "Configure the physical AC connection of the appliance. The existing 15-minute program profile is used for phase planning, including the highest overlapping power within longer intervals. See optional program peak_power_w for an unknown or underestimated active peak. Without a mapping, the device is not individually included in the grid phase balance.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase Connection"
         },
         "entity_start_window": {
           "$ref": "#/$defs/EntityId",
@@ -2151,7 +2718,7 @@
       "title": "MachineConfig",
       "type": "object",
       "x-docs-url": "https://github.com/corneel27/day-ahead/wiki/Machine-Configuration",
-      "x-help": "# Appliance / Machine Configuration\n\nOptimize operation of flexible load appliances (washing machines, dishwashers, dryers, etc.) based on electricity prices and constraints.\n\n## How It Works\n\nThe system optimizes when to start appliances within time windows:\n1. User sets start window (earliest start) and end window (must finish by)\n2. User selects program (each program has a power profile)\n3. System calculates optimal start time to minimize cost\n4. System writes calculated start time to HA entity\n5. User/automation triggers machine at optimal time\n\n## Programs\n\nEach program defines power consumption over time:\n- **Power profile**: List of watts per time interval\n- **Duration**: Length of power list (e.g., 5 values = 5 hours)\n- **'off' program**: Required, with zero power consumption\n\nExamples:\n- Eco wash: `[1800, 1800, 400, 400, 100]` (5 hours)\n- Quick wash: `[2200, 500, 100]` (3 hours)\n- Off: `[]` or `[0]`\n\n## Time Windows\n\n- **Start window**: Earliest allowed start (e.g., \"now\" or \"20:00\")\n- **End window**: Latest allowed finish (e.g., \"08:00 next day\")\n- System finds cheapest start time within window\n- Machine must complete before end window\n\n## Tips\n\n- Define accurate power profiles for each program\n- Set realistic time windows (at least program duration)\n- Wider time windows = better optimization opportunities\n- Combine with solar production forecasts\n- Use instant start for urgent loads\n- Multiple machines can be optimized together\n",
+      "x-help": "# Appliance / Machine Configuration\n\nOptimize operation of flexible load appliances (washing machines, dishwashers, dryers, etc.) based on electricity prices and constraints.\n\n## How It Works\n\nThe system optimizes when to start appliances within time windows:\n1. User sets start window (earliest start) and end window (must finish by)\n2. User selects program (each program has a power profile)\n3. System calculates optimal start time to minimize cost\n4. System writes calculated start time to HA entity\n5. User/automation triggers machine at optimal time\n\n## Programs\n\nEach program defines power consumption over time:\n- **Power profile**: List of watts per time interval\n- **Duration**: Length of power list (e.g., 5 values = 75 minutes)\n- **'off' program**: Required, with zero power consumption\n\nExamples:\n- Eco wash: `[1800, 1800, 400, 400, 100]` (75 minutes)\n- Quick wash: `[2200, 500, 100]` (45 minutes)\n- Off: `[]` or `[0]`\n\n## Time Windows\n\n- **Start window**: Earliest allowed start (e.g., \"now\" or \"20:00\")\n- **End window**: Latest allowed finish (e.g., \"08:00 next day\")\n- System finds cheapest start time within window\n- Machine must complete before end window\n\n## Tips\n\n- Define accurate power profiles for each program\n- Set realistic time windows (at least program duration)\n- Wider time windows = better optimization opportunities\n- Combine with solar production forecasts\n- Use instant start for urgent loads\n- Multiple machines can be optimized together\n",
       "x-icon": "washing-machine",
       "x-order": 6,
       "x-ui-group": "Devices"
@@ -2167,16 +2734,35 @@
           "x-help": "Descriptive name for this program. Examples: 'eco', 'quick wash', 'intensive', 'off'. Must include an 'off' program with zero power."
         },
         "power": {
-          "description": "Power consumption in watts for each time interval",
+          "description": "Power consumption in watts for each 15-minute program step",
           "items": {
             "type": "number",
             "x-ui-step": 100
           },
           "title": "Power",
           "type": "array",
-          "x-help": "Power profile as list of watts per time interval. Length defines program duration. Example: [2000, 2000, 500, 500, 100] for 5-hour wash cycle.",
+          "x-help": "Power profile as watts per 15-minute step. Length defines duration. Example: [2000, 2000, 500, 500, 100] for a 75-minute program.",
+          "x-ui-section": "Machine Specifications",
           "x-unit": "W",
-          "x-validation-hint": "List of power values, one per interval (typically 1h each)"
+          "x-validation-hint": "List of power values, one per 15-minute step"
+        },
+        "peak_power_w": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional active peak power for the entire program",
+          "title": "Peak Power W",
+          "x-help": "Use only when the existing 15-minute power profile does not adequately describe the active peak power. If configured, the optimizer reserves this power for phase import planning throughout the program. The original profile remains the basis for energy and cost calculations. Omit for normal profile-based planning.",
+          "x-ui-section": "Power Configuration",
+          "x-unit": "W",
+          "x-validation-hint": "Finite and nonnegative; not below the maximum profile value; a positive peak requires a nonempty profile"
         }
       },
       "required": [
@@ -2428,6 +3014,84 @@
       "title": "OptimizeConfig",
       "type": "object",
       "x-ui-group": "Optimization"
+    },
+    "PhaseConnection": {
+      "additionalProperties": false,
+      "description": "Physical AC phases of a device; active power is in kW.\n\nLine-to-neutral: separate 230 V loads, equal shares unless specified.\nLine-to-line: a single 400 V load, same current magnitude in both lines.\nBalanced three-phase consumers can use three equal line-to-neutral shares.\nThis is a conservative magnitude budget, not a phasor or neutral model.",
+      "properties": {
+        "phases": {
+          "description": "Physical grid phases used by the device",
+          "items": {
+            "enum": [
+              "L1",
+              "L2",
+              "L3"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Phases",
+          "type": "array",
+          "x-help": "List the actual grid phases used by the AC device. Examples: `[\"L2\"]` for a single-phase device and `[\"L1\", \"L2\", \"L3\"]` for a balanced three-phase device.",
+          "x-ui-section": "Phase Connection",
+          "x-validation-hint": "One to three distinct entries, L1, L2 or L3"
+        },
+        "connection": {
+          "default": "line_to_neutral",
+          "description": "AC connection type",
+          "enum": [
+            "line_to_neutral",
+            "line_to_line"
+          ],
+          "title": "Connection",
+          "type": "string",
+          "x-help": "Use `line_to_neutral` (default) for 230 V phase-to-neutral loads or balanced three-phase devices with equal power distribution. Use `line_to_line` for a single 400 V load connected between two phases. Nominal voltages are used for planning.",
+          "x-ui-section": "Phase Connection",
+          "x-validation-hint": "line_to_neutral or line_to_line; the latter requires exactly two phases and no power_fractions"
+        },
+        "power_fractions": {
+          "anyOf": [
+            {
+              "items": {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fraction of total active power on each configured phase",
+          "title": "Power Fractions",
+          "x-help": "Optional unequal power distribution for line-to-neutral devices, in the same order as `phases`. Equal shares are assumed when omitted. Example: `[0.6, 0.4]` for a two-phase device with separate phase-to-neutral loads. Not applicable to line-to-line connections.",
+          "x-ui-section": "Phase Connection",
+          "x-unit": "ratio",
+          "x-validation-hint": "Each finite fraction greater than 0 and at most 1; match the number of phases and sum to 1"
+        },
+        "power_factor": {
+          "default": 1.0,
+          "description": "Nominal electrical power factor",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Power Factor",
+          "type": "number",
+          "x-help": "Ratio of active power to apparent power. Defaults to 1. For non-unity power factor or a line-to-line connection, current compensation uses conservative magnitude bounds rather than assuming opposing currents cancel. Not a full AC phasor or neutral-current model.",
+          "x-ui-section": "Phase Connection",
+          "x-unit": "ratio",
+          "x-validation-hint": "Finite; greater than 0 and at most 1"
+        }
+      },
+      "required": [
+        "phases"
+      ],
+      "title": "PhaseConnection",
+      "type": "object",
+      "x-help": "Shared AC wiring model for explicitly mapped devices. Uses nominal voltages and conservative current bounds for phase planning, not electrical protection.",
+      "x-ui-group": "Devices"
     },
     "PricePrediction": {
       "properties": {
@@ -2931,6 +3595,36 @@
       "additionalProperties": true,
       "description": "Solar panel configuration.",
       "properties": {
+        "historical_measurement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistoricalMeasurement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional historical AC measurement",
+          "x-help": "Historical device measurements for calculated phase baseload. Use either a total sensor with known phase allocation or individual phase sensors. Configure only physical AC flows; do not include internal DC flows or overlapping meters.",
+          "x-ui-section": "Phase Connection",
+          "title": "Historical Measurement"
+        },
+        "phase_connection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseConnection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional physical AC connection for phase planning",
+          "x-help": "Configure the physical AC connection of this AC-coupled solar installation. Existing solar forecasts are used. For DC-coupled solar nested under a battery, configure only the battery inverter AC connection; this solar field is not used for a separate phase flow. Without a mapping, the device is not individually included in the grid phase balance.",
+          "x-ui-section": "Phase Connection",
+          "title": "Phase Connection"
+        },
         "name": {
           "description": "Solar installation name/identifier",
           "title": "Name",
@@ -3363,6 +4057,26 @@
       },
       "title": "Electric Vehicle",
       "type": "array"
+    },
+    "chargers": {
+      "description": "Optional physical EV chargers",
+      "items": {
+        "$ref": "#/$defs/ChargerConfig"
+      },
+      "title": "Chargers",
+      "type": "array",
+      "x-help": "Configure each physical charger independently of the EV, including its current limit, fixed phase mapping and optional shared group. Link an EV by setting its charger field.",
+      "x-ui-section": "Chargers"
+    },
+    "charger_groups": {
+      "description": "Optional shared EV charging current limits",
+      "items": {
+        "$ref": "#/$defs/ChargerGroupConfig"
+      },
+      "title": "Charger Groups",
+      "type": "array",
+      "x-help": "Define independent groups of chargers with a shared current limit per physical grid phase. Group constraints and individual charger limits are applied even when grid.phase_limits is omitted.",
+      "x-ui-section": "Charger Groups"
     },
     "machines": {
       "description": "Appliance/machine configurations",

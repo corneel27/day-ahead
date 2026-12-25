@@ -91,6 +91,20 @@ jobs:
           pip install -r dao/requirements.txt
           pip install pytest
 
+      - name: Run phase-aware solver regressions
+        timeout-minutes: 20
+        env:
+          DAO_RUN_SCENARIOS: '1'
+          TZ: UTC
+        run: |
+          python -m pytest -q \
+            dao/tests/prog/test_ev_phase_scenarios.py \
+            dao/tests/prog/test_phase_limits.py \
+            dao/tests/prog/test_phase_history_integration.py \
+            dao/tests/prog/test_machine_phase_loads.py \
+            dao/tests/prog/test_heating_phase_loads.py \
+            dao/tests/prog/test_inverter_phase_loads.py
+
       - name: Solve every scenario and build the report
         # scenario-run asserts the same thing pytest's test_scenario would
         # (same run_scenario() call, same PASS/SKIP gate) and exits non-zero
@@ -136,6 +150,7 @@ jobs:
             dao/tests/prog/test_db_connections.py \
             dao/tests/prog/test_degree_days.py \
             dao/tests/prog/test_ev_schedule.py \
+            dao/tests/prog/test_ev_interval_timing.py \
             dao/tests/prog/test_ha_write_failures.py \
             dao/tests/prog/test_ha_data_query.py \
             dao/tests/prog/test_solar_defaults.py \

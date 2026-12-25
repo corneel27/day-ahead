@@ -250,11 +250,25 @@ test('configuration search opens collapsed model items and focuses the matching 
   await expect(itemField(battery, 'upper_limit').locator(':is([data-flex-fixed], [data-flex-entity]):enabled')).toBeFocused()
 })
 
-test('a section containing only a vehicle list opens directly to its controls', async ({ page }) => {
+test('a section containing only a machine list opens directly to its controls', async ({ page }) => {
+  const machines = list(page, ['machines'])
+  const section = page.locator('#config-accordion > details').filter({ has: machines })
+  await section.locator(':scope > summary').click()
+  await expect(machines).toBeVisible()
+  await expect(section.locator('details.config-subsection')).toHaveCount(0)
+})
+
+test('EV groups vehicles, chargers and charger groups in separate subsections', async ({ page }) => {
   const ev = page.locator('#config-accordion > details').filter({ has: page.locator('summary > span', { hasText: /^EV$/ }) })
   await ev.locator(':scope > summary').click()
-  await expect(list(page, ['electric_vehicle'])).toBeVisible()
-  await expect(ev.locator('summary').filter({ hasText: /^Electric vehicle$/ })).toHaveCount(0)
+  for (const [key, label] of [['electric_vehicle', 'Electric vehicle'], ['chargers', 'Chargers'], ['charger_groups', 'Charger groups']]) {
+    const controls = list(page, [key])
+    const section = ev.locator('details.config-subsection').filter({ has: controls })
+    const heading = section.locator(':scope > summary')
+    await expect(heading).toContainText(label)
+    await heading.click()
+    await expect(controls).toBeVisible()
+  }
 })
 
 test('EV capacity displays its unit', async ({ page }) => {
