@@ -11,6 +11,7 @@ Tier C objective-baseline comparison as one of its expect keys.
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import logging
 import os
@@ -220,7 +221,10 @@ def run_scenario(
             dacalc = DaCalc(str(tmp_opts))
             dacalc._debug_capture_vars = True
             try:
-                dacalc.calc_optimum(_start_dt=start)
+                calculation_start = start + dt.timedelta(
+                    seconds=scenario.start_offset_seconds
+                )
+                dacalc.calc_optimum(_start_dt=calculation_start)
             except da_debug.SnapshotMiss as miss:
                 return ScenarioResult(
                     scenario.id, scenario.description, STATUS_ERROR,

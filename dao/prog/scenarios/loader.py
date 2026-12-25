@@ -14,7 +14,7 @@ from .model import KNOWN_EXPECT_KEYS, Scenario
 from .vocabulary import VocabularyError, parse_start
 
 _TOP_KEYS = {
-    "id", "description", "start",
+    "id", "description", "start", "start_offset_seconds",
     "prices", "solar", "baseload", "temp", "heatpump_hours",
     "states", "config_patch", "options", "ev", "expect",
     "skip", "skip_reason",
@@ -44,6 +44,10 @@ def parse_scenario(obj: dict, *, source_file: str = "") -> Scenario:
         parse_start(obj["start"])
     except VocabularyError as ex:
         raise ScenarioLoadError(f"[{sid}] {ex}") from ex
+
+    offset = obj.get("start_offset_seconds", 0)
+    _require(type(offset) is int and 0 <= offset < 840,
+             f"[{sid}] start_offset_seconds must be an integer from 0 to 839")
 
     prices = obj.get("prices", {})
     _require(isinstance(prices, dict) and "cons" in prices,
@@ -114,6 +118,7 @@ def parse_scenario(obj: dict, *, source_file: str = "") -> Scenario:
         id=sid,
         description=obj["description"],
         start=obj["start"],
+        start_offset_seconds=offset,
         prices_cons=[float(x) for x in cons],
         prices_prod=[float(x) for x in prod] if prod is not None else None,
         prices_pred_cons=[float(x) for x in pred_cons],
