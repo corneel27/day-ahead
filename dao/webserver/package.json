@@ -10,7 +10,7 @@
     "tom-select": "^2.7.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@popperjs/core": "^2.11.8",
     "bootstrap": "6.0.0-alpha.2",
     "bootstrap-icons": "^1.13.2",
