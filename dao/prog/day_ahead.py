@@ -2844,43 +2844,45 @@ class DaCalc(DaBase):
                 planned_start_dt
             )  # de planning van de vorige geslaagde run
             ma_planned_end_dt.append(planned_end_dt)
-            lock_entity = self.machines[m].entity_plan_locked
-            if lock_entity:
+            entity_machine_plan_locked = self.machines[m].entity_plan_locked
+            plan_lock_state = "off"
+            if entity_machine_plan_locked:
                 try:
-                    lock_state = self.get_state(lock_entity).state
+                    plan_lock_state = self.get_state(entity_machine_plan_locked).state
                 except Exception:
-                    logging.exception("Cannot read machine plan lock %s", lock_entity)
-                    lock_state = None
-                if lock_state != "off":
-                    if lock_state != "on":
-                        logging.warning("Preserving plan: %s is %r", lock_entity, lock_state)
-                    if planned_end_dt <= start_dt:
+                    logging.exception("Cannot read %s, preserving machine plan", entity_machine_plan_locked)
+                    plan_lock_state = None
+                else:
+                    if plan_lock_state not in ("on", "off"):
                         logging.warning(
-                            "Locked plan for %s has ended (%s); turn off %s to allow new scheduling",
-                            ma_name[m], planned_end_dt, lock_entity,
+                            "Preserving plan: %s is %r", entity_machine_plan_locked, plan_lock_state
                         )
-                    # Keep the existing timestamps read-only, including during dispatch.
-                    ma_entity_plan_start[m] = None
-                    ma_entity_plan_end[m] = None
 
-                    # A future commitment has exactly one feasible start. Once
-                    # started, only the remaining load of the old plan is needed.
-                    steps = RL[m] if start_dt < planned_start_dt < planned_end_dt else 0
-                    KW.append(steps)
-                    R.append(int(steps > 0))
-                    ma_kw_dt.append([
-                        planned_start_dt + dt.timedelta(minutes=15 * k)
-                        for k in range(steps)
-                    ])
-                    # Use the existing overlap integration for all intervals,
-                    # including starts between quarter hours. Do not count the
-                    # fixed candidate again as flexible consumption.
-                    ma_uur_kw.append([[] for _ in range(U)])
-                    logging.info(
-                        "Locked plan for %s: %s to %s",
-                        ma_name[m], planned_start_dt, planned_end_dt,
+            if plan_lock_state != "off":
+                if planned_end_dt <= start_dt:
+                    logging.warning(
+                        "Locked plan for %s has ended (%s); turn off %s to allow new scheduling",
+                        ma_name[m], planned_end_dt, entity_machine_plan_locked,
                     )
-                    continue
+                # Prevent dispatch from overwriting the saved times.
+                ma_entity_plan_start[m] = None
+                ma_entity_plan_end[m] = None
+
+                # Only a future run needs a fixed start in the model.
+                kw_num = RL[m] if start_dt < planned_start_dt < planned_end_dt else 0
+                KW.append(kw_num)
+                R.append(int(kw_num > 0))
+                ma_kw_dt.append([
+                    planned_start_dt + dt.timedelta(minutes=15 * kw)
+                    for kw in range(kw_num)
+                ])
+                # Count the load only through overlap with the saved plan.
+                ma_uur_kw.append([[] for _ in range(U)])
+                logging.info(
+                    "Locked plan for %s: %s to %s",
+                    ma_name[m], planned_start_dt, planned_end_dt,
+                )
+                continue
 
             start_opt = start_dt  # now
             # ready_ma_dt = uur[U - 1] # het laatste moment van planningshorizon
@@ -3155,13 +3157,10 @@ class DaCalc(DaBase):
                 )
             for u in range(U):
                 if len(ma_uur_kw[m][u]) == 0:
-                    # er zijn geen "window" kwartieren in dit uur
-                    # Use the actual model interval, including hourly price
-                    # predictions and the shortened first interval.
+                    # Account for the partial first interval and hourly predictions.
                     start_interval_dt = max(tijd[u], start_dt)
                     end_interval_dt = start_interval_dt + dt.timedelta(hours=hour_fraction[u])
                     if (
-                        # het verbruik uit een eerdere planning berekenen en meenemen
                         ma_planned_start_dt[m] < end_interval_dt
                         and ma_planned_end_dt[m] > start_interval_dt
                     ):
