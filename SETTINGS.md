@@ -689,7 +689,7 @@ Receives the calculated program end time. Useful for notifications and planning.
 
 **`entity_plan_locked`**
 
-Useful when a delay timer has already been set manually on an appliance and subsequent optimizations must preserve its schedule. Use an input_boolean, switch or binary_sensor with on/off states. Turn on after saving both calculated times. Keep the selected program unchanged until completion. Only an explicit off releases the lock. A locked plan takes precedence over instant start and will not repeat the next day.
+Useful when a delay timer has already been set manually on an appliance and subsequent optimizations must preserve its schedule. Use an input_boolean, switch or binary_sensor with on/off states. Turn on after saving both calculated times. Keep the selected program unchanged until completion. Only an explicit off releases the lock. A locked plan takes precedence over instant start and will not repeat the next day. Use a Home Assistant automation to release the lock after completion, for example at the calculated end time if it reliably matches the actual end.
 
 **`entity_instant_start`**
 

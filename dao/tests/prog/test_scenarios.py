@@ -298,9 +298,19 @@ def test_boiler_starts_counts_in_window_and_whole_horizon():
 
 
 @_SKIP
-@pytest.mark.parametrize("lock", ["off", "on", "unavailable"])
-def test_machine_plan_lock(monkeypatch, lock):
-    """The same price drop should only move a flexible machine."""
+@pytest.mark.parametrize(("lock", "case"), [
+    ("off", "quarter"),
+    ("on", "quarter"),
+    ("unavailable", "quarter"),
+    ("on", "transition"),
+    ("on", "hourly"),
+    ("unavailable", "hourly"),
+    ("on", "running"),
+    ("on", "expired"),
+    ("unavailable", "expired"),
+])
+def test_machine_plan_lock(monkeypatch, tmp_path, lock, case):
+    """Preserve locked schedules and account for all overlapping energy."""
     import da_debug
 
     from dao.prog.scenarios.runner import run_scenario
@@ -315,11 +325,26 @@ def test_machine_plan_lock(monkeypatch, lock):
         "entity_calculated_end": "input_datetime.end",
         "entity_plan_locked": "input_boolean.lock",
     }
+    # Six hours of day-ahead prices from 07:00, then hourly predictions
+    # from 13:00 to 16:00 in the mixed-resolution cases.
+    planned_start, planned_end = {
+        "quarter": ("08:07", "09:07"),
+        "transition": ("12:52", "13:52"),
+        "hourly": ("14:07", "15:07"),
+        "running": ("06:37", "07:37"),
+        "expired": ("06:00", "07:00"),
+    }[case]
+    mixed = case in ("transition", "hourly")
+    if case == "expired":
+        machine["entity_instant_start"] = "input_boolean.instant_start"
     scenario = parse_scenario({
         "id": "washer-lock",
-        "description": "An existing 08:07 plan and a cheaper hour at 10:00",
+        "description": f"Machine plan lock: {lock}, {case}",
         "start": "2026-01-14 07:00",
-        "prices": {"cons": [0.40, 0.40, 0.40, 0.05, 0.40, 0.40]},
+        "prices": {
+            "cons": [0.40, 0.40, 0.40, 0.05, 0.40, 0.40],
+            **({"predicted": {"cons": [0.05, 0.05, 0.05]}} if mixed else {}),
+        },
         "config_patch": {
             "machines": [machine],
             "battery": [],
@@ -333,9 +358,10 @@ def test_machine_plan_lock(monkeypatch, lock):
                 "input_datetime.deadline": "12:00:00",
             } if lock == "off" else {}),
             "input_select.wash": "wash",
-            "input_datetime.start": "2026-01-14 08:07:00",
-            "input_datetime.end": "2026-01-14 09:07:00",
+            "input_datetime.start": f"2026-01-14 {planned_start}:00",
+            "input_datetime.end": f"2026-01-14 {planned_end}:00",
             "input_boolean.lock": lock,
+            **({"input_boolean.instant_start": "on"} if case == "expired" else {}),
         },
         "expect": {"solved": True},
     })
@@ -348,17 +374,26 @@ def test_machine_plan_lock(monkeypatch, lock):
         return original(local_vars)
 
     monkeypatch.setattr(da_debug, "build_var_registry", capture)
-    result = run_scenario(scenario)
+    result = run_scenario(scenario, report_dir=tmp_path)
     assert result.ok, result.failures
 
-    expected = [0.0] * 24
+    expected = [0.0] * (27 if mixed else 24)
     if lock == "off":
         expected[12:16] = [0.30] * 4
         assert captured["ma_entity_plan_start"] == ["input_datetime.start"]
         assert captured["ma_entity_plan_end"] == ["input_datetime.end"]
     else:
-        # Eight minutes in the first quarter, seven in the last.
-        expected[4:9] = [0.16, 0.30, 0.30, 0.30, 0.14]
+        if case == "quarter":
+            # Eight minutes in the first quarter, seven in the last.
+            expected[4:9] = [0.16, 0.30, 0.30, 0.30, 0.14]
+        elif case == "transition":
+            # Eight minutes in the last fixed quarter, 52 in the first predicted hour.
+            expected[23:25] = [0.16, 1.04]
+        elif case == "hourly":
+            # 53 minutes in the first occupied hour, seven in the next.
+            expected[25:27] = [1.06, 0.14]
+        elif case == "running":
+            expected[:3] = [0.30, 0.30, 0.14]
         assert captured["ma_entity_plan_start"] == [None]
         assert captured["ma_entity_plan_end"] == [None]
     assert [v.x for v in captured["c_ma_u"][0]] == pytest.approx(expected, abs=1e-6)
@@ -367,6 +402,9 @@ def test_machine_plan_lock(monkeypatch, lock):
         for draw, feed, base in zip(captured["c_l"], captured["c_t"], captured["b_l"], strict=True)
     ]
     assert net_load == pytest.approx(expected, abs=1e-6)
+    assert result.log_path is not None
+    warning = "Locked plan for washer has ended"
+    assert (warning in Path(result.log_path).read_text()) == (case == "expired")
 
 
 def _corpus_ids():

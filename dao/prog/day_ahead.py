@@ -2854,6 +2854,11 @@ class DaCalc(DaBase):
                 if lock_state != "off":
                     if lock_state != "on":
                         logging.warning("Preserving plan: %s is %r", lock_entity, lock_state)
+                    if planned_end_dt <= start_dt:
+                        logging.warning(
+                            "Locked plan for %s has ended (%s); turn off %s to allow new scheduling",
+                            ma_name[m], planned_end_dt, lock_entity,
+                        )
                     # Keep the existing timestamps read-only, including during dispatch.
                     ma_entity_plan_start[m] = None
                     ma_entity_plan_end[m] = None
@@ -3151,17 +3156,16 @@ class DaCalc(DaBase):
             for u in range(U):
                 if len(ma_uur_kw[m][u]) == 0:
                     # er zijn geen "window" kwartieren in dit uur
+                    # Use the actual model interval, including hourly price
+                    # predictions and the shortened first interval.
+                    start_interval_dt = max(tijd[u], start_dt)
+                    end_interval_dt = start_interval_dt + dt.timedelta(hours=hour_fraction[u])
                     if (
                         # het verbruik uit een eerdere planning berekenen en meenemen
-                        ma_planned_start_dt[m]
-                        < (tijd[u] + dt.timedelta(minutes=int(self.interval_s / 60)))
-                        and ma_planned_end_dt[m] > tijd[u]
+                        ma_planned_start_dt[m] < end_interval_dt
+                        and ma_planned_end_dt[m] > start_interval_dt
                     ):
                         c_ma_sum = 0
-                        start_interval_dt = max(tijd[u], start_dt)
-                        end_interval_dt = tijd[u] + dt.timedelta(
-                            minutes=int(self.interval_s / 60)
-                        )
                         for kw in range(RL[m]):
                             start_kw_dt = ma_planned_start_dt[m] + dt.timedelta(
                                 minutes=kw * 15
