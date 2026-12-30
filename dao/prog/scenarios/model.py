@@ -29,6 +29,7 @@ KNOWN_EXPECT_KEYS = {
     "no_cross_battery_charge_discharge",
     "heatpump_runs",
     "machine_runs_in_window",
+    "machine_energy_kwh",
     "boiler_starts",
     "boiler_heatpump_exclusive",
     "log_contains",

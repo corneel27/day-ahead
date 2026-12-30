@@ -27,6 +27,7 @@ about which group it belongs to.
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -788,6 +789,31 @@ def _check_machine_runs_in_window(value: dict, ctx: CaseContext) -> CheckResult:
         f"{value['start']}-{value['end']}: {ran}, expected {value.get('runs', True)}"
     )
     return CheckResult("machine_runs_in_window", ok, detail)
+
+
+@case_check("machine_energy_kwh")
+def _check_machine_energy_kwh(value: dict, ctx: CaseContext) -> CheckResult:
+    """Check kWh from a zero-based interval, with zero elsewhere.
+    In isolated scenarios the machine can also be the only net grid load.
+    """
+    name = "machine_energy_kwh"
+    m, names = _resolve_machine_index(value["machine"], ctx.config)
+    mv = ctx.mv
+    if m is None or mv is None or not mv.has("c_ma_u"):
+        return CheckResult(name, False, f"machine {value['machine']!r} missing, configured: {names}")
+    first, values = value["first"], value["values"]
+    expected = [0.0] * len(ctx.grid)
+    if not 0 <= first <= len(expected) - len(values):
+        return CheckResult(name, False, "expected profile outside horizon")
+    expected[first:first + len(values)] = values
+    for u, target in enumerate(expected):
+        actual = {"machine": mv.value("c_ma_u", m, u)}
+        if value.get("match_net_grid"):
+            actual["net grid"] = mv.value("c_l", u) - mv.value("c_t", u)
+        for source, kwh in actual.items():
+            if not math.isclose(kwh, target, abs_tol=1e-6):
+                return CheckResult(name, False, f"{source} interval {u}: {kwh} kWh, expected {target}")
+    return CheckResult(name, True)
 
 
 @case_check("boiler_starts")
