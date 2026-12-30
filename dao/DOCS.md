@@ -1112,6 +1112,11 @@ Per apparaat geef je de volgende instellingen mee:
  zal het berekende begintijdstip van de run van de machinein deze entiteit weergeven. Je kunt dit tijdstip gebruiken als een trigger van een
  automation in HA om het apparaat aan te zetten
  * `entity_calculated_end` (optioneel): idem om het berekende eindstip van de run in HA weer te geven.
+ * `entity_plan_locked` (optioneel) vergrendelt de planning als je bijvoorbeeld de uitgestelde start al op het apparaat hebt ingesteld.
+ Zet deze helper (bijvoorbeeld `input_boolean.machine_plan_locked`) aan nadat DAO beide tijden heeft opgeslagen.
+ Laat het gekozen programma ongewijzigd tot het klaar is. De vergrendeling heeft voorrang op direct starten.
+ DAO controleert de helper opnieuw vlak voor het opslaan. Alleen `off` geeft de planning vrij.
+ Je kunt de helper na afloop met een automatisering in Home Assistant uitzetten.
  
  Opmerkingen:
 1. Het geheel kan er dan (per apparaat/machine) in HA als volgt uitzien:![img_13.png](./images/img_13.png)
