@@ -653,6 +653,7 @@ Examples:
 | `entity_selected_program` | [EntityId](#entityid) | Yes | — | HA entity for selected program |
 | `entity_calculated_start` | [EntityId](#entityid) | Yes | — | HA entity for calculated optimal start time |
 | `entity_calculated_end` | [EntityId](#entityid) | Yes | — | HA entity for calculated end time |
+| `entity_plan_locked` | [EntityId](#entityid) (optional) | No | `null` | Preserve the existing machine schedule while the lock is on |
 | `entity_instant_start` | [EntityId](#entityid) (optional) | No | `null` | HA entity for instant start |
 
 <details>
@@ -685,6 +686,10 @@ Receives the calculated optimal start time. User/automation can use this to trig
 **`entity_calculated_end`**
 
 Receives the calculated program end time. Useful for notifications and planning.
+
+**`entity_plan_locked`**
+
+Lock the schedule when setting an appliance's delay timer manually. Use an input_boolean, switch or binary_sensor (on/off). Enable the lock after DAO saves both times. Keep the program unchanged until completion. The lock overrides instant start and prevents a repeat the next day. Only an explicit off releases it. Use a Home Assistant automation to unlock at the calculated end time if it reliably matches completion.
 
 **`entity_instant_start`**
 

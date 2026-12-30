@@ -1,0 +1,352 @@
+[
+  {
+    "id": "machine-lock-off-quarter",
+    "description": "Machine plan lock: off, quarter",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_datetime.earliest": "08:00:00",
+      "input_datetime.deadline": "12:00:00",
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 08:07:00",
+      "input_datetime.end": "2026-01-14 09:07:00",
+      "input_boolean.lock": "off"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": "Locked plan for washer has ended",
+      "machine_energy_kwh": {"machine": "washer", "first": 12, "values": [0.3, 0.3, 0.3, 0.3], "match_net_grid": true},
+      "log_contains": ["Zou zijn gestart op 2026-01-14 10:00", "Zou klaar zijn op 2026-01-14 11:00"]
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-on-quarter",
+    "description": "Machine plan lock: on, quarter",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 08:07:00",
+      "input_datetime.end": "2026-01-14 09:07:00",
+      "input_boolean.lock": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 4, "values": [0.16, 0.3, 0.3, 0.3, 0.14], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-empty-program",
+    "description": "Warn if a locked machine is switched back to the empty program",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "off",
+      "input_datetime.start": "2026-01-14 08:07:00",
+      "input_datetime.end": "2026-01-14 09:07:00",
+      "input_boolean.lock": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_contains": "Locked plan for washer has no power demand",
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 0, "values": [0.0], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-unavailable-quarter",
+    "description": "Machine plan lock: unavailable, quarter",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 08:07:00",
+      "input_datetime.end": "2026-01-14 09:07:00",
+      "input_boolean.lock": "unavailable"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 4, "values": [0.16, 0.3, 0.3, 0.3, 0.14], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-on-transition",
+    "description": "Machine plan lock: on, transition",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4], "predicted": {"cons": [0.05, 0.05, 0.05]}},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 12:52:00",
+      "input_datetime.end": "2026-01-14 13:52:00",
+      "input_boolean.lock": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 23, "values": [0.16, 1.04], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-on-hourly",
+    "description": "Machine plan lock: on, hourly",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4], "predicted": {"cons": [0.05, 0.05, 0.05]}},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 14:07:00",
+      "input_datetime.end": "2026-01-14 15:07:00",
+      "input_boolean.lock": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 25, "values": [1.06, 0.14], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-unavailable-hourly",
+    "description": "Machine plan lock: unavailable, hourly",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4], "predicted": {"cons": [0.05, 0.05, 0.05]}},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 14:07:00",
+      "input_datetime.end": "2026-01-14 15:07:00",
+      "input_boolean.lock": "unavailable"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 25, "values": [1.06, 0.14], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-on-running",
+    "description": "Machine plan lock: on, running",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 06:37:00",
+      "input_datetime.end": "2026-01-14 07:37:00",
+      "input_boolean.lock": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_not_contains": ["Locked plan for washer has ended", "Zou zijn gestart op", "Zou klaar zijn op"],
+      "machine_energy_kwh": {"machine": "washer", "first": 0, "values": [0.3, 0.3, 0.14], "match_net_grid": true}
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-on-expired",
+    "description": "Machine plan lock: on, expired",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock",
+        "entity_instant_start": "input_boolean.instant_start"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 06:00:00",
+      "input_datetime.end": "2026-01-14 07:00:00",
+      "input_boolean.lock": "on",
+      "input_boolean.instant_start": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_contains": "Locked plan for washer has ended",
+      "machine_energy_kwh": {"machine": "washer", "first": 0, "values": [], "match_net_grid": true},
+      "log_not_contains": ["Zou zijn gestart op", "Zou klaar zijn op"]
+    },
+    "baseload": [0.0]
+  },
+  {
+    "id": "machine-lock-unavailable-expired",
+    "description": "Machine plan lock: unavailable, expired",
+    "start": "2026-01-14 07:00",
+    "prices": {"cons": [0.4, 0.4, 0.4, 0.05, 0.4, 0.4]},
+    "config_patch": {
+      "machines": [{
+        "name": "washer",
+        "programs": [{"name": "off", "power": []}, {"name": "wash", "power": [1200, 1200, 1200, 1200]}],
+        "entity_start_window": "input_datetime.earliest",
+        "entity_end_window": "input_datetime.deadline",
+        "entity_selected_program": "input_select.wash",
+        "entity_calculated_start": "input_datetime.start",
+        "entity_calculated_end": "input_datetime.end",
+        "entity_plan_locked": "input_boolean.lock",
+        "entity_instant_start": "input_boolean.instant_start"
+      }],
+      "battery": [],
+      "electric_vehicle": [],
+      "boiler.boiler_present": false,
+      "heating.heater_present": false
+    },
+    "states": {
+      "input_select.wash": "wash",
+      "input_datetime.start": "2026-01-14 06:00:00",
+      "input_datetime.end": "2026-01-14 07:00:00",
+      "input_boolean.lock": "unavailable",
+      "input_boolean.instant_start": "on"
+    },
+    "expect": {
+      "solved": true,
+      "log_contains": "Locked plan for washer has ended",
+      "machine_energy_kwh": {"machine": "washer", "first": 0, "values": [], "match_net_grid": true},
+      "log_not_contains": ["Zou zijn gestart op", "Zou klaar zijn op"]
+    },
+    "baseload": [0.0]
+  }
+]

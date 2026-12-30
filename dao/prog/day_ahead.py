@@ -2847,6 +2847,38 @@ class DaCalc(DaBase):
                 planned_start_dt
             )  # de planning van de vorige geslaagde run
             ma_planned_end_dt.append(planned_end_dt)
+            entity_machine_plan_locked = self.machines[m].entity_plan_locked
+            if self._machine_plan_locked(entity_machine_plan_locked):
+                if planned_end_dt <= start_dt:
+                    logging.warning(
+                        "Locked plan for %s has ended (%s); turn off %s to allow new scheduling",
+                        ma_name[m], planned_end_dt, entity_machine_plan_locked,
+                    )
+                elif not any(self.machines[m].programs[p].power):
+                    logging.warning(
+                        "Locked plan for %s has no power demand. Check the selected program.",
+                        ma_name[m],
+                    )
+                # Prevent dispatch from overwriting the saved times.
+                ma_entity_plan_start[m] = None
+                ma_entity_plan_end[m] = None
+
+                # Only a future run needs a fixed start in the model.
+                kw_num = RL[m] if start_dt < planned_start_dt < planned_end_dt else 0
+                KW.append(kw_num)
+                R.append(int(kw_num > 0))
+                ma_kw_dt.append([
+                    planned_start_dt + dt.timedelta(minutes=15 * kw)
+                    for kw in range(kw_num)
+                ])
+                # Count the load only through overlap with the saved plan.
+                ma_uur_kw.append([[] for _ in range(U)])
+                logging.info(
+                    "Locked plan for %s: %s to %s",
+                    ma_name[m], planned_start_dt, planned_end_dt,
+                )
+                continue
+
             start_opt = start_dt  # now
             # ready_ma_dt = uur[U - 1] # het laatste moment van planningshorizon
             if machine_instant_start:
@@ -3120,18 +3152,14 @@ class DaCalc(DaBase):
                 )
             for u in range(U):
                 if len(ma_uur_kw[m][u]) == 0:
-                    # er zijn geen "window" kwartieren in dit uur
+                    # Account for the partial first interval and hourly predictions.
+                    start_interval_dt = max(tijd[u], start_dt)
+                    end_interval_dt = start_interval_dt + dt.timedelta(hours=hour_fraction[u])
                     if (
-                        # het verbruik uit een eerdere planning berekenen en meenemen
-                        ma_planned_start_dt[m]
-                        < (tijd[u] + dt.timedelta(minutes=int(self.interval_s / 60)))
-                        and ma_planned_end_dt[m] > tijd[u]
+                        ma_planned_start_dt[m] < end_interval_dt
+                        and ma_planned_end_dt[m] > start_interval_dt
                     ):
                         c_ma_sum = 0
-                        start_interval_dt = max(tijd[u], start_dt)
-                        end_interval_dt = tijd[u] + dt.timedelta(
-                            minutes=int(self.interval_s / 60)
-                        )
                         for kw in range(RL[m]):
                             start_kw_dt = ma_planned_start_dt[m] + dt.timedelta(
                                 minutes=kw * 15
@@ -4385,6 +4413,12 @@ class DaCalc(DaBase):
                         else:
                             ma_start_time = ma_kw_dt[m][r]
                         start_machine_str = ma_start_time.strftime("%Y-%m-%d %H:%M")
+                        if ma_entity_plan_start[m] is None and ma_entity_plan_end[m] is None:
+                            continue
+                        # The user may have locked the previous plan during optimization.
+                        if self._machine_plan_locked(self.machines[m].entity_plan_locked):
+                            logging.info("Plan for %s locked during optimization, keeping both times", ma_name[m])
+                            continue
                         if ma_entity_plan_start[m] is not None:
                             if self.debug:
                                 logging.info(
@@ -5146,6 +5180,18 @@ class DaCalc(DaBase):
         plt.close("all")
         self.notify("DAO calc afgerond", self.notification_berekening)
         return True
+
+    def _machine_plan_locked(self, entity_id: str | None) -> bool:
+        if not entity_id:
+            return False
+        try:
+            state = self.get_state(entity_id).state
+        except Exception:
+            logging.exception("Cannot read %s, preserving machine plan", entity_id)
+            return True
+        if state not in ("on", "off"):
+            logging.warning("Preserving plan: %s is %r", entity_id, state)
+        return state != "off"
 
     def _get_dispatch_state(self, entity_id: str) -> str | None:
         try:

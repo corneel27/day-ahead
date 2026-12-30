@@ -292,3 +292,46 @@ def test_optimization_finishes_after_home_assistant_write_failures(
     assert f"Home Assistant set_value mislukt voor {schedule}" in caplog.text
     expected_error = "text too long" if reject_write else "teruggelezen tekst wijkt af"
     assert expected_error in caplog.text
+
+
+@pytest.mark.skipif(
+    os.environ.get("DAO_RUN_SCENARIOS", "").strip().lower() in ("", "0", "false"),
+    reason="requires the scenario solver",
+)
+@pytest.mark.parametrize(
+    ("initial_state", "final_state"),
+    [("off", "off"), ("off", "on"), ("off", "unavailable"), ("off", ConnectTimeout()), ("on", "off")],
+)
+def test_machine_plan_lock_before_writing_times(initial_state, final_state):
+    from dao.prog.da_debug import ReplayIO
+    from dao.prog.scenarios import load
+    from dao.prog.scenarios.build_snapshot import build_snapshot
+
+    (scenario,) = load(["machine-lock-off-quarter"])
+    scenario.states["input_boolean.lock"] = initial_state
+    scenario.config_patch["solar"] = []
+    with ReplayIO(build_snapshot(scenario), solver_threads=1) as replay:
+        calc = DaCalc()
+        get_state = calc.get_state
+
+        def read_state(entity_id):
+            if entity_id == "input_boolean.lock" and replay._model is not None:
+                if isinstance(final_state, Exception):
+                    raise final_state
+                return SimpleNamespace(state=final_state)
+            return get_state(entity_id)
+
+        calc.get_state = read_state
+        calc.debug = False
+        calc.call_service = Mock(return_value=StateList())
+        calc.save_df = Mock()
+        calc.set_state = Mock()
+        assert calc.calc_optimum()
+        assert replay._model.num_solutions > 0
+
+    times = ["input_datetime.start", "input_datetime.end"]
+    writes = [
+        call.kwargs["entity_id"] for call in calc.call_service.call_args_list
+        if call.kwargs.get("entity_id") in times
+    ]
+    assert writes == (times if initial_state == final_state == "off" else [])

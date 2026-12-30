@@ -92,6 +92,20 @@ class MachineConfig(BaseModel):
             "x-ui-widget-filter": "input_datetime,datetime",
         },
     )
+    entity_plan_locked: EntityId | None = Field(
+        default=None,
+        alias="entity plan locked",
+        description="Preserve the existing machine schedule while the lock is on",
+        json_schema_extra={
+            "x-help": "Lock the schedule when setting an appliance's delay timer manually. "
+            "Use an input_boolean, switch or binary_sensor (on/off). Enable the lock "
+            "after DAO saves both times. Keep the program unchanged until completion. "
+            "The lock overrides instant start and prevents a repeat the next day. "
+            "Only an explicit off releases it. Use a Home Assistant automation to "
+            "unlock at the calculated end time if it reliably matches completion.",
+            "x-ui-widget-filter": "input_boolean,binary_sensor,switch",
+        },
+    )
     entity_instant_start: EntityId | None = Field(
         default=None,
         alias="entity instant start",
