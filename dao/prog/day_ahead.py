@@ -3506,7 +3506,7 @@ class DaCalc(DaBase):
                 ],
                 ["", "kWh", "%", "kWh", "kWh", "kWh", "%", "kWh", "%", "%"],
             ]
-            df_accu.append(pd.DataFrame(columns=cols))
+            rows = []
             for u in range(U):
                 """
                 for cs in range(CS[b]):
@@ -3591,7 +3591,7 @@ class DaCalc(DaBase):
                                     f"{ac_from_dc_samples[b][ds]}"
                                 )
 
-                row = [
+                rows.append([
                     str(uur[u]),
                     ac_to_dc_netto,
                     ac_to_dc_eff,
@@ -3602,8 +3602,8 @@ class DaCalc(DaBase):
                     bat_from_dc_netto,
                     overall_eff,
                     soc[b][u + 1].x,
-                ]
-                df_accu[b].loc[df_accu[b].shape[0]] = row
+                ])
+            df_accu.append(pd.DataFrame(rows, columns=cols))
 
             # df_accu[b].loc['total'] = df_accu[b].select_dtypes(numpy.number).sum()
             # df_accu[b] = df_accu[b].astype({"uur": int})
@@ -3628,7 +3628,7 @@ class DaCalc(DaBase):
                 df_accu[b].iloc[-1, 6] = np.nan  # eff (dc->bat)
                 df_accu[b].iloc[-1, 8] = np.nan  # o_eff
                 df_accu[b].iloc[-1, 9] = np.nan  # SoC
-                df_accu[b] = df_accu[b].fillna("")
+                df_accu[b] = df_accu[b].astype(object).fillna("")
             logging.info(
                 f"In- en uitgaande energie per {self.interval_name} batterij "
                 f"{self.battery_options[b].name}"
@@ -4190,13 +4190,12 @@ class DaCalc(DaBase):
             stop_str = (
                 stop_omvormer.strftime("%Y-%m-%d %H:%M") if stop_omvormer else None
             )
-            df_accu[b].rename(
+            df_accu[b] = df_accu[b].rename(
                 columns={
                     "dc->": "to_battery",
                     "pv->dc": "from_pv",
                     "->dc": "from_ac",
                 },
-                inplace=True,
             )
             first_row = df_accu[b].iloc[0]
             from_battery = int(
