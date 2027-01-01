@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -309,11 +310,20 @@ def _corpus_ids():
 @_SKIP
 @pytest.mark.parametrize("scenario_id", _corpus_ids())
 def test_scenario(scenario_id):
+    from pandas.errors import Pandas4Warning
+
+    # solar_predictor ignores all warnings when it is imported, so it has to be
+    # imported before the filter below is set
+    import dao.prog.solar_predictor  # noqa: F401
     from dao.prog.scenarios import load
     from dao.prog.scenarios.runner import run_scenario
 
     (scenario,) = load([scenario_id])
-    result = run_scenario(scenario)
+    with warnings.catch_warnings():
+        # what pandas 4 turns into an error would stop the calculation before
+        # the battery is controlled
+        warnings.simplefilter("error", Pandas4Warning)
+        result = run_scenario(scenario)
     assert result.ok, f"{result.status}: " + "; ".join(result.failures)
 
 
